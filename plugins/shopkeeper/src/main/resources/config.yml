@@ -1,0 +1,48 @@
+# 密钥不要写在这里。可以设环境变量 SHOPKEEPER_API_KEY，或放在插件数据目录的 secrets.env。
+# 读取优先级：环境变量 > secrets.env > config.yml 的 api.api-key。
+api:
+  # WorkBuddy 官方网关（测试服需可直连）。用户换新 Key 时仅改 secrets.env 即可，无需改本文件。
+  base-url: "https://copilot.tencent.com/v2"
+  model: "deepseek-v4.1-flash"
+  api-key: ""
+  temperature: 0.55
+  max-tokens: 420
+  timeout-seconds: 40
+
+shopkeeper:
+  name: "阿福"
+  reply-prefix: "&e[阿福] &r"
+  # 每个人在自己的私聊里跟店主说话；记忆按玩家账号存，换店铺/换对话也沿用。
+  # 不是把某个人的聊天内容复制给别人，而是同一份店主设定/规则/店铺事实供所有人共享。
+  conversation-turns: 6
+  global-fact-limit: 30
+  per-user-fact-limit: 20
+  max-message-length: 180
+  # 新玩家进服时私聊提示一次入口（仅本人可见，不广播）
+  join-hint: true
+  join-hint-message: "&eAI店主 {name} 营业啦！&7输入 &f/sk <内容> &7找我聊天、砍价。比如：&f/sk 你好"
+  # 用户要求「每个用户的记忆要互通」：默认把其他顾客的长期偏好汇总给所有顾客的店主上下文；
+  # 不共享聊天原文/余额/密钥。不希望串用户信息时改成 false（每人仍保留自己档案+全店公共记忆）。
+  share-user-memories: true
+  shared-user-memory-limit: 16
+
+bargain:
+  # 原价基础上的最高单次让价比例（例如 0.15 表示最低到原价 85%）。
+  max-discount: 0.15
+  # 只有原价 × 数量不超过这个金额才接受议价（过贵物品需玩家仍找普通系统商店）。
+  max-ticket: "1200.00"
+  # 每个人每个商品每日可议价次数；超过后仍可聊天，但不再让价。
+  offers-per-item-per-day: 4
+  # 成交确认有效期（秒）；超过需重新发起议价。
+  quote-valid-seconds: 120
+  max-quantity: 256
+
+limits:
+  # 每个玩家两次 AI 请求最小间隔（秒）；排队/超时提示不会让玩家无限刷请求。
+  cooldown-seconds: 3
+  daily-model-requests: 80
+  global-model-requests-per-minute: 20
+
+events:
+  # 购买成交后通过游戏内聊天或从系统商店普通购买，店主都会按玩家 UUID 记录。
+  record-system-shop-purchases: true

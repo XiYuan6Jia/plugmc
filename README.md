@@ -125,6 +125,9 @@ Paper 开发服用 `python scripts/run_paper.py` 启动时会自动把 `datapack
 
 - `plugins/minigames`：主城小游戏（21 点 / 幸运转盘 / 老虎机），下注与派彩进 economy 账本，
   大厅北侧三个实体摊位右键柜台就能玩，详见 [plugins/minigames/README.md](plugins/minigames/README.md)。
+- `plugins/shopkeeper`：测试服 AI 店主「阿福」，`/sk <内容>` 私聊、还价、点击报价单确认购买；
+  按 UUID 持久记忆、支持用户记忆互通，走 economy 0.9+ 的 `ShopCatalogService` 真实扣款发货。
+  详见 [plugins/shopkeeper/README.md](plugins/shopkeeper/README.md)。
 
 Fabric 时代的热加载方案（`mods/plugmc` + `hotplugins/`）保留在仓库中，见下一节。
 

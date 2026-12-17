@@ -417,6 +417,24 @@ for (EconomyAuditService.Check check : audit.doctorChecks()) {
 它提供 `statsLines()`、`doctorChecks()`、`reminders()`、`selfTestChecks()`，不修改任何数据。
 `server-menu` 的「经济管理」页即基于该服务。
 
+### 系统商店目录与议价购买（ShopCatalogService）
+
+`ShopCatalogService` 通过 `Bukkit.getServicesManager().load(ShopCatalogService.class)` 获取，economy 未加载或停用时返回 `null`。
+
+- `catalog()` / `find(idOrMaterialOrAlias)`：只读的不可变目录快照。条目字段为
+  `id`、`displayName`（aliases 第一项，否则 id）、`material`、原价 `buyPrice`、生效的
+  `dailyBuyLimit`（商品覆盖值，否则全局值，0 表示不限）和全部 `aliases`。每次调用返回新集合，可跨线程读取。
+- `bargainBuy(Player, itemId, quantity, negotiatedUnitPrice)`：服务端主线程同步调用，以商定单价
+  走完整系统商店结算（每日限额、背包、余额、交易税、建材银行抵扣与退款）。数量须为 1..2304，
+  单价须大于 0 且小数位不超过 `EconomyService#getDecimalPlaces()`；议价 API 不校验底价，
+  由调用方在调用前把关。成功（含背包中途放不下时的部分交付并退款）返回 `success=true` 和实际
+  `quantity`，以及货款 `goodsTotal`、税 `tax`、应付 `charge`、银行抵扣 `bankPaid`、钱包实付 `paid`、
+  净货款 `net`；失败返回 `success=false`、`quantity=0` 和 `ResultCode`。`message` 是已经发给玩家的
+  中文提示，调用方不要重复发送。
+- `taxFor(subtotal)`：按当前 `ShopConfig` 百分比税率向上取整到货币精度。
+- 议价成交的账本原因是 `SHOP_BARGAIN`（reference 为商品 id），部分交付的退款仍为 `SHOP_REFUND`；
+  普通 `/shop buy` 仍为 `SHOP_BUY`。
+
 ## 构建与部署
 
 ```powershell

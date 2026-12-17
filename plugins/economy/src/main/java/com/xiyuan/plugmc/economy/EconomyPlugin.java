@@ -3,6 +3,7 @@ package com.xiyuan.plugmc.economy;
 import com.xiyuan.plugmc.economy.api.EconomyAuditService;
 import com.xiyuan.plugmc.economy.api.EconomyService;
 import com.xiyuan.plugmc.economy.api.EconomyTransactionEvent;
+import com.xiyuan.plugmc.economy.api.ShopCatalogService;
 import com.xiyuan.plugmc.economy.api.TradeBoard;
 import com.xiyuan.plugmc.economy.api.TradeMenus;
 import com.xiyuan.plugmc.economy.auction.AuctionCommand;
@@ -26,6 +27,7 @@ import com.xiyuan.plugmc.economy.internal.EconomyAuditServiceImpl;
 import com.xiyuan.plugmc.economy.internal.EconomyServiceImpl;
 import com.xiyuan.plugmc.economy.internal.EconomyStore;
 import com.xiyuan.plugmc.economy.internal.LedgerService;
+import com.xiyuan.plugmc.economy.internal.ShopCatalogServiceImpl;
 import com.xiyuan.plugmc.economy.internal.TradeBoardImpl;
 import com.xiyuan.plugmc.economy.internal.TradeMenusImpl;
 import com.xiyuan.plugmc.economy.mail.MailCommand;
@@ -77,6 +79,7 @@ public final class EconomyPlugin extends JavaPlugin implements Listener {
 	private TradeMenusImpl tradeMenus;
 	private TradeManager tradeManager;
 	private BankService bankService;
+	private ShopCatalogServiceImpl shopCatalogService;
 	private VaultService vaultService;
 	private BukkitTask snapshotTask;
 	private BukkitTask marketTask;
@@ -149,6 +152,13 @@ public final class EconomyPlugin extends JavaPlugin implements Listener {
 			bankService = new BankService(this, shopService, BankConfig.load(getConfig()), config.decimalPlaces());
 			shopService.setBank(bankService);
 			bankService.load();
+			shopCatalogService = new ShopCatalogServiceImpl(shopService);
+			Bukkit.getServicesManager().register(
+				ShopCatalogService.class,
+				shopCatalogService,
+				this,
+				ServicePriority.Normal
+			);
 			ShopGui shopGui = new ShopGui(shopService, bankService);
 			BankGui bankGui = new BankGui(bankService);
 			getServer().getPluginManager().registerEvents(new MenuListener(), this);
@@ -271,6 +281,11 @@ public final class EconomyPlugin extends JavaPlugin implements Listener {
 		if (tradeManager != null) {
 			tradeManager.closeAll();
 			tradeManager = null;
+		}
+		if (shopCatalogService != null) {
+			Bukkit.getServicesManager().unregister(ShopCatalogService.class, shopCatalogService);
+			shopCatalogService.shutdown();
+			shopCatalogService = null;
 		}
 		if (bankService != null) {
 			bankService.save();

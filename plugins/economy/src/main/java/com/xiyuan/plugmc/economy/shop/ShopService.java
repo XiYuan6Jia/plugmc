@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.shop;
 
+import com.xiyuan.plugmc.economy.api.ShopCatalogService;
 import com.xiyuan.plugmc.economy.bank.BankService;
 import com.xiyuan.plugmc.economy.internal.EconomyStore;
 import com.xiyuan.plugmc.economy.internal.InventoryUtil;
@@ -12,7 +13,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,8 +22,6 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class ShopService {
-	private static final int MAX_TRANSACTION_AMOUNT = 2304;
-
 	private final JavaPlugin plugin;
 	private final LedgerService ledger;
 	private final EconomyStore store;
@@ -72,29 +70,108 @@ public final class ShopService {
 	}
 
 	public boolean buy(Player player, ShopItem item, int requestedAmount) {
-		if (!checkAvailable(player)) {
-			return false;
+		int amount = Math.max(1, Math.min(requestedAmount, ShopPricing.MAX_TRANSACTION_AMOUNT));
+		return executeBuy(player, item, requestedAmount, amount, item.buyPrice(), "SHOP_BUY").success();
+	}
+
+	/**
+	 * 受控议价购买：校验商品、数量、单价、商店开关和权限后，复用普通购买的整套结算流水。
+	 * 单价由调用方商定，账本原因记为 {@code SHOP_BARGAIN}，方便监听 {@code SHOP_BUY} 的统计方区分。
+	 */
+	public ShopCatalogService.BargainResult bargainBuy(
+		Player player,
+		String itemId,
+		int quantity,
+		BigDecimal negotiatedUnitPrice
+	) {
+		int decimalPlaces = ledger.decimalPlaces();
+		BigDecimal zero = Money.zero(decimalPlaces);
+		String query = itemId == null ? "" : itemId;
+		if (player == null) {
+			return new ShopCatalogService.BargainResult(
+				false, ShopCatalogService.ResultCode.INVALID_PLAYER, query, quantity, 0,
+				zero, zero, zero, zero, zero, zero, zero, "购买失败：玩家不存在。"
+			);
 		}
-		int amount = Math.max(1, Math.min(requestedAmount, MAX_TRANSACTION_AMOUNT));
+		if (!player.isOnline()) {
+			return new ShopCatalogService.BargainResult(
+				false, ShopCatalogService.ResultCode.PLAYER_OFFLINE, query, quantity, 0,
+				zero, zero, zero, zero, zero, zero, zero, "玩家不在线，无法购买。"
+			);
+		}
+		Optional<ShopItem> found = find(itemId);
+		if (found.isEmpty()) {
+			return rejected(player, ShopCatalogService.ResultCode.ITEM_NOT_FOUND,
+				query, quantity, zero, "找不到商品：" + query);
+		}
+		ShopItem item = found.get();
+		if (!ShopPricing.isValidQuantity(quantity)) {
+			return rejected(player, ShopCatalogService.ResultCode.INVALID_QUANTITY, item.id(),
+				quantity, zero, "购买数量必须在 1 到 " + ShopPricing.MAX_TRANSACTION_AMOUNT + " 之间。");
+		}
+		BigDecimal unitPrice;
+		try {
+			unitPrice = ShopPricing.normalizeUnitPrice(negotiatedUnitPrice, decimalPlaces);
+			ShopPricing.quote(unitPrice, quantity, settings, decimalPlaces);
+		} catch (IllegalArgumentException exception) {
+			return rejected(player, ShopCatalogService.ResultCode.INVALID_PRICE, item.id(),
+				quantity, zero, "议价单价无效：必须是大于 0、最多 " + decimalPlaces
+					+ " 位小数且总额可表示的金额。");
+		}
+		if (!settings.enabled()) {
+			return rejected(player, ShopCatalogService.ResultCode.SHOP_DISABLED, item.id(),
+				quantity, zero, "系统商店暂未开放。");
+		}
+		if (!player.hasPermission("economy.shop.use")) {
+			return rejected(player, ShopCatalogService.ResultCode.NO_PERMISSION, item.id(),
+				quantity, zero, "你没有权限使用系统商店。");
+		}
+		return executeBuy(player, item, quantity, quantity, unitPrice, "SHOP_BARGAIN");
+	}
+
+	/**
+	 * 普通购买与议价购买共用的结算核心。调用方保证 amount 在合法范围内、unitPrice 已校验。
+	 * 原 {@link #buy} 的消息与数量钳制语义保持不变。
+	 */
+	private synchronized ShopCatalogService.BargainResult executeBuy(
+		Player player,
+		ShopItem item,
+		int requestedAmount,
+		int amount,
+		BigDecimal unitPrice,
+		String ledgerReason
+	) {
+		int decimalPlaces = ledger.decimalPlaces();
+		BigDecimal zero = Money.zero(decimalPlaces);
+		List<String> messages = new ArrayList<>();
+		if (!settings.enabled()) {
+			return rejected(player, ShopCatalogService.ResultCode.SHOP_DISABLED, item.id(),
+				requestedAmount, zero, "系统商店暂未开放。");
+		}
+		if (!player.hasPermission("economy.shop.use")) {
+			return rejected(player, ShopCatalogService.ResultCode.NO_PERMISSION, item.id(),
+				requestedAmount, zero, "你没有权限使用系统商店。");
+		}
 		int limit = settings.effectiveBuyLimit(item.dailyBuyLimit());
 		if (!dailyLimits.canUse(player, "buy", item.id(), amount, limit)) {
-			player.sendMessage("今日购买限额不足，剩余 " + remainingText(
-				dailyLimits.remaining(player, "buy", item.id(), limit)
-			) + " 个。");
-			return false;
+			return rejected(player, ShopCatalogService.ResultCode.DAILY_LIMIT_EXCEEDED, item.id(),
+				requestedAmount, zero, "今日购买限额不足，剩余 " + remainingText(
+					dailyLimits.remaining(player, "buy", item.id(), limit)
+				) + " 个。");
 		}
 
-		BigDecimal total = total(item.buyPrice(), amount);
-		BigDecimal tax = settings.tax(total, ledger.decimalPlaces());
-		BigDecimal charge = total.add(tax);
+		ShopPricing.Quote quote = ShopPricing.quote(unitPrice, amount, settings, decimalPlaces);
+		BigDecimal total = quote.goodsTotal();
+		BigDecimal tax = quote.tax();
+		BigDecimal charge = quote.charge();
 
 		List<ItemStack> stacks = split(item, amount);
 		if (!InventoryUtil.canFit(player, stacks)) {
-			player.sendMessage("背包空间不足，请先清理背包。");
-			return false;
+			return rejected(player, ShopCatalogService.ResultCode.INVENTORY_FULL, item.id(),
+				requestedAmount, zero, "背包空间不足，请先清理背包。");
 		}
 
-		BigDecimal bankPaid = BigDecimal.ZERO;
+		BigDecimal bankPaid = zero;
 		BankService.BankPayment bankPayment = null;
 		if (bank != null) {
 			bankPayment = bank.debitForShop(player, item, charge);
@@ -107,17 +184,16 @@ public final class ShopService {
 			if (bank != null && !bankPayment.isEmpty()) {
 				bank.refund(player, bankPayment, bankPaid);
 			}
-			player.sendMessage("余额不足，本次需要 " + ledger.format(moneyDue)
-				+ "（货款 " + ledger.format(total) + " + 交易税 " + ledger.format(tax)
-				+ (bankPaid.signum() > 0 ? "，建材银行已抵扣 " + ledger.format(bankPaid) : "")
-				+ "），当前余额 " + ledger.format(ledger.balance(player.getUniqueId())) + "。");
-			return false;
+			return rejected(player, ShopCatalogService.ResultCode.INSUFFICIENT_BALANCE, item.id(),
+				requestedAmount, zero, "余额不足，本次需要 " + ledger.format(moneyDue)
+					+ "（货款 " + ledger.format(total) + " + 交易税 " + ledger.format(tax)
+					+ (bankPaid.signum() > 0 ? "，建材银行已抵扣 " + ledger.format(bankPaid) : "")
+					+ "），当前余额 " + ledger.format(ledger.balance(player.getUniqueId())) + "。");
 		}
 
-		BigDecimal moneyTotal = moneyDue.signum() <= 0
-			? BigDecimal.ZERO
-			: moneyDue.multiply(total).divide(charge, ledger.decimalPlaces(), RoundingMode.DOWN);
-		BigDecimal moneyTax = moneyDue.subtract(moneyTotal);
+		ShopPricing.WalletSplit walletSplit = ShopPricing.splitWallet(charge, total, moneyDue, decimalPlaces);
+		BigDecimal moneyTotal = walletSplit.walletGoods();
+		BigDecimal moneyTax = walletSplit.walletTax();
 		if (moneyDue.signum() > 0 && !ledger.commitEntries(
 			List.of(
 				new JournalRecord.Entry(LedgerService.playerKey(player.getUniqueId()), moneyDue.negate()),
@@ -125,25 +201,31 @@ public final class ShopService {
 				new JournalRecord.Entry(LedgerService.TAX, moneyTax)
 			),
 			List.of(),
-			"SHOP_BUY",
+			ledgerReason,
 			item.id()
 		)) {
 			if (bank != null && !bankPayment.isEmpty()) {
 				bank.refund(player, bankPayment, bankPaid);
 			}
-			player.sendMessage("余额不足，购买已取消。");
-			return false;
+			return rejected(player, ShopCatalogService.ResultCode.TRANSACTION_FAILED, item.id(),
+				requestedAmount, zero, "余额不足，购买已取消。");
 		}
 
 		Map<Integer, ItemStack> leftovers = player.getInventory().addItem(stacks.toArray(ItemStack[]::new));
 		int leftoverCount = InventoryUtil.count(leftovers);
 		int delivered = amount - leftoverCount;
+		BigDecimal bankRefundTotal = BigDecimal.ZERO;
+		BigDecimal moneyRefundTotal = BigDecimal.ZERO;
 		if (leftoverCount > 0) {
-			BigDecimal deliveredTotal = total(item.buyPrice(), delivered);
-			BigDecimal deliveredTax = settings.tax(deliveredTotal, ledger.decimalPlaces());
-			BigDecimal refundTotal = charge.subtract(deliveredTotal.add(deliveredTax));
-			BigDecimal bankRefund = bankPaid.min(refundTotal);
-			BigDecimal moneyRefund = refundTotal.subtract(bankRefund);
+			ShopPricing.Quote deliveredQuote = delivered > 0
+				? ShopPricing.quote(unitPrice, delivered, settings, decimalPlaces)
+				: new ShopPricing.Quote(zero, zero, zero);
+			ShopPricing.PartialRefund refund = ShopPricing.partialRefund(charge, deliveredQuote, bankPaid);
+			BigDecimal refundTotal = refund.totalRefund();
+			BigDecimal bankRefund = refund.bankRefund();
+			BigDecimal moneyRefund = refund.moneyRefund();
+			bankRefundTotal = bankRefund;
+			moneyRefundTotal = moneyRefund;
 			if (bank != null && bankRefund.signum() > 0) {
 				bank.refund(player, bankPayment, bankRefund);
 			}
@@ -161,21 +243,90 @@ public final class ShopService {
 					item.id()
 				);
 			}
-			player.sendMessage("背包空间不足，已退还 " + ledger.format(refundTotal)
+			messages.add("背包空间不足，已退还 " + ledger.format(refundTotal)
 				+ (bankRefund.signum() > 0 ? "（其中建材银行额度 "
 					+ ledger.format(bankRefund) + "）" : "") + "。");
 		}
 		if (delivered > 0) {
 			dailyLimits.consume(player, "buy", item.id(), delivered);
-			BigDecimal deliveredTotal = total(item.buyPrice(), delivered);
-			BigDecimal deliveredTax = settings.tax(deliveredTotal, ledger.decimalPlaces());
-			player.sendMessage("已购买 " + delivered + " 个 " + item.id() + "，花费 "
-				+ ledger.format(deliveredTotal.add(deliveredTax))
-				+ (bankPaid.signum() > 0 ? "（其中建材银行抵扣 "
-					+ ledger.format(bankPaid) + "）" : "")
-				+ "，余额 " + ledger.format(ledger.balance(player.getUniqueId())) + "。");
+			ShopPricing.Quote deliveredQuote = ShopPricing.quote(unitPrice, delivered, settings, decimalPlaces);
+			BigDecimal netBankPaid = bankPaid.subtract(bankRefundTotal);
+			BigDecimal paid = moneyDue.subtract(moneyRefundTotal);
+			String successMessage = "已购买 " + delivered + " 个 " + item.id() + "，花费 "
+				+ ledger.format(deliveredQuote.charge())
+				+ (netBankPaid.signum() > 0 ? "（其中建材银行抵扣 "
+					+ ledger.format(netBankPaid) + "）" : "")
+				+ "，余额 " + ledger.format(ledger.balance(player.getUniqueId())) + "。";
+			messages.add(successMessage);
+			sendMessages(player, messages);
+			return new ShopCatalogService.BargainResult(
+				true,
+				ShopCatalogService.ResultCode.SUCCESS,
+				item.id(),
+				requestedAmount,
+				delivered,
+				unitPrice,
+				deliveredQuote.goodsTotal(),
+				deliveredQuote.tax(),
+				deliveredQuote.charge(),
+				netBankPaid,
+				paid,
+				deliveredQuote.goodsTotal(),
+				String.join("\n", messages)
+			);
 		}
-		return delivered > 0;
+		sendMessages(player, messages);
+		return new ShopCatalogService.BargainResult(
+			false,
+			ShopCatalogService.ResultCode.INVENTORY_FULL,
+			item.id(),
+			requestedAmount,
+			0,
+			zero,
+			zero,
+			zero,
+			zero,
+			zero,
+			zero,
+			zero,
+			String.join("\n", messages)
+		);
+	}
+
+	private ShopCatalogService.BargainResult rejected(
+		Player player,
+		ShopCatalogService.ResultCode code,
+		String itemId,
+		int requestedAmount,
+		BigDecimal zero,
+		String... messages
+	) {
+		if (player != null) {
+			for (String message : messages) {
+				player.sendMessage(message);
+			}
+		}
+		return new ShopCatalogService.BargainResult(
+			false,
+			code,
+			itemId,
+			requestedAmount,
+			0,
+			zero,
+			zero,
+			zero,
+			zero,
+			zero,
+			zero,
+			zero,
+			String.join("\n", messages)
+		);
+	}
+
+	private void sendMessages(Player player, List<String> messages) {
+		for (String message : messages) {
+			player.sendMessage(message);
+		}
 	}
 
 	public boolean sell(Player player, int requestedAmount, boolean all) {
@@ -506,6 +657,10 @@ public final class ShopService {
 
 	public BigDecimal taxFor(BigDecimal total) {
 		return settings.tax(total, ledger.decimalPlaces());
+	}
+
+	public int decimalPlaces() {
+		return ledger.decimalPlaces();
 	}
 
 	public int taxPercent() {

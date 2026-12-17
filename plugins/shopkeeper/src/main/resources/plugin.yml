@@ -1,0 +1,18 @@
+name: shopkeeper
+version: '${version}'
+main: com.xiyuan.plugmc.shopkeeper.ShopkeeperPlugin
+api-version: '${api_version}'
+authors: [XiYuan6Jia]
+description: "AI 店主：聊天、讨价还价、按玩家持久化且可互通的记忆"
+commands:
+  shopkeeper:
+    description: "AI 店主管理与测试"
+    usage: "/shopkeeper <status|memory|forget|chat|reload|selftest>"
+    aliases: [sk, dianzhu]
+permissions:
+  plugmc.shopkeeper.use:
+    description: "与 AI 店主对话和议价"
+    default: true
+  plugmc.shopkeeper.admin:
+    description: "AI 店主管理命令"
+    default: op
