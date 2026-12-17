@@ -28,7 +28,7 @@ public final class MenuManager {
 	private static final Set<String> ACTIONS = Set.of(
 		"balance", "toggle_hud", "message", "player_command", "console_command", "plugin_list",
 		"economy_admin", "hub_panel", "mega_panel", "cosmetic_panel", "prompt_command", "daily",
-		"vault_panel", "train_panel", "none", "close"
+		"vault_panel", "train_panel", "news_panel", "none", "close"
 	);
 	private static final int PLUGIN_PAGE_CAPACITY = 45;
 	private static final int CONFIG_VERSION = 15;
@@ -140,6 +140,7 @@ public final class MenuManager {
 		ensureVaultButton(defaults);
 		ensureTrainButton(defaults);
 		ensureMegaButton(defaults);
+		ensureNewsButton(defaults);
 		migrateConfigVersion(defaults);
 		plugin.saveConfig();
 	}
@@ -404,6 +405,58 @@ public final class MenuManager {
 
 		plugin.getConfig().set("menu.items." + slot, defaultEntry.getValue().getValues(false));
 		plugin.getLogger().info("已将「装备外观」按钮合并到菜单位置 " + slot);
+	}
+
+	/**
+	 * 「服务器新闻」入口：同样只增量合并（优先默认槽位，冲突就找空位），
+	 * 不重置线上已有的菜单布局。
+	 */
+	private void ensureNewsButton(YamlConfiguration defaults) {
+		ConfigurationSection configuredButtons = plugin.getConfig().getConfigurationSection("menu.items");
+		if (configuredButtons == null) {
+			return;
+		}
+		boolean hasNews = configuredButtons.getKeys(false).stream()
+			.anyMatch(key -> "news_panel".equalsIgnoreCase(
+				plugin.getConfig().getString("menu.items." + key + ".action", "")
+			));
+		if (hasNews) {
+			return;
+		}
+		ConfigurationSection defaultButtons = defaults.getConfigurationSection("menu.items");
+		if (defaultButtons == null) {
+			return;
+		}
+		Map.Entry<String, ConfigurationSection> defaultEntry = defaultButtons.getKeys(false).stream()
+			.map(key -> Map.entry(key, defaultButtons.getConfigurationSection(key)))
+			.filter(entry -> entry.getValue() != null
+				&& "news_panel".equalsIgnoreCase(entry.getValue().getString("action", "")))
+			.findFirst()
+			.orElse(null);
+		if (defaultEntry == null) {
+			return;
+		}
+		int rows = plugin.getConfig().getInt("menu.rows", 3);
+		int slot = -1;
+		int defaultSlot = Integer.parseInt(defaultEntry.getKey());
+		if (!configuredButtons.getKeys(false).contains(Integer.toString(defaultSlot)) && defaultSlot < rows * 9) {
+			slot = defaultSlot;
+		}
+		for (int candidate = 0; candidate < rows * 9 && slot < 0; candidate++) {
+			if (configuredButtons.getConfigurationSection(Integer.toString(candidate)) == null) {
+				slot = candidate;
+			}
+		}
+		if (slot < 0 && rows < 6) {
+			slot = rows * 9;
+			plugin.getConfig().set("menu.rows", rows + 1);
+		}
+		if (slot < 0) {
+			plugin.getLogger().warning("菜单已满，未能自动加入「服务器新闻」按钮；请手动在 menu.items 留出空位");
+			return;
+		}
+		plugin.getConfig().set("menu.items." + slot, defaultEntry.getValue().getValues(false));
+		plugin.getLogger().info("已将「服务器新闻」按钮合并到菜单位置 " + slot);
 	}
 
 	private void ensurePluginListButton(YamlConfiguration defaults) {
@@ -712,6 +765,16 @@ public final class MenuManager {
 			}
 			return;
 		}
+		if (holder.getPage() == MenuHolder.Page.NEWS) {
+			switch (slot) {
+				case 45 -> open(player);
+				case 49 -> player.closeInventory();
+				case 53 -> openNewsPanel(player);
+				default -> {
+				}
+			}
+			return;
+		}
 		if (holder.getPage() == MenuHolder.Page.COSMETIC) {
 			switch (slot) {
 				case 45 -> open(player);
@@ -807,6 +870,7 @@ public final class MenuManager {
 			case "cosmetic_panel" -> openCosmeticPanel(player);
 			case "vault_panel" -> openVaultPanel(player);
 			case "train_panel" -> openTrainPanel(player);
+			case "news_panel" -> openNewsPanel(player);
 			case "daily" -> {
 				player.performCommand("daily");
 				open(player);
@@ -1263,6 +1327,36 @@ public final class MenuManager {
 		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回菜单"));
 		holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 		player.openInventory(holder.getInventory());
+	}
+
+	/**
+	 * 服务器新闻入口：委托给 news 插件自己的界面；news 未加载时给出占位提示。
+	 * 只在 server-menu 的编译期 API 里引用 NewsService，不需要强依赖。
+	 */
+	public void openNewsPanel(Player player) {
+		org.bukkit.plugin.RegisteredServiceProvider<com.xiyuan.plugmc.news.api.NewsService> registration =
+			Bukkit.getServicesManager().getRegistration(com.xiyuan.plugmc.news.api.NewsService.class);
+		if (registration == null || registration.getProvider() == null) {
+			MenuHolder holder = new MenuHolder(54, "&8服务器新闻", Map.of(), MenuHolder.Page.NEWS, 0);
+			if (filler != null) {
+				for (int slot = 0; slot < 54; slot++) {
+					holder.setButtonItem(slot, filler.clone());
+				}
+			}
+			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c服务器新闻暂时不可用",
+				"&7新闻插件目前没有运行"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回菜单"));
+			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
+			holder.setButtonItem(53, navigationItem(Material.COMPASS, "&b重新检测"));
+			player.openInventory(holder.getInventory());
+			return;
+		}
+		// 延后 1 tick，避开 InventoryClickEvent 内部的重入，让 news 界面自然替换菜单界面。
+		plugin.getServer().getScheduler().runTask(plugin, () -> {
+			if (player.isOnline()) {
+				player.performCommand("news");
+			}
+		});
 	}
 
 	/** 列表里的一条列车。 */

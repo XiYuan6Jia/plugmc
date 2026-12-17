@@ -29,6 +29,7 @@
   传送列表，`/mega` 进入、`/mega menu` 列表，详见 [megastructures/README.md](megastructures/README.md)。
 - `llm-chat/`：聊天栏常驻大模型 NPC，`@npc <内容>` 触发对话、进服欢迎、按概率吐槽；
   由 `hotplugins/llm-chat` 移植，配置字段兼容，详见 [llm-chat/README.md](llm-chat/README.md)。
+- `news/`：服务器新闻周报，每周一自动结算上一周的矿物开采与农作物产量，上周实时预览与往期快照，菜单「服务器新闻」或 `/news` 查看，详见 [news/README.md](news/README.md)。
 
 ## 新建插件
 

@@ -128,6 +128,7 @@ Paper 开发服用 `python scripts/run_paper.py` 启动时会自动把 `datapack
 - `plugins/shopkeeper`：测试服 AI 店主「阿福」，`/sk <内容>` 私聊、还价、点击报价单确认购买；
   按 UUID 持久记忆、支持用户记忆互通，走 economy 0.9+ 的 `ShopCatalogService` 真实扣款发货。
   详见 [plugins/shopkeeper/README.md](plugins/shopkeeper/README.md)。
+- `plugins/news`：服务器周报，每周一按自然周自动汇总全服矿物开采（矿石方块数）与农作物产量（收获产物数），当前周可看实时预览；新闻首页可从菜单「服务器新闻」进入，`/news` 也可查看，并提供只读 `NewsService` API，详见 [plugins/news/README.md](plugins/news/README.md)。
 
 Fabric 时代的热加载方案（`mods/plugmc` + `hotplugins/`）保留在仓库中，见下一节。
 

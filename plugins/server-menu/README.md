@@ -37,6 +37,15 @@
 | 主城大厅 | 打开大厅子页：进入大厅、返回原位置、主城信息，管理员另有设置出生点/重建大厅/结构自检（`hub.use`，管理员按钮需 `hub.admin`） |
 | 星际巨构 | 打开巨构观景子页：轨道环、核心尖塔、戴森球、太空电梯基座/顶端、星际之门六处传送点，与 `/mega menu` 的传送列表联动 |
 | 装备外观 | 直接打开 `cosmetic` 插件的外观界面（任意物品挂到头顶/肩侧/背后/腰间/环绕），权限由 `cosmetic.use` 判定 |
+| 服务器新闻 | 打开 `news` 插件的新闻首页：每周一结算上一周的矿物开采与农作物产量，可看本周实时预览和往期；`news` 没加载时显示占位页 |
+
+### 服务器新闻入口
+
+默认槽位 47 的「服务器新闻」按钮 `action: news_panel`（`material: PAPER`，`permission: news.use` 由 `news` 自己判定 `news.use`）。
+`server-menu` 只通过 `ServicesManager` 查找 `NewsService`，再延后 1 tick 代玩家执行 `/news`，界面和统计全部留在 `news` 内部。
+`news` 没有加载或服务没注册时，这一格会打开一个「服务器新闻暂时不可用」的占位页（页面有「返回菜单」和「重新检测」），不会影响菜单其他功能。
+升级时由 `ensureNewsButton` 保守合并：已有 `news_panel` 就不动；槽位 47 被占就找第一个空格，6 行排满只打一条 warning，**不会**重置 `menu.items`。
+`news` 是 `softdepend`，`server-menu` 0.5.0 起在编译期用 `compileOnly(project(":plugins:news"))` 引用本插件的公开 API。
 
 ### 主城大厅子页
 

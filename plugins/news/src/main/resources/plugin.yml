@@ -1,0 +1,17 @@
+name: news
+version: '${version}'
+main: com.xiyuan.plugmc.news.NewsPlugin
+api-version: '${api_version}'
+authors: [XiYuan6Jia]
+description: "服务器周报：每周自动汇总全服矿物开采与农作物产量"
+commands:
+  news:
+    description: "查看服务器周报"
+    usage: "/news [latest|preview|week <周>|list|help|status]"
+permissions:
+  news.use:
+    description: "查看服务器周报"
+    default: true
+  news.admin:
+    description: "查看新闻统计诊断"
+    default: op

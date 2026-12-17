@@ -197,6 +197,14 @@ menu:
       value: "&e/money &7余额  &e/shop &7商店  &e/market &7市场  &e/auction &7拍卖  &e/order &7收购  &e/mail &7邮箱  &e/daily &7签到"
 
     # 底部：管理与关闭
+    "47":
+      material: PAPER
+      name: "&6服务器新闻"
+      lore:
+        - "&7每周一结算上一周的全服统计"
+        - "&7矿物开采与农作物产量"
+        - "&8点击查看最新一期和往期周报"
+      action: news_panel
     "46":
       material: MINECART
       name: "&6我的列车"
