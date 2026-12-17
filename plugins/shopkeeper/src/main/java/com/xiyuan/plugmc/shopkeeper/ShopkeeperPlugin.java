@@ -521,10 +521,12 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			}
 			case "sell" -> {
 				if (!(sender instanceof Player p)) { sender.sendMessage("仅玩家可打开店铺界面。"); return true; }
+				if (!p.hasPermission("plugmc.shopkeeper.use")) { p.sendMessage(legacy("&c你没有使用店主商店的权限。")); return true; }
 				if (shopGui != null) shopGui.openSell(p, 0);
 			}
 			case "buy" -> {
 				if (!(sender instanceof Player p)) { sender.sendMessage("仅玩家可打开店铺界面。"); return true; }
+				if (!p.hasPermission("plugmc.shopkeeper.use")) { p.sendMessage(legacy("&c你没有使用店主商店的权限。")); return true; }
 				if (shopGui != null) shopGui.openBuy(p, 0);
 			}
 			case "status" -> status(sender);
