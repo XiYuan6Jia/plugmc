@@ -57,7 +57,8 @@
 
 - `plugins/economy` 0.9.0：新增 `ShopCatalogService`（只读目录、`bargainBuy` 受控议价购买、`taxFor`），普通 `ShopService.buy` 行为保持，议价单账本 `SHOP_BARGAIN`。**必须与 shopkeeper 同时更新 economy jar。**
 - `plugins/shopkeeper` 0.2.0：合并旧 llm-chat 聊天工作到同一阿福店主；`plugins/llm-chat` 0.1.3：WorkBuddy SSE + 共享 Key + 阿福人设兼容回退。
-- 测试：economy 66 + shopkeeper 7 + llm-chat 4 = 77 tests，0 failures / 0 errors（JUnit 5）。本地隔离 Paper 26.3 启动冒烟：shopkeeper 0.2.0 启动后下一 tick 成功停用旧 llm-chat 0.1.2，`/sk selftest` 通过，进程正常关闭。
+- 测试：economy 66 + shopkeeper 7 + llm-chat 6 = 79 tests，0 failures / 0 errors（JUnit 5）。本地隔离 Paper 26.3 启动冒烟：shopkeeper 0.2.0 启动后下一 tick 成功停用旧 llm-chat 0.1.2，`/sk selftest` 通过，进程正常关闭。
+- 2026-12-17 23:02 测试服已上线：shopkeeper 0.2.0 + llm-chat 0.1.3 + economy 0.9.0；日志确认旧 llm-chat 被自动停用，`/sk selftest` 通过、无 ERROR/Exception。新版 `llm-chat-config.json` 部署后为 WorkBuddy 直连、stream true、apiKey 空、共享 `shopkeeper/secrets.env`。
 - 部署清单（SFTP/面板文件管理器）：上传 `economy-0.9.0.jar`（若线上仍是 0.8.0）、`shopkeeper-0.2.0.jar`（替换 `shopkeeper-0.1.0.jar`）；更新 `plugins/shopkeeper/config.yml` 为 0.2.0 新默认（含 chat/welcome/banter，当前线上 0.1.0 的 config 无自定义，直接覆盖即可）；`secrets.env` 沿用已上传的 59 位 WorkBuddy key。可选：上传 `llm-chat-0.1.3.jar`（替换 0.1.2）及 `build/llm-chat-config-workbuddy.json`（重命名为 `plugins/llm-chat/config.json`，apiKey 空、stream true）作为独立回退。上传后重启。
 - 重启验收：日志出现 `Enabling shopkeeper v0.2.0`、`原聊天并入=llm-chat(@npc)`、`已停用旧 llm-chat`、`Done (...)`；无 ERROR/Exception；控制台 `/sk selftest` 通过、`/sk status` 显示模型 WorkBuddy 与 Key 已配置；`/sk help` 展示 clear/chat/welcome/banter。
 
