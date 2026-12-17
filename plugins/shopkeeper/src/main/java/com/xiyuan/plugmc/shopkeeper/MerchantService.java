@@ -47,8 +47,12 @@ final class MerchantService {
 		try {
 			if (!book.capitalGranted()) {
 				MerchantAccountService.Setup s = accounts.setup(key, cfg.openingCoins(), "SHOPKEEPER_OPENING_CAPITAL");
-				book.markCapitalGranted(key, s.balance().toPlainString(), "INITIAL_GRANT");
-				plugin.getLogger().info("店主开户: account=" + key + " 账面余额=" + economy.format(accounts.balance(key)));
+				if (s.created() || s.granted() || cfg.openingCoins().signum() == 0) {
+					book.markCapitalGranted(key, s.balance().toPlainString(), "INITIAL_GRANT");
+					plugin.getLogger().info("店主开户: account=" + key + " 账面余额=" + economy.format(accounts.balance(key)));
+				} else {
+					plugin.getLogger().warning("店主账户已存在但不是本次开户创建（account=" + key + "），未标记初始资金已发，请管理员核对账本。");
+				}
 			} else accounts.ensureAccount(key);
 			if (!book.stockGranted() && cfg.grantOnInit()) {
 				int granted = book.grantStarterStock(parseStock(cfg.starterStock()));

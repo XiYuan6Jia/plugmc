@@ -51,10 +51,11 @@ public final class MerchantAccountServiceImpl implements MerchantAccountService 
 			}
 			ledger.createNamedAccount(accountKey);
 			if (amount.signum() > 0) {
-				ledger.commitEntries(List.of(
+				boolean committed = ledger.commitEntries(List.of(
 					new JournalRecord.Entry(LedgerService.MINT, amount.negate()),
 					new JournalRecord.Entry(accountKey, amount)
 				), List.of(), reason == null || reason.isBlank() ? "SHOPKEEPER_OPENING_CAPITAL" : reason, accountKey);
+				if (!committed) throw new IllegalStateException("开户资金账本提交失败");
 			}
 			return new Setup(true, ledger.accountBalance(accountKey), amount.signum() > 0);
 		}

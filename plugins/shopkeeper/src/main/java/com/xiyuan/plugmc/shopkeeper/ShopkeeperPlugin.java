@@ -502,7 +502,10 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			return false;
 		}
 		if (args.length == 0) {
-			if (sender instanceof Player p) { if (shopGui != null) shopGui.openMenu(p); else p.sendMessage(legacy("&c店铺界面暂未就绪。")); }
+			if (sender instanceof Player p) {
+				if (!p.hasPermission("plugmc.shopkeeper.use")) { p.sendMessage(legacy("&c你没有使用店主商店的权限。")); return true; }
+				if (shopGui != null) shopGui.openMenu(p); else p.sendMessage(legacy("&c店铺界面暂未就绪。"));
+			}
 			else help(sender);
 			return true;
 		}

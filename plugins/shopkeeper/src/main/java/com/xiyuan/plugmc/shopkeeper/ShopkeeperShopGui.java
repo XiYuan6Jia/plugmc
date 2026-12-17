@@ -136,12 +136,14 @@ final class ShopkeeperShopGui implements Listener {
 	}
 
 	private void directBuy(Player p, String itemId, int qty) {
-		ShopkeeperPlugin.TradeOutcome out = plugin.directBuy(p, itemId, qty);
+		ShopkeeperPlugin.TradeOutcome out;
+		try { out = plugin.directBuy(p, itemId, qty); } catch (RuntimeException e) { out = new ShopkeeperPlugin.TradeOutcome(false, "交易过程出错，未成交", itemId, 0, null); }
 		p.sendMessage(LEGACY.deserialize(out.success() ? "&a已买好。 &7" + out.message() : "&c没买成。 &7" + out.message()));
 		openItem(p, itemId, "buy", 0);
 	}
 	private void directSell(Player p, String itemId, int qty) {
-		ShopkeeperPlugin.TradeOutcome out = plugin.directSell(p, itemId, qty);
+		ShopkeeperPlugin.TradeOutcome out;
+		try { out = plugin.directSell(p, itemId, qty); } catch (RuntimeException e) { out = new ShopkeeperPlugin.TradeOutcome(false, "交易过程出错，未成交", itemId, 0, null); }
 		p.sendMessage(LEGACY.deserialize(out.success() ? "&a已卖出。 &7" + out.message() : "&c没卖成。 &7" + out.message()));
 		openItem(p, itemId, "sell", 0);
 	}
