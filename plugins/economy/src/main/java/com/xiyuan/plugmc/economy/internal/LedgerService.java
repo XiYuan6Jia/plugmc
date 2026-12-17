@@ -92,6 +92,19 @@ public final class LedgerService {
 		}
 	}
 
+	/** 只给插件可控的非玩家商业账户（如 shopkeeper:afu）开户：不发放玩家起始余额。 */
+	public void createNamedAccount(String account) {
+		synchronized (lock) {
+			if (!store.hasAccount(account)) store.createAccount(account);
+		}
+	}
+
+	public boolean hasNamedAccount(String account) {
+		synchronized (lock) {
+			return store.hasAccount(account);
+		}
+	}
+
 	public boolean deposit(UUID playerId, BigDecimal amount, String reason, String ref) {
 		BigDecimal normalized = Money.positive(amount, config.decimalPlaces());
 		synchronized (lock) {

@@ -1,0 +1,285 @@
+package com.xiyuan.plugmc.shopkeeper;
+
+import java.io.IOException;
+import com.xiyuan.plugmc.economy.api.ShopCatalogService;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 店主真实账本数据：钱包 UUID、库存、默认售价/收购价与已拨付基线。 */
+final class MerchantBook {
+	static final class Data {
+		int schema = 1;
+		String accountName = "shopkeeper:afu";
+		String accountUuid = "";
+		boolean initialized;
+		boolean capitalGranted;
+		boolean stockGranted;
+		String initialGrant = "0.00";
+		String grantReason = "INITIAL_GRANT";
+		LinkedHashMap<String, Entry> items = new LinkedHashMap<>();
+		List<String> recentLedger = new ArrayList<>();
+	}
+
+	static final class Entry {
+		String itemId = "";
+		String displayName = "";
+		String material = "";
+		long stock;
+		String sellPrice = "0.00";
+		String buyPrice = "0.00";
+		boolean sellable;
+		int maxStock;
+	}
+
+	private final Path file;
+	private final Object lock = new Object();
+	private Data data = new Data();
+
+	MerchantBook(Path file) {
+		this.file = file;
+	}
+
+	void load() {
+		synchronized (lock) {
+			if (!Files.isRegularFile(file)) return;
+			try {
+				Data loaded = Json.MAPPER.fromJson(Files.readString(file, StandardCharsets.UTF_8), Data.class);
+				if (loaded == null) loaded = new Data();
+				if (loaded.items == null) loaded.items = new LinkedHashMap<>();
+				if (loaded.recentLedger == null) loaded.recentLedger = new ArrayList<>();
+				data = loaded;
+			} catch (Exception exception) {
+				try {
+					Files.move(file, file.resolveSibling("merchant.corrupt-" + System.currentTimeMillis() + ".json"),
+						StandardCopyOption.REPLACE_EXISTING);
+				} catch (IOException ignored) {}
+				data = new Data();
+			}
+		}
+	}
+
+	Data data() {
+		synchronized (lock) {
+			return data;
+		}
+	}
+
+	boolean initialized() {
+		synchronized (lock) {
+			return data.initialized;
+		}
+	}
+
+	String accountUuid() {
+		synchronized (lock) {
+			return data.accountUuid;
+		}
+	}
+
+	boolean isFullyInitialized() {
+		synchronized (lock) {
+			return data.capitalGranted && data.stockGranted;
+		}
+	}
+
+	boolean capitalGranted() {
+		synchronized (lock) { return data.capitalGranted; }
+	}
+
+	boolean stockGranted() {
+		synchronized (lock) { return data.stockGranted; }
+	}
+
+	void markCapitalGranted(String accountKey, String initialGrant, String grantReason) {
+		synchronized (lock) {
+			data.accountUuid = accountKey;
+			data.initialized = true;
+			data.capitalGranted = true;
+			data.initialGrant = initialGrant;
+			data.grantReason = grantReason;
+			saveLocked();
+		}
+	}
+
+	void markStockGranted() {
+		synchronized (lock) {
+			data.stockGranted = true;
+			data.initialized = true;
+			saveLocked();
+		}
+	}
+
+	/** 首次初始配给库存：仅对不存在/库存不足的已配置商品增加，一次性写入并标记。返回实际发放数量。 */
+	int grantStarterStock(Map<String, Integer> grants) {
+		if (grants == null || grants.isEmpty()) return 0;
+		synchronized (lock) {
+			if (data.stockGranted) return 0;
+			int granted = 0;
+			for (Map.Entry<String, Integer> g : grants.entrySet()) {
+				Entry e = data.items.get(g.getKey());
+				if (e == null || g.getValue() == null || g.getValue() <= 0) continue;
+				long room = Math.max(0L, (long) e.maxStock - e.stock);
+				int add = (int) Math.min(room, g.getValue());
+				if (add > 0) { e.stock += add; granted += add; }
+			}
+			data.stockGranted = true;
+			data.initialized = true;
+			saveLocked();
+			return granted;
+		}
+	}
+
+	/** 首次为目录每一项建立默认售价和回收价，库存从 0 开始——不会凭空生成库存。 */
+	void ensureEntries(List<ShopCatalogService.CatalogItem> catalog, ShopkeeperConfig config) {
+		if (catalog == null) return;
+		synchronized (lock) {
+			boolean changed = false;
+			for (ShopCatalogService.CatalogItem item : catalog) {
+				if (item == null || item.buyPrice() == null || item.buyPrice().signum() <= 0) continue;
+				Entry entry = data.items.get(item.id());
+				if (entry == null) {
+					entry = new Entry();
+					entry.itemId = item.id();
+					entry.displayName = item.displayName();
+					entry.material = item.material();
+					entry.stock = 0;
+					entry.sellPrice = item.buyPrice().setScale(2, RoundingMode.HALF_UP).toPlainString();
+					// 收购默认价：允许店主按原价 50% 回收；实际只在有足够钱包余额时成交。
+					entry.buyPrice = item.buyPrice().multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP).toPlainString();
+					// 默认收购价为正即表示可收购；店主实际是否有现金由每笔交易再校验。
+					entry.sellable = true;
+					entry.maxStock = 2304;
+					data.items.put(item.id(), entry);
+					changed = true;
+				} else {
+					entry.displayName = item.displayName();
+					entry.material = item.material();
+				}
+			}
+			if (changed) saveLocked();
+		}
+	}
+
+	/** 返回副本，避免调用方在锁外读取可变条目。 */
+	Entry entry(String id) {
+		synchronized (lock) {
+			Entry e = data.items.get(id);
+			if (e == null) return null;
+			Entry c = new Entry();
+			c.itemId = e.itemId; c.displayName = e.displayName; c.material = e.material; c.stock = e.stock;
+			c.sellPrice = e.sellPrice; c.buyPrice = e.buyPrice; c.sellable = e.sellable; c.maxStock = e.maxStock;
+			return c;
+		}
+	}
+
+	/** 回滚用：原额退回库存，不受采购上限限制（上限此前已校验过）。 */
+	void restoreStock(String id, int amount) {
+		synchronized (lock) {
+			Entry e = data.items.get(id);
+			if (e == null || amount <= 0) return;
+			e.stock += amount;
+			saveLocked();
+		}
+	}
+
+	/** 回滚用：精确扣掉刚加入但结算失败的库存。 */
+	void removeReservedStock(String id, int amount) {
+		synchronized (lock) {
+			Entry e = data.items.get(id);
+			if (e == null || amount <= 0) return;
+			e.stock = Math.max(0, e.stock - amount);
+			saveLocked();
+		}
+	}
+
+	int totalStockUnits() {
+		synchronized (lock) {
+			long sum = 0; for (Entry e : data.items.values()) sum += e.stock;
+			return (int) Math.min(Integer.MAX_VALUE, sum);
+		}
+	}
+
+	int stockedKinds() {
+		synchronized (lock) {
+			int c = 0; for (Entry e : data.items.values()) if (e.stock > 0) c++;
+			return c;
+		}
+	}
+
+	List<Entry> snapshotEntries() {
+		synchronized (lock) {
+			List<Entry> out = new ArrayList<>();
+			for (Entry e : data.items.values()) {
+				Entry c = new Entry();
+				c.itemId = e.itemId; c.displayName = e.displayName; c.material = e.material; c.stock = e.stock;
+				c.sellPrice = e.sellPrice; c.buyPrice = e.buyPrice; c.sellable = e.sellable; c.maxStock = e.maxStock;
+				out.add(c);
+			}
+			return out;
+		}
+	}
+
+	/** 仅店主有库存且卖出价有效时才可出售。 */
+	boolean takeStock(String id, int amount) {
+		synchronized (lock) {
+			Entry e = data.items.get(id);
+			if (e == null || amount <= 0 || e.stock < amount) return false;
+			e.stock -= amount;
+			saveLocked();
+			return true;
+		}
+	}
+
+	/** 店主收购成功后库存入账，受 maxStock 上限。 */
+	boolean addStock(String id, int amount) {
+		synchronized (lock) {
+			Entry e = data.items.get(id);
+			if (e == null || amount <= 0 || e.stock + (long) amount > Math.max(1, e.maxStock)) return false;
+			e.stock += amount;
+			saveLocked();
+			return true;
+		}
+	}
+
+	void setPrices(String id, BigDecimal sellPrice, BigDecimal buyPrice) {
+		synchronized (lock) {
+			Entry e = data.items.get(id);
+			if (e == null) return;
+			if (sellPrice != null && sellPrice.signum() > 0) e.sellPrice = sellPrice.setScale(2, RoundingMode.HALF_UP).toPlainString();
+			if (buyPrice != null && buyPrice.signum() > 0) e.buyPrice = buyPrice.setScale(2, RoundingMode.HALF_UP).toPlainString();
+			if (buyPrice != null) e.sellable = buyPrice.signum() > 0;
+			saveLocked();
+		}
+	}
+
+	void log(String line) {
+		synchronized (lock) {
+			data.recentLedger.add(LlmClient.truncate(line, 180));
+			while (data.recentLedger.size() > 80) data.recentLedger.remove(0);
+			saveLocked();
+		}
+	}
+
+	private void saveLocked() {
+		try {
+			Path parent = file.toAbsolutePath().getParent();
+			if (parent != null) Files.createDirectories(parent);
+			Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.writeString(tmp, Json.MAPPER.toJson(data), StandardCharsets.UTF_8);
+			try {
+				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			} catch (IOException ignored) {
+				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+			}
+		} catch (IOException ignored) {
+		}
+	}
+}

@@ -15,9 +15,11 @@ final class Store {
 	private volatile ShopkeeperConfig config;
 	private volatile MemoryStore memory;
 	private volatile OfferBook offers;
+	private volatile MerchantBook merchant;
 	private final Path configPath;
 	private final Path memoryPath;
 	private final Path offersPath;
+	private final Path merchantPath;
 
 	Store(JavaPlugin plugin) {
 		this.plugin = plugin;
@@ -25,6 +27,7 @@ final class Store {
 		this.configPath = dataDirectory.resolve("config.yml");
 		this.memoryPath = dataDirectory.resolve("memory.json");
 		this.offersPath = dataDirectory.resolve("offers.json");
+		this.merchantPath = dataDirectory.resolve("merchant.json");
 	}
 
 	ShopkeeperConfig config() {
@@ -39,6 +42,10 @@ final class Store {
 		return offers;
 	}
 
+	MerchantBook merchant() {
+		return merchant;
+	}
+
 	void loadAll() throws IOException {
 		Files.createDirectories(dataDirectory);
 		if (!Files.isRegularFile(configPath)) {
@@ -49,6 +56,8 @@ final class Store {
 		this.memory.load();
 		this.offers = new OfferBook(offersPath);
 		this.offers.load();
+		this.merchant = new MerchantBook(merchantPath);
+		this.merchant.load();
 	}
 
 	ShopkeeperConfig reloadConfig() throws IOException {

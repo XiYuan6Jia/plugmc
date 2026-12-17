@@ -26,6 +26,24 @@ shopkeeper:
   share-user-memories: true
   shared-user-memory-limit: 16
 
+# 店主自己的钱包和真实库存：/sk 打开界面；默认按售价直接买、按收购价卖给店主。
+# 首次启用按下面配给一次基础物资和货币（资金从账本 MINT 开户，库存只发一次）；
+# 之后不会凭空补货、也不会凭空加钱：买光就缺货，现金不够就收不起。
+shop:
+  enabled: true
+  account-key: "shopkeeper:afu"
+  grant-on-init: true
+  opening-coins: "800.00"
+  # 格式：商品id:数量。首次启用只发一次；重启不会重复发放。
+  starter-stock:
+    - "torch:64"
+    - "bread:32"
+    - "coal:64"
+    - "iron_ingot:32"
+    - "copper_ingot:32"
+    - "stone:64"
+    - "oak_log:64"
+
 bargain:
   max-discount: 0.15
   max-ticket: "1200.00"

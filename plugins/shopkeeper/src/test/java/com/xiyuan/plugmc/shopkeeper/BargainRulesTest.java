@@ -46,6 +46,25 @@ class BargainRulesTest {
 	}
 
 	@Test
+	void parsesSellSideUsingBuyerPriceBounds() {
+		ShopCatalogService.CatalogItem item = new ShopCatalogService.CatalogItem(
+			"coal", "煤炭", "COAL", new BigDecimal("8.00"), 256, List.of("煤"));
+		ShopCatalogService catalog = new ShopCatalogService() {
+			public List<CatalogItem> catalog() { return List.of(item); }
+			public Optional<CatalogItem> find(String q) { return "coal".equals(q) ? Optional.of(item) : Optional.empty(); }
+			public BargainResult bargainBuy(org.bukkit.entity.Player p, String id, int q, BigDecimal price) { throw new UnsupportedOperationException(); }
+			public BigDecimal taxFor(BigDecimal subtotal) { return subtotal.multiply(new BigDecimal("0.03")); }
+		};
+		Brain.Parsed parsed = Brain.parse(
+			"{\"reply\":\"可以\",\"offer\":{\"side\":\"sell\",\"item\":\"coal\",\"quantity\":8,\"unitPrice\":99}}",
+			ShopkeeperConfigProbe.config(), catalog, offer -> new BigDecimal[]{new BigDecimal("2.00"), new BigDecimal("4.00")});
+		assertNotNull(parsed.offer());
+		assertTrue(parsed.offer().playerSells());
+		assertEquals(new BigDecimal("4.00"), parsed.offer().unitPrice());
+		assertEquals(8, parsed.offer().quantity());
+	}
+
+	@Test
 	void invalidJsonAndEmptyReplyRejected() {
 		assertNull(Brain.parse("oops", ShopkeeperConfigProbe.config(), null));
 		assertNull(Brain.parse("{\"reply\":\" \"}", ShopkeeperConfigProbe.config(), null));
@@ -78,7 +97,8 @@ class ShopkeeperConfigProbe {
 			new ShopkeeperConfig.Events(true),
 			new ShopkeeperConfig.Chat("@npc", true, true),
 			new ShopkeeperConfig.Welcome(true, "欢迎 {player}！我是「{name}」", false),
-			new ShopkeeperConfig.Banter(true, true, true, 0.12, 45, 3, 300, 3, 80, true, "你是「{name}」，简短回应。") 
+			new ShopkeeperConfig.Banter(true, true, true, 0.12, 45, 3, 300, 3, 80, true, "你是「{name}」，简短回应。") ,
+			new ShopkeeperConfig.Shop(true, "shopkeeper:afu", true, new BigDecimal("800.00"), java.util.List.of("torch:64", "coal:32"))
 		);
 	}
 }

@@ -12,6 +12,18 @@
 - 进服欢迎：`welcome.*`，沿用旧 llm-chat 的线上默认（全服广播；想私发就设 `broadcast: false`），模板支持 `{player}`、`{online}`、`{name}`；新玩家默认还会额外收到一条快捷键提示（`shopkeeper.join-hint`，默认 false，0.2.0 用欢迎语统一提示）。
 - 议价：店主认可后会发一条可点击的「确认购买」报价单（带有效时间），点击或在聊天栏执行 `/sk confirm <编号>` 完成真实扣款购买；`/sk cancel <编号>` 取消。
 - `/store` 仍可正常使用系统商店。成交逻辑走 economy 的交易账本、余额、每日限购、交易税和建材银行抵扣。
+- **0.3.0 店铺界面**：`/sk` 打开「阿福的铺子」主界面；「我要买」按默认售价直接买，「我要卖」按默认收购价直接卖给店主，均有 1/16/64 快捷按钮；详情页点击「讨价还价」后按提示在聊天栏 `/sk` 出价。`/sk shop`、`/sk buy`、`/sk sell` 也可直接进入对应页面。
+
+## 店主自己的钱包和库存（0.3.0，服务器权威）
+
+- 店主的钱是 economy 账本中的非玩家账户 `shopkeeper:afu`（可用 `shop.account-key` 修改），不是管理员可随意修改的展示数字。首次启用按 `shop.opening-coins`（默认 800.00）从 `system:MINT` 记账转入一次；`merchant.json` 的 `capitalGranted` 标记只发一次，重启不重复发放。
+- 库存是 `merchant.json` 中每项商品的真实件数，初始为 0；首次启用按 `shop.starter-stock`（默认 火把64、面包32、煤炭64、铁锭32、铜锭32、石头64、橡木原木64，共 352 件）一次性配给并由 `stockGranted` 标记，之后永不自动补货。关闭 `shop.grant-on-init` 则不配初始库存。
+- 默认售价取 economy 目录原价；默认收购价取原价 50%（`BuyPrice`）；每项都有可改的默认价，`/sk` 的详情页、聊天议价都用这个基准。没有资金就不会凭空补贴：玩家卖物前先校验店主钱包够付 gross，再从店主账户扣款；卖完库存不够则拒绝。
+- **玩家从店主买**：校验店主实际库存 ≥ 数量、玩家余额 ≥ 货款+3% 税、背包放得下；成功后玩家付钱（货款进店主账户，税进 `system:TAX`），库存扣减并发货。任何一步失败都回滚，不扣钱。
+- **玩家卖给店主**：只接受无附魔、无自定义名/lore 的普通物品（防止贵重 NBT 按普通物品回收）；校验背包真实持有数量、店主当前现金 ≥ 货款、店主库存未满；扣除物品后从店主现金付 gross，3% 税从货款扣，净额进玩家钱包，物品入店主库存。
+- 聊天议价现在也按同一钱包/库存结算：`buy` 报价被限制在默认售价与最低售价之间，`sell`（玩家卖店主）限制在默认收购价与最低收购价之间；报价单会显示「确认购买」或「确认卖给店主」按钮，点击后仍走真实库存和余额校验。库存不足/店主现金不足/背包不足都会给出原因，报价可保留重试直至过期。
+- 账本原因：直购 `SHOPKEEPER_BUY`、直卖 `SHOPKEEPER_BUYBACK`、议价 `SHOPKEEPER_BARGAIN_BUY` / `SHOPKEEPER_BARGAIN_SELL`、开店资金 `SHOPKEEPER_OPENING_CAPITAL`、发货失败退款 `SHOPKEEPER_REFUND`。所有资金都通过 economy 的 `MerchantAccountService` 原子记账；经济 `eco doctor` 仍检查账本合计为 0。
+- 注意：economy 1.0.0 新增 `MerchantAccountService`；shopkeeper 0.3.0 会延迟一 tick 寻找 economy 服务，兼容插件启用顺序。**economy 1.0.0 与 shopkeeper 0.3.0 必须一起上传**，同时更新 `plugins/shopkeeper/config.yml` 增加 `shop:` 段（旧配置没有时用默认值，但建议显式上传）。
 
 ## 旧 llm-chat 合并/停用（0.2.0）
 
@@ -55,12 +67,12 @@
 .\gradlew :plugins:economy:test :plugins:economy:build :plugins:llm-chat:test :plugins:llm-chat:build :plugins:shopkeeper:test :plugins:shopkeeper:build
 ```
 
-- `plugins/economy` 0.9.0：新增 `ShopCatalogService`（只读目录、`bargainBuy` 受控议价购买、`taxFor`），普通 `ShopService.buy` 行为保持，议价单账本 `SHOP_BARGAIN`。**必须与 shopkeeper 同时更新 economy jar。**
-- `plugins/shopkeeper` 0.2.0：合并旧 llm-chat 聊天工作到同一阿福店主；`plugins/llm-chat` 0.1.3：WorkBuddy SSE + 共享 Key + 阿福人设兼容回退。
-- 测试：economy 66 + shopkeeper 7 + llm-chat 6 = 79 tests，0 failures / 0 errors（JUnit 5）。本地隔离 Paper 26.3 启动冒烟：shopkeeper 0.2.0 启动后下一 tick 成功停用旧 llm-chat 0.1.2，`/sk selftest` 通过，进程正常关闭。
+- `plugins/economy` 1.0.0（原 0.9.0 的 `ShopCatalogService` 保持）：新增 `MerchantAccountService`（非玩家店主账户开户/查余额/玩家付款/店主付款/退款，全走同一账本 `commitEntries`，账户键禁止 `player:`/`system:`/`escrow:`）。**必须与 shopkeeper 同时更新 economy jar。**
+- `plugins/shopkeeper` 0.3.0：在 0.2.0 合并旧 llm-chat 聊天工作之上增加真实店主钱包/库存、GUI 直购与直收、议价买入与回收；`plugins/llm-chat` 0.1.3 保持 WorkBuddy SSE + 共享 Key + 阿福人设兼容回退。
+- 测试：economy 71（新增 MerchantAccountServiceTest 5 项）+ shopkeeper 10（新增 MerchantBookTest 2 项 + BargainRulesTest 从 5 增至 6）+ llm-chat 6 = **87 tests**，0 failures / 0 errors（JUnit 5）。本地隔离 Paper 26.3 启动冒烟：economy 1.0.0 + shopkeeper 0.3.0 延迟一 tick 绑定成功；店主开户 $800.00，首次配给 352 件，重启后余额/库存不变（不重复发放）；`/sk status`、`/sk selftest` 通过。
 - 2026-12-17 23:02 测试服已上线：shopkeeper 0.2.0 + llm-chat 0.1.3 + economy 0.9.0；日志确认旧 llm-chat 被自动停用，`/sk selftest` 通过、无 ERROR/Exception。新版 `llm-chat-config.json` 部署后为 WorkBuddy 直连、stream true、apiKey 空、共享 `shopkeeper/secrets.env`。
-- 部署清单（SFTP/面板文件管理器）：上传 `economy-0.9.0.jar`（若线上仍是 0.8.0）、`shopkeeper-0.2.0.jar`（替换 `shopkeeper-0.1.0.jar`）；更新 `plugins/shopkeeper/config.yml` 为 0.2.0 新默认（含 chat/welcome/banter，当前线上 0.1.0 的 config 无自定义，直接覆盖即可）；`secrets.env` 沿用已上传的 59 位 WorkBuddy key。可选：上传 `llm-chat-0.1.3.jar`（替换 0.1.2）及 `build/llm-chat-config-workbuddy.json`（重命名为 `plugins/llm-chat/config.json`，apiKey 空、stream true）作为独立回退。上传后重启。
-- 重启验收：日志出现 `Enabling shopkeeper v0.2.0`、`原聊天并入=llm-chat(@npc)`、`已停用旧 llm-chat`、`Done (...)`；无 ERROR/Exception；控制台 `/sk selftest` 通过、`/sk status` 显示模型 WorkBuddy 与 Key 已配置；`/sk help` 展示 clear/chat/welcome/banter。
+- 部署清单（面板文件管理器，SFTP 持续认证失败已放弃）：上传 `economy-1.0.0.jar`（替换线上 economy 0.9.0）、`shopkeeper-0.3.0.jar`（替换线上 shopkeeper 0.2.0）；更新 `plugins/shopkeeper/config.yml` 为 0.3.0 新默认（含 `shop:` 段；旧 config 没有 `shop:` 时会用默认值，但建议覆盖以显式配置 `opening-coins: 800.00` 与首配 `starter-stock`）；`secrets.env` 沿用已上传的 59 位 WorkBuddy key，不改。`llm-chat-0.1.3.jar` 与 config 保持不动。上传后重启（先确认 0 在线）。
+- 重启验收：日志出现 `Enabling economy v1.0.0`、`Enabling shopkeeper v0.3.0`、`店主开户: account=shopkeeper:afu 账面余额=$800.00`、`店主首次配给库存 352 件`、`已停用旧 llm-chat`、`Done (...)`；无 ERROR/Exception；控制台 `/sk selftest` 通过、`/sk status` 显示 `店主账户: shopkeeper:afu | 现金 $800.00 | 库存 7种/352件`；`eco doctor` 账本合计 0。再次重启应收敛为不出现开户/首配日志、余额和库存仍不变。
 
 ## 文件速查
 

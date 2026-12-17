@@ -2,6 +2,7 @@ package com.xiyuan.plugmc.shopkeeper;
 
 import com.xiyuan.plugmc.economy.api.EconomyService;
 import com.xiyuan.plugmc.economy.api.EconomyTransactionEvent;
+import com.xiyuan.plugmc.economy.api.MerchantAccountService;
 import com.xiyuan.plugmc.economy.api.ShopCatalogService;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
@@ -50,10 +51,15 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 	private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 	private static final int MAX_CATALOG_LINES = 120;
 
+	record TradeOutcome(boolean success, String message, String itemId, int quantity, BigDecimal unitPrice) {}
+
 	private Store store;
 	private LlmClient llmClient;
 	private volatile EconomyService economy;
 	private volatile ShopCatalogService catalog;
+	private volatile MerchantAccountService merchantAccounts;
+	private MerchantService merchantService;
+	private ShopkeeperShopGui shopGui;
 	private final Map<UUID, PendingAsk> pending = new HashMap<>();
 	private final Map<UUID, Long> lastRequestAt = new HashMap<>();
 	private final Map<UUID, Integer> dailyModelRequests = new HashMap<>();
@@ -87,14 +93,35 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			return;
 		}
 		llmClient = new LlmClient();
+		getServer().getPluginManager().registerEvents(this, this);
+		// Paper 的启用顺序不是依赖顺序：economy 可能在本插件之后才注册服务。
+		// 推迟一 tick 再绑定经济服务，避免 shopkeeper 被先启用就永久误停用。
+		try {
+			getServer().getScheduler().runTask(this, this::bindEconomy);
+		} catch (IllegalPluginAccessException exception) {
+			bindEconomy();
+		}
+		startExpirySweep();
+	}
+
+	private boolean economyBound;
+
+	private void bindEconomy() {
+		if (economyBound || !isEnabled()) return;
 		economy = Bukkit.getServicesManager().load(EconomyService.class);
 		catalog = Bukkit.getServicesManager().load(ShopCatalogService.class);
-		if (economy == null || catalog == null) {
-			getLogger().severe("economy 或经济议价 API 未注册，请确认 economy >= 0.9.0 已启用；AI 店主停用。");
+		merchantAccounts = Bukkit.getServicesManager().load(MerchantAccountService.class);
+		if (economy == null || catalog == null || merchantAccounts == null) {
+			getLogger().severe("economy 经济 API 或店主账户 API 未注册，请确认 economy >= 1.0.0 已启用；AI 店主停用。");
 			getServer().getPluginManager().disablePlugin(this);
 			return;
 		}
-		getServer().getPluginManager().registerEvents(this, this);
+		economyBound = true;
+		merchantService = new MerchantService(this, store);
+		merchantService.bind(economy, catalog, merchantAccounts, () -> { });
+		merchantService.init();
+		shopGui = new ShopkeeperShopGui(this);
+		getServer().getPluginManager().registerEvents(shopGui, this);
 		// Paper may enable this plugin before llm-chat. Disable/steal the legacy command on the next tick,
 		// after all plugins have finished enabling, otherwise llm-chat would start after us and run in parallel.
 		try {
@@ -117,7 +144,6 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		if (store.config().api().apiKey().isBlank()) {
 			getLogger().warning("未配置 API 密钥：请把 SHOPKEEPER_API_KEY 写入 " + getDataFolder().toPath().resolve("secrets.env") + " 后 /sk reload");
 		}
-		startExpirySweep();
 	}
 
 	/**
@@ -140,6 +166,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 	@Override
 	public void onDisable() {
 		generation++;
+		economyBound = false;
 		inFlight.set(0);
 		if (llmClient != null) {
 			llmClient.close();
@@ -427,14 +454,76 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		return LocalDateTime.now(ZONE).format(TIME_FORMAT);
 	}
 
+	BigDecimal formatMoney(BigDecimal amount) { return amount == null ? BigDecimal.ZERO.setScale(2) : amount.setScale(2, RoundingMode.HALF_UP); }
+	String formatMoneyText(BigDecimal amount) { return economy == null ? formatMoney(amount).toPlainString() : economy.format(formatMoney(amount)); }
+	BigDecimal merchantBalance() { return merchantService == null ? BigDecimal.ZERO : merchantService.merchantBalance(); }
+	int merchantStockKinds() { return merchantService == null ? 0 : merchantService.stockKinds(); }
+	int merchantStockUnits() { return merchantService == null ? 0 : merchantService.stockUnits(); }
+	List<MerchantBook.Entry> merchantEntries() { return merchantService == null ? List.of() : merchantService.entries(); }
+	MerchantBook.Entry merchantEntry(String id) { return merchantService == null ? null : merchantService.entry(id); }
+	BigDecimal merchantPrice(MerchantBook.Entry e, boolean buy) { return merchantService == null || e == null ? null : merchantService.price(e, buy); }
+	BigDecimal taxFor(BigDecimal goods) { return merchantService == null ? BigDecimal.ZERO.setScale(2) : merchantService.taxFor(goods); }
+	BigDecimal playerBalance(Player p) { return economy == null ? BigDecimal.ZERO : economy.getBalance(p.getUniqueId()); }
+	int countPlayerItem(Player p, String id) { return merchantService == null ? 0 : merchantService.countPlayerItem(p, id); }
+
+	TradeOutcome directBuy(Player p, String itemId, int qty) {
+		if (merchantService == null || p == null) return new TradeOutcome(false, "店铺暂未开放", itemId, 0, null);
+		MerchantBook.Entry e = merchantEntry(itemId);
+		if (e == null) return new TradeOutcome(false, "没有这件商品", itemId, 0, null);
+		BigDecimal unit = merchantPrice(e, true);
+		if (unit == null) return new TradeOutcome(false, "店主没有给这件商品定价", itemId, 0, null);
+		TradeOutcome out = merchantService.buy(p, itemId, qty, unit, "SHOPKEEPER_BUY");
+		afterTrade(p, out, e, false);
+		return out;
+	}
+
+	TradeOutcome directSell(Player p, String itemId, int qty) {
+		if (merchantService == null || p == null) return new TradeOutcome(false, "店铺暂未开放", itemId, 0, null);
+		MerchantBook.Entry e = merchantEntry(itemId);
+		if (e == null) return new TradeOutcome(false, "没有这件商品", itemId, 0, null);
+		BigDecimal unit = merchantPrice(e, false);
+		if (unit == null) return new TradeOutcome(false, "店主没有给这项定回收价", itemId, 0, null);
+		TradeOutcome out = merchantService.sell(p, itemId, qty, unit, "SHOPKEEPER_BUYBACK");
+		afterTrade(p, out, e, true);
+		return out;
+	}
+
+	private void afterTrade(Player p, TradeOutcome out, MerchantBook.Entry e, boolean playerSells) {
+		if (!out.success()) return;
+		String line = (playerSells ? "卖给店主 " : "从店主买了 ") + out.quantity() + " × " + e.displayName + "，单价 " + out.unitPrice().toPlainString();
+		store.memory().addPurchase(p.getUniqueId(), p.getName(), line, nowText());
+		store.merchant().log(line + " | " + out.message());
+	}
+
 	/** /sk <内容> 主入口；/shopkeeper 同义。 */
 	@Override
 	public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
 		if (!"shopkeeper".equalsIgnoreCase(command.getName())) {
 			return false;
 		}
-		String sub = args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT);
+		if (args.length == 0) {
+			if (sender instanceof Player p) { if (shopGui != null) shopGui.openMenu(p); else p.sendMessage(legacy("&c店铺界面暂未就绪。")); }
+			else help(sender);
+			return true;
+		}
+		String sub = args[0].toLowerCase(Locale.ROOT);
 		switch (sub) {
+			case "shop", "gui", "store" -> {
+				if (!(sender instanceof Player p)) { sender.sendMessage("仅玩家可打开店铺界面。"); return true; }
+				if (!p.hasPermission("plugmc.shopkeeper.use")) { p.sendMessage(legacy("&c你没有使用店主商店的权限。")); return true; }
+				if (shopGui == null) { p.sendMessage(legacy("&c店铺界面暂未就绪。")); return true; }
+				if (args.length >= 2 && args[1].equalsIgnoreCase("sell")) shopGui.openSell(p, 0);
+				else if (args.length >= 2 && args[1].equalsIgnoreCase("buy")) shopGui.openBuy(p, 0);
+				else shopGui.openMenu(p);
+			}
+			case "sell" -> {
+				if (!(sender instanceof Player p)) { sender.sendMessage("仅玩家可打开店铺界面。"); return true; }
+				if (shopGui != null) shopGui.openSell(p, 0);
+			}
+			case "buy" -> {
+				if (!(sender instanceof Player p)) { sender.sendMessage("仅玩家可打开店铺界面。"); return true; }
+				if (shopGui != null) shopGui.openBuy(p, 0);
+			}
 			case "status" -> status(sender);
 			case "clear" -> {
 				if (!requireAdmin(sender)) return true;
@@ -479,7 +568,9 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 	}
 
 	private void help(CommandSender sender) {
-		sender.sendMessage("AI 店主：/sk <内容> 私聊或砍价；公开聊天 @npc <内容> 或 @店主 <内容> 找同一个店主；/sk confirm <编号> 确认报价；/sk cancel <编号> 取消。");
+		sender.sendMessage("阿福的铺子：/sk 打开买卖界面；/sk buy 看默认售价直接买，/sk sell 看店主收购价直接卖；/sk <内容> 可与阿福聊天或讨价还价。");
+		sender.sendMessage("公开聊天 @npc <内容> 或 @店主 <内容> 找同一个店主；/sk confirm <编号> 确认报价；/sk cancel <编号> 取消。");
+		sender.sendMessage("阿福的铺子: /sk 打开买卖界面，/sk buy 看售价直购，/sk sell 看收购价直卖。");
 		sender.sendMessage("原小页的聊天、欢迎、接话已并入店主；管理: /sk status | clear | chat <内容> | welcome <玩家> | banter <内容> | reload | memory <玩家> | forget <玩家> | selftest。");
 	}
 
@@ -504,6 +595,8 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			+ " 条 | 待确认报价 " + store.offers().openCount() + " | 正在请求 " + inFlight.get()
 			+ " | 商品 " + (catalog == null ? 0 : catalog.catalog().size()));
 		sender.sendMessage("折扣上限 " + Math.round(config.bargain().maxDiscount() * 100) + "% | maxTicket=" + config.bargain().maxTicket() + " | 单件每日还价 " + config.bargain().offersPerItemPerDay() + " 次");
+		sender.sendMessage("店主账户: " + config.shop().accountKey() + " | 现金 " + formatMoneyText(merchantBalance())
+			+ " | 库存 " + merchantStockKinds() + " 种 / " + merchantStockUnits() + " 件");
 	}
 
 	private void reload(CommandSender sender) {
@@ -707,7 +800,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			}
 			Brain.Parsed parsed;
 			try {
-				parsed = Brain.parse(body, config, catalog);
+				parsed = Brain.parse(body, config, catalog, wanted -> merchantBounds(wanted));
 			} catch (RuntimeException exception) {
 				parsed = null;
 			}
@@ -725,16 +818,18 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 
 	private String buildCatalogText(ShopkeeperConfig config, List<ShopCatalogService.CatalogItem> items) {
 		if (items == null || items.isEmpty()) return "";
+		Map<String, ShopCatalogService.CatalogItem> byId = new HashMap<>();
+		for (ShopCatalogService.CatalogItem item : items) byId.put(item.id(), item);
 		StringBuilder sb = new StringBuilder();
 		int count = 0;
-		for (ShopCatalogService.CatalogItem item : items) {
-			if (item.buyPrice() == null || item.buyPrice().signum() <= 0) continue;
-			sb.append(PromptBuilder.catalogLine(config.bargain(), item.id(), item.displayName(), item.buyPrice(),
-				item.dailyBuyLimit(), item.aliases())).append("\n");
-			if (++count >= MAX_CATALOG_LINES) {
-				sb.append("… 还有更多商品，请让顾客用 /shop 查看。\n");
-				break;
-			}
+		for (MerchantBook.Entry e : store.merchant().snapshotEntries()) {
+			ShopCatalogService.CatalogItem item = byId.get(e.itemId);
+			if (item == null) continue;
+			BigDecimal sell = new BigDecimal(e.sellPrice), buy = new BigDecimal(e.buyPrice);
+			sb.append(PromptBuilder.stockCatalogLine(item.id(), item.displayName(), e.stock, sell,
+				config.bargain().floorFor(sell), e.sellable ? buy : null,
+				e.sellable ? config.bargain().floorFor(buy) : null, e.sellable, item.aliases())).append("\n");
+			if (++count >= MAX_CATALOG_LINES) { sb.append("… 还有更多商品，请用 /sk 商店界面查看。\n"); break; }
 		}
 		return sb.toString().strip();
 	}
@@ -762,8 +857,25 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		}
 	}
 
+	/** 解析模型报价时的价格边界：buy 在最低售价与原价之间，sell 在最低收购价与默认收购价之间。 */
+	BigDecimal[] merchantBounds(Brain.Offer wanted) {
+		if (wanted == null) return null;
+		MerchantBook.Entry e = merchantEntry(wanted.itemId());
+		if (e == null) return null;
+		ShopkeeperConfig.Bargain b = store.config().bargain();
+		if (wanted.playerSells()) {
+			if (!e.sellable) return null;
+			BigDecimal high = merchantPrice(e, false);
+			if (high == null) return null;
+			return new BigDecimal[]{b.floorFor(high), high};
+		}
+		BigDecimal high = merchantPrice(e, true);
+		if (high == null) return null;
+		return new BigDecimal[]{b.floorFor(high), high};
+	}
+
 	private void createOffer(Player player, Brain.Offer wanted, ShopkeeperConfig config) {
-		if (catalog == null) return;
+		if (catalog == null || merchantService == null) return;
 		Optional<ShopCatalogService.CatalogItem> optional = catalog.find(wanted.itemId());
 		if (optional.isEmpty()) return;
 		ShopCatalogService.CatalogItem item = optional.get();
@@ -771,13 +883,29 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		BigDecimal unit = wanted.unitPrice();
 		BigDecimal listPrice = item.buyPrice();
 		if (unit == null || unit.signum() <= 0) return;
-		BigDecimal floor = config.bargain().floorFor(listPrice);
+		BigDecimal[] bounds = merchantBounds(wanted);
+		if (bounds == null) {
+			player.sendMessage(legacy(wanted.playerSells() ? "&7店主不收购这项物品。" : "&7这件商品暂时没有报价。"));
+			return;
+		}
+		BigDecimal floor = bounds[0];
+		BigDecimal ceiling = bounds[1];
 		if (unit.compareTo(floor) < 0) unit = floor;
-		if (unit.compareTo(listPrice) > 0) unit = listPrice;
+		if (unit.compareTo(ceiling) > 0) unit = ceiling;
 		unit = unit.setScale(2, RoundingMode.HALF_UP);
+		boolean playerSells = wanted.playerSells();
+		MerchantBook.Entry stockEntry = merchantEntry(item.id());
+		if (stockEntry == null) return;
+		if (playerSells) {
+			if (!stockEntry.sellable) { player.sendMessage(legacy("&7店主不收购这项物品。")); return; }
+			if (stockEntry.stock + quantity > stockEntry.maxStock) { player.sendMessage(legacy("&7店主仓库放不下这么多。")); return; }
+		} else if (stockEntry.stock < quantity) {
+			player.sendMessage(legacy("&c店主库存只剩 " + stockEntry.stock + " 个" + stockEntry.displayName + "，卖不了 " + quantity + " 个。"));
+			return;
+		}
 		BigDecimal originalTicket = listPrice.multiply(BigDecimal.valueOf(quantity));
 		if (originalTicket.compareTo(config.bargain().maxTicket()) > 0) {
-			player.sendMessage(legacy("&7这笔原价 " + economy.format(originalTicket) + " 超过议价上限，请减少数量或去 /shop。"));
+			player.sendMessage(legacy("&7这笔原价 " + economy.format(originalTicket) + " 超过议价上限，请减少数量或直接看 /sk 界面。"));
 			return;
 		}
 		// 报价使用服务器计算的数字；若聊天文字与报价单不一致，以按钮上的正式报价为准。
@@ -790,16 +918,19 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		BigDecimal goods = unit.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
 		BigDecimal tax;
 		try { tax = catalog.taxFor(goods); } catch (RuntimeException exception) { tax = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP); }
-		BigDecimal charge = goods.add(tax);
+		BigDecimal charge = playerSells ? goods.subtract(tax) : goods.add(tax);
 		OfferBook.Offer offer = store.offers().create(player.getUniqueId(), player.getName(), item, quantity, unit,
-			listPrice.toPlainString(), goods.toPlainString(), tax.toPlainString(), charge.toPlainString(), day,
-			System.currentTimeMillis(), config.bargain().quoteValidSeconds());
-		Component head = legacy("&a店主报价：&f" + quantity + " × " + item.displayName() + " &7单价 &e" + unit.toPlainString()
-			+ " &7货款 " + goods.toPlainString() + " + 税 " + tax.toPlainString() + " = &e" + charge.toPlainString() + " &7（" + config.bargain().quoteValidSeconds() + " 秒内有效）");
-		Component yes = legacy("&a&l[确认购买]").clickEvent(ClickEvent.runCommand("sk confirm " + offer.id))
-			.hoverEvent(HoverEvent.showText(legacy("&7点击扣款并领取商品；只能确认一次")));
+			listPrice.toPlainString(), goods.toPlainString(), tax.toPlainString(), goods.toPlainString(), day,
+			System.currentTimeMillis(), config.bargain().quoteValidSeconds(), wanted.side());
+		Component head = playerSells
+			? legacy("&e阿福收购报价：&f" + quantity + " × " + item.displayName() + " &7单价 &e" + unit.toPlainString()
+				+ " &7货款 " + goods.toPlainString() + " - 税 " + tax.toPlainString() + " = &e到手 " + charge.toPlainString() + " &7（" + config.bargain().quoteValidSeconds() + " 秒内有效）")
+			: legacy("&a店主报价：&f" + quantity + " × " + item.displayName() + " &7单价 &e" + unit.toPlainString()
+				+ " &7货款 " + goods.toPlainString() + " + 税 " + tax.toPlainString() + " = &e实付 " + charge.toPlainString() + " &7（" + config.bargain().quoteValidSeconds() + " 秒内有效）");
+		Component yes = legacy(playerSells ? "&6&l[确认卖给店主]" : "&a&l[确认购买]").clickEvent(ClickEvent.runCommand("sk confirm " + offer.id))
+			.hoverEvent(HoverEvent.showText(legacy(playerSells ? "&7点击交出物品并收款；只能确认一次" : "&7点击扣款并领取商品；只能确认一次")));
 		Component no = legacy(" &c&l[取消]").clickEvent(ClickEvent.runCommand("sk cancel " + offer.id))
-			.hoverEvent(HoverEvent.showText(legacy("&7不购买，取消此报价")));
+			.hoverEvent(HoverEvent.showText(legacy("&7取消此报价")));
 		player.sendMessage(head.append(Component.text(" ")).append(yes).append(no));
 	}
 
@@ -831,9 +962,10 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		Optional<ShopCatalogService.CatalogItem> itemOpt = catalog.find(offer.itemId);
 		if (itemOpt.isEmpty()) { player.sendMessage(legacy("&c该商品下架了。")); return; }
 		BigDecimal unit = new BigDecimal(offer.unitPrice);
-		BigDecimal list = itemOpt.get().buyPrice();
+		boolean playerSells = "sell".equals(offer.side);
+		BigDecimal ceiling = merchantPrice(merchantEntry(offer.itemId), !playerSells);
 		ShopkeeperConfig config = store.config();
-		if (unit.compareTo(config.bargain().floorFor(list)) < 0 || unit.compareTo(list) > 0) {
+		if (ceiling == null || unit.compareTo(config.bargain().floorFor(ceiling)) < 0 || unit.compareTo(ceiling) > 0) {
 			player.sendMessage(legacy("&c报价异常，已取消。"));
 			book.expire(offerId);
 			return;
@@ -842,34 +974,33 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			player.sendMessage(legacy("&7这条报价已被处理或过期。"));
 			return;
 		}
-		ShopCatalogService.BargainResult result;
+		if (merchantService == null) {
+			book.finish(offerId, false);
+			player.sendMessage(legacy("&c店主账户服务不可用。"));
+			return;
+		}
+		TradeOutcome result;
 		try {
-			result = catalog.bargainBuy(player, offer.itemId, offer.quantity, unit);
+			result = playerSells
+				? merchantService.sell(player, offer.itemId, offer.quantity, unit, "SHOPKEEPER_BARGAIN_SELL")
+				: merchantService.buy(player, offer.itemId, offer.quantity, unit, "SHOPKEEPER_BARGAIN_BUY");
 		} catch (RuntimeException exception) {
 			book.finish(offerId, false);
 			getLogger().warning("议价成交异常: " + exception.getClass().getSimpleName() + ": " + exception.getMessage());
-			player.sendMessage(legacy("&c成交过程出错，没有扣款，请稍后再试。"));
+			player.sendMessage(legacy("&c成交过程出错，没有扣款或扣货，请稍后再试。"));
 			return;
 		}
 		if (result.success()) {
 			book.finish(offerId, true);
-			String line = "议价成交 " + result.quantity() + " × " + itemOpt.get().displayName() + " 单价 " + result.unitPrice().toPlainString()
-				+ "，货款 " + result.goodsTotal().toPlainString() + "，税 " + result.tax().toPlainString()
-				+ "，实付 " + result.charge().toPlainString() + (result.bankPaid().signum() > 0 ? "（银行抵扣 " + result.bankPaid().toPlainString() + "）" : "");
-			store.memory().addPurchase(player.getUniqueId(), player.getName(), line, nowText());
-			player.sendMessage(legacy("&a成交！&7" + (result.quantity() < offer.quantity ? "背包只放得下 " + result.quantity() + " 个，其余已退款。" : "物品已放入背包。")));
-			if (result.quantity() > 0 && offer.quantity > 0) {
-				store.memory().recordPurchaseNote(player.getUniqueId(), player.getName(),
-					"曾与店主议价买 " + itemOpt.get().displayName() + "，成交单价 " + result.unitPrice().toPlainString());
-			}
+			afterTrade(player, result, merchantEntry(offer.itemId), playerSells);
+			store.memory().recordPurchaseNote(player.getUniqueId(), player.getName(),
+				"曾与店主议价" + (playerSells ? "卖 " : "买 ") + itemOpt.get().displayName() + "，成交单价 " + result.unitPrice().toPlainString());
+			player.sendMessage(legacy("&a成交！&7" + result.message()));
 		} else {
 			book.finish(offerId, false);
-			// Economy API 已经直接把中文原因发给玩家；再给一个重新发起提示。
-			if (result.code() == ShopCatalogService.ResultCode.DAILY_LIMIT_EXCEEDED
-				|| result.code() == ShopCatalogService.ResultCode.INSUFFICIENT_BALANCE
-				|| result.code() == ShopCatalogService.ResultCode.INVENTORY_FULL) {
+			player.sendMessage(legacy("&c没成交：&7" + result.message()));
+			if (result.message() != null && (result.message().contains("余额不足") || result.message().contains("背包") || result.message().contains("现金不足")))
 				player.sendMessage(legacy("&7报价仍然有效，处理好后可以再点确认；过期则需重新问我。"));
-			}
 		}
 	}
 

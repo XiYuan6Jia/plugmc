@@ -4,6 +4,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 
 /** 配置快照；密钥只从环境变量或数据目录 secrets.env 取，配置示例里永远为空。 */
 public record ShopkeeperConfig(
@@ -14,7 +15,8 @@ public record ShopkeeperConfig(
 	Events events,
 	Chat chat,
 	Welcome welcome,
-	Banter banter
+	Banter banter,
+	Shop shop
 ) {
 	public record Api(String baseUrl, String model, String apiKey, double temperature, int maxTokens, int timeoutSeconds) {
 		public String endpoint() {
@@ -60,6 +62,13 @@ public record ShopkeeperConfig(
 	}
 
 	public record Welcome(boolean enabled, String message, boolean broadcast) {
+	}
+
+	/** 店主自己的账户与 GUI 商店：真实库存、真实现金；默认售价/收购价从目录生成，初始配给仅首次发放。 */
+	public record Shop(boolean enabled, String accountKey, boolean grantOnInit, BigDecimal openingCoins, List<String> starterStock) {
+		public Shop {
+			starterStock = starterStock == null ? java.util.List.of() : java.util.List.copyOf(starterStock);
+		}
 	}
 
 	public record Banter(
@@ -136,6 +145,13 @@ public record ShopkeeperConfig(
 				clamp(config.getInt("banter.max-tokens", 80), 16, 512),
 				config.getBoolean("banter.broadcast", true),
 				config.getString("banter.system-prompt", DEFAULT_BANTER_PROMPT)
+			),
+			new Shop(
+				config.getBoolean("shop.enabled", true),
+				config.getString("shop.account-key", "shopkeeper:afu"),
+				config.getBoolean("shop.grant-on-init", true),
+				decimal(config.getString("shop.opening-coins", "800.00"), new BigDecimal("800.00")),
+				config.getStringList("shop.starter-stock")
 			)
 		);
 	}

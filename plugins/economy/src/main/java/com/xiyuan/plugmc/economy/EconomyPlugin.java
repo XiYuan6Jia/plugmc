@@ -2,6 +2,7 @@ package com.xiyuan.plugmc.economy;
 
 import com.xiyuan.plugmc.economy.api.EconomyAuditService;
 import com.xiyuan.plugmc.economy.api.EconomyService;
+import com.xiyuan.plugmc.economy.api.MerchantAccountService;
 import com.xiyuan.plugmc.economy.api.EconomyTransactionEvent;
 import com.xiyuan.plugmc.economy.api.ShopCatalogService;
 import com.xiyuan.plugmc.economy.api.TradeBoard;
@@ -26,6 +27,7 @@ import com.xiyuan.plugmc.economy.internal.EconomyConfig;
 import com.xiyuan.plugmc.economy.internal.EconomyAuditServiceImpl;
 import com.xiyuan.plugmc.economy.internal.EconomyServiceImpl;
 import com.xiyuan.plugmc.economy.internal.EconomyStore;
+import com.xiyuan.plugmc.economy.internal.MerchantAccountServiceImpl;
 import com.xiyuan.plugmc.economy.internal.LedgerService;
 import com.xiyuan.plugmc.economy.internal.ShopCatalogServiceImpl;
 import com.xiyuan.plugmc.economy.internal.TradeBoardImpl;
@@ -80,6 +82,7 @@ public final class EconomyPlugin extends JavaPlugin implements Listener {
 	private TradeManager tradeManager;
 	private BankService bankService;
 	private ShopCatalogServiceImpl shopCatalogService;
+	private MerchantAccountServiceImpl merchantAccountService;
 	private VaultService vaultService;
 	private BukkitTask snapshotTask;
 	private BukkitTask marketTask;
@@ -156,6 +159,13 @@ public final class EconomyPlugin extends JavaPlugin implements Listener {
 			Bukkit.getServicesManager().register(
 				ShopCatalogService.class,
 				shopCatalogService,
+				this,
+				ServicePriority.Normal
+			);
+			merchantAccountService = new MerchantAccountServiceImpl(ledger, config.decimalPlaces(), shopConfig.taxPercent() / 100.0);
+			Bukkit.getServicesManager().register(
+				MerchantAccountService.class,
+				merchantAccountService,
 				this,
 				ServicePriority.Normal
 			);
@@ -286,6 +296,10 @@ public final class EconomyPlugin extends JavaPlugin implements Listener {
 			Bukkit.getServicesManager().unregister(ShopCatalogService.class, shopCatalogService);
 			shopCatalogService.shutdown();
 			shopCatalogService = null;
+		}
+		if (merchantAccountService != null) {
+			Bukkit.getServicesManager().unregister(MerchantAccountService.class, merchantAccountService);
+			merchantAccountService = null;
 		}
 		if (bankService != null) {
 			bankService.save();

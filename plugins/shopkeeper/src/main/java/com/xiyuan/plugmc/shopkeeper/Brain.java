@@ -14,14 +14,25 @@ final class Brain {
 	private Brain() {
 	}
 
-	record Offer(String itemId, int quantity, BigDecimal unitPrice) {
+	/** side: buy=玩家从店主买；sell=玩家卖给店主。 */
+	record Offer(String itemId, int quantity, BigDecimal unitPrice, String side) {
+		boolean playerSells() { return "sell".equals(side); }
 	}
 
 	record Parsed(String reply, Offer offer, JsonObject raw) {
 	}
 
 	/** 返回解析后的对象；若不是合法 JSON 或 reply 为空，返回 null 由调用方重试/降级。 */
+	/**
+	 * 兼容旧测试/旧调用：仅按默认零售价解析购买报价；GUI 新流程使用带价格区间的重载。
+	 */
 	static Parsed parse(String text, ShopkeeperConfig config, ShopCatalogService catalog) {
+		return parse(text, config, catalog, null);
+	}
+
+	/** @param bounds itemId + side -> [minUnit, maxUnit]；null 时只用原价与折扣底价。 */
+	static Parsed parse(String text, ShopkeeperConfig config, ShopCatalogService catalog,
+		java.util.function.Function<Offer, BigDecimal[]> bounds) {
 		if (text == null) {
 			return null;
 		}
@@ -48,15 +59,25 @@ final class Brain {
 			String itemQuery = text(candidate, "item", 80);
 			int qty = positiveInt(candidate, "quantity");
 			BigDecimal price = decimal(candidate, "unitPrice");
+			String side = text(candidate, "side", 20).toLowerCase(Locale.ROOT);
+			side = ("sell".equals(side) || "卖".equals(side) || "卖给店主".equals(side)) ? "sell" : "buy";
 			if (!itemQuery.isBlank() && qty > 0 && price != null) {
 				Optional<ShopCatalogService.CatalogItem> found = catalog.find(itemQuery);
 				if (found.isPresent()) {
 					ShopCatalogService.CatalogItem item = found.get();
 					int allowedQty = Math.min(qty, Math.max(1, config.bargain().maxQuantity()));
-					BigDecimal list = item.buyPrice();
-					BigDecimal clamped = config.bargain().clampOffer(price, list);
-					if (clamped != null && allowedQty > 0) {
-						offer = new Offer(item.id(), allowedQty, clamped);
+					Offer probe = new Offer(item.id(), allowedQty, price, side);
+					BigDecimal[] range = bounds == null ? null : bounds.apply(probe);
+					BigDecimal low;
+					BigDecimal high;
+					if (range != null && range.length == 2 && range[0] != null && range[1] != null) {
+						low = range[0]; high = range[1];
+					} else {
+						low = config.bargain().floorFor(item.buyPrice()); high = item.buyPrice();
+					}
+					if (low != null && high != null && high.signum() > 0 && low.compareTo(high) <= 0) {
+						BigDecimal clamped = price.max(low).min(high).setScale(2, RoundingMode.HALF_UP);
+						if (allowedQty > 0) offer = new Offer(item.id(), allowedQty, clamped, side);
 					}
 				}
 			}

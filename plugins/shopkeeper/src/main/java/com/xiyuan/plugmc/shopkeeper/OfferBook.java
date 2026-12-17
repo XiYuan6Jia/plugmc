@@ -27,6 +27,8 @@ final class OfferBook {
 		String charge = "";
 		long expiresAt;
 		String status = "OPEN";
+		/** buy=玩家从店主买；sell=玩家卖给店主。旧报价缺省按 buy。 */
+		String side = "buy";
 	}
 
 	static final class Data {
@@ -83,6 +85,12 @@ final class OfferBook {
 	Offer create(UUID playerId, String playerName, ShopCatalogService.CatalogItem item, int quantity,
 		java.math.BigDecimal unitPrice, String listPrice, String goodsTotal, String tax, String charge,
 		String day, long now, int ttlSeconds) {
+		return create(playerId, playerName, item, quantity, unitPrice, listPrice, goodsTotal, tax, charge, day, now, ttlSeconds, "buy");
+	}
+
+	Offer create(UUID playerId, String playerName, ShopCatalogService.CatalogItem item, int quantity,
+		java.math.BigDecimal unitPrice, String listPrice, String goodsTotal, String tax, String charge,
+		String day, long now, int ttlSeconds, String side) {
 		synchronized (lock) {
 			Offer offer = new Offer();
 			offer.id = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
@@ -97,6 +105,7 @@ final class OfferBook {
 			offer.tax = tax;
 			offer.charge = charge;
 			offer.expiresAt = now + Math.max(15, ttlSeconds) * 1000L;
+			offer.side = "sell".equals(side) ? "sell" : "buy";
 			offer.status = "OPEN";
 			// 每名玩家保留最近 12 张报价单，防止文件无限增长。
 			data.offers.values().removeIf(old -> old.playerId.equals(offer.playerId)
@@ -140,6 +149,7 @@ final class OfferBook {
 			copy.itemId = offer.itemId; copy.displayName = offer.displayName; copy.quantity = offer.quantity;
 			copy.unitPrice = offer.unitPrice; copy.listPrice = offer.listPrice; copy.goodsTotal = offer.goodsTotal;
 			copy.tax = offer.tax; copy.charge = offer.charge; copy.expiresAt = offer.expiresAt; copy.status = offer.status;
+			copy.side = offer.side == null ? "buy" : offer.side;
 			return copy;
 		}
 	}
