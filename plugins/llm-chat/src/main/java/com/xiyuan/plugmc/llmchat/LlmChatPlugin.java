@@ -16,6 +16,8 @@ import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.nio.file.Path;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.UUID;
@@ -44,14 +46,15 @@ public final class LlmChatPlugin extends JavaPlugin implements Listener {
 
 		LlmConfig config;
 		try {
-			config = LlmConfig.loadOrMigrate(configPath, legacyPath);
+			config = loadConfig(configPath, legacyPath);
 		} catch (Exception exception) {
 			config = LlmConfig.defaults();
 			getLogger().warning("读取 " + configPath + " 失败，使用默认配置: " + exception.getMessage());
 		}
 		if (config.api().apiKey().isBlank()) {
 			getLogger().warning(
-				"未配置 API 密钥：请编辑 " + configPath + "（或设置 SILICONFLOW_API_KEY）后执行 /npc reload"
+				"未配置 API 密钥：请编辑 " + configPath
+					+ "（或设置 SHOPKEEPER_API_KEY / WORKBUDDY_API_KEY），也可共享 plugins/shopkeeper/secrets.env 后执行 /npc reload"
 			);
 		}
 
@@ -240,7 +243,7 @@ public final class LlmChatPlugin extends JavaPlugin implements Listener {
 	/** 重新读取配置；返回 null 表示成功，否则返回失败原因。 */
 	String reloadLlmConfig() {
 		try {
-			LlmConfig config = LlmConfig.load(configPath);
+			LlmConfig config = loadConfig(configPath, null);
 			service.reload(config);
 			getLogger().info(
 				"LLM 配置已重新加载: model=" + config.api().model() + " endpoint=" + config.api().endpoint()
@@ -254,6 +257,26 @@ public final class LlmChatPlugin extends JavaPlugin implements Listener {
 
 	LlmChatService service() {
 		return service;
+	}
+
+	private LlmConfig loadConfig(Path path, Path legacyPath) throws IOException {
+		if (!Files.isRegularFile(path) && legacyPath != null && Files.isRegularFile(legacyPath)) {
+			Path parent = path.toAbsolutePath().getParent();
+			if (parent != null) {
+				Files.createDirectories(parent);
+			}
+			Files.copy(legacyPath, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		}
+		Path sharedSecrets = sharedSecretsPath();
+		getLogger().fine("llm-chat 共享聊天/API 配置来源: "
+			+ (sharedSecrets != null && Files.isRegularFile(sharedSecrets) ? sharedSecrets : "env/自身 config"));
+		return LlmConfig.load(path, sharedSecrets);
+	}
+
+	/** 与 AI 店主共用同一个 WorkBuddy Key（数据目录 plugins/shopkeeper/secrets.env）。 */
+	private Path sharedSecretsPath() {
+		Path pluginsDir = getDataFolder().toPath().toAbsolutePath().getParent();
+		return pluginsDir == null ? null : pluginsDir.resolve("shopkeeper").resolve("secrets.env");
 	}
 
 	Path configPath() {

@@ -33,15 +33,16 @@ python scripts/deploy_paper.py --plugin llm-chat --upload-file llm-chat=.local/l
 
 | 字段 | 说明 |
 | --- | --- |
-| `api.baseUrl` | OpenAI 兼容接口根地址，默认 `https://api.siliconflow.cn/v1` |
-| `api.model` | 模型名，默认 `Qwen/Qwen3.5-9B` |
-| `api.apiKey` | API 密钥；留空时回退到环境变量 `SILICONFLOW_API_KEY` / `PLUGMC_LLM_API_KEY` |
+| `api.baseUrl` | OpenAI 兼容接口根地址，默认 `https://copilot.tencent.com/v2`（WorkBuddy 官方网关，测试服直连） |
+| `api.model` | 模型名，默认 `deepseek-v4.1-flash` |
+| `api.stream` | 是否 `stream=true`；WorkBuddy 网关只支持流式响应，默认 `true`（非流式 JSON 响应也能解析） |
+| `api.apiKey` | API 密钥；留空时优先读取 `plugins/shopkeeper/secrets.env` 的 `SHOPKEEPER_API_KEY`（与 AI 店主共用同一把 WorkBuddy Key），其次环境变量 `SHOPKEEPER_API_KEY` / `WORKBUDDY_API_KEY`，旧 `SILICONFLOW_API_KEY` / `PLUGMC_LLM_API_KEY` 仍兼容 |
 | `api.temperature` / `api.maxTokens` / `api.timeoutSeconds` | 生成参数与超时 |
 | `api.enableThinking` | Qwen 系模型是否开启思考（默认 `false`，关闭后响应明显更快） |
 | `api.systemPrompt` | 系统提示词（NPC 人设） |
 | `npc.name` | NPC 名称（仅展示用） |
 | `npc.triggerPrefix` | 聊天触发前缀，默认 `@npc`，大小写不敏感 |
-| `npc.replyPrefix` | 回复前缀，默认 `[小页] ` |
+| `npc.replyPrefix` | 回复前缀，默认 `[阿福] `（原小页人格已并入店主阿福） |
 | `npc.historyTurns` | 保留的历史对话轮数（0 表示不带上下文） |
 | `npc.sharedHistory` | `true`（默认）全服共用一段记忆，任何玩家都能接着上文聊；`false` 每个玩家独立记忆 |
 | `npc.broadcast` | `true` 广播回复；`false` 只回给提问者 |
@@ -81,3 +82,13 @@ python scripts/deploy_paper.py --plugin llm-chat --upload-file llm-chat=.local/l
 - 回复通过 Adventure `Component` 逐玩家发送，不经过聊天事件，因此不会自触发。
 
 聊天栏用法：`@npc 你好，介绍一下你自己`。
+
+## WorkBuddy 与店主合并（2026-12-17）
+
+旧 llm-chat 的聊天、欢迎、吐槽已并入同一个 AI 店主插件 `plugins/shopkeeper`（`/sk` 私聊 + `@npc` 公开聊天是同一个阿福）。
+在线部署时 shopkeeper 默认停用旧 llm-chat 插件（`chat.disable-legacy-llm-chat: true`），避免双回复。
+本插件本次只做 WorkBuddy 接入兼容，供独立使用或回退：默认 `deepseek-v4.1-flash`、支持 SSE；
+`api.baseUrl` / `api.model` 若仍是旧的 SiliconFlow 值，需在 `plugins/llm-chat/config.json` 中更新（或直接使用 shopkeeper 的统一配置）。
+**密钥不入库：本地 `.local/llm-chat/config.json` 不入 git；不要将 WorkBuddy Key 粘贴到示例或聊天/日志。**
+
+构建：`./gradlew :plugins:llm-chat:build`（会运行 `LlmClientTest`）。

@@ -64,6 +64,11 @@ final class LlmClient implements AutoCloseable {
 		return message;
 	}
 
+	/** 旧的聊天工作只需要一句纯文本：直接读 choices[0].message.content 或 SSE delta.content。 */
+	CompletableFuture<String> completePlain(ShopkeeperConfig.Api api, JsonArray messages, int maxTokens) {
+		return complete(api, messages, maxTokens);
+	}
+
 	/** 解析普通 JSON 的 choices[0].message.content，或 SSE 流里的 delta.content 拼接结果。 */
 	static String extractContent(String body) {
 		String text = body == null ? "" : body.strip();

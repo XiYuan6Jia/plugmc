@@ -50,6 +50,21 @@ class BargainRulesTest {
 		assertNull(Brain.parse("oops", ShopkeeperConfigProbe.config(), null));
 		assertNull(Brain.parse("{\"reply\":\" \"}", ShopkeeperConfigProbe.config(), null));
 	}
+
+	@Test
+	void mergedChatTriggersKeepLegacyEntry() {
+		assertTrue(ShopkeeperPlugin.isTriggered("@npc 你好", "@npc"));
+		assertTrue(ShopkeeperPlugin.isTriggered("@NPC", "@npc"));
+		assertFalse(ShopkeeperPlugin.isTriggered("@npcabc 你好", "@npc"));
+		assertTrue(ShopkeeperPlugin.isTriggered("@npc\t你好", "@npc"));
+	}
+
+	@Test
+	void banterCleansLegacyJsonAndMarkdown() {
+		assertEquals("你好呀", BanterText.clean("{\"reply\":\"你好呀\",\"offer\":null}"));
+		assertEquals("一句吐槽", BanterText.clean("```\n一句吐槽\n```"));
+		assertEquals("老板在呢", BanterText.clean("阿福：老板在呢"));
+	}
 }
 
 /** 测试用默认配置（避免 Bukkit 运行时）。 */
@@ -60,7 +75,10 @@ class ShopkeeperConfigProbe {
 			new ShopkeeperConfig.Shopkeeper("阿福", "&e[阿福] &r", 6, 30, 20, 180, true, "", true, 16),
 			new ShopkeeperConfig.Bargain(0.15, new BigDecimal("1200.00"), 4, 120, 256),
 			new ShopkeeperConfig.Limits(3, 80, 20),
-			new ShopkeeperConfig.Events(true)
+			new ShopkeeperConfig.Events(true),
+			new ShopkeeperConfig.Chat("@npc", true, true),
+			new ShopkeeperConfig.Welcome(true, "欢迎 {player}！我是「{name}」", false),
+			new ShopkeeperConfig.Banter(true, true, true, 0.12, 45, 3, 300, 3, 80, true, "你是「{name}」，简短回应。") 
 		);
 	}
 }

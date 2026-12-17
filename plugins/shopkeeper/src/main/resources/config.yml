@@ -1,7 +1,7 @@
 # 密钥不要写在这里。可以设环境变量 SHOPKEEPER_API_KEY，或放在插件数据目录的 secrets.env。
 # 读取优先级：环境变量 > secrets.env > config.yml 的 api.api-key。
 api:
-  # WorkBuddy 官方网关（测试服需可直连）。用户换新 Key 时仅改 secrets.env 即可，无需改本文件。
+  # 店主与原来聊天机器人共用这同一个 WorkBuddy 入口和 Key（测试服直连）。换 Key 只改 secrets.env。
   base-url: "https://copilot.tencent.com/v2"
   model: "deepseek-v4.1-flash"
   api-key: ""
@@ -10,39 +10,62 @@ api:
   timeout-seconds: 40
 
 shopkeeper:
+  # 同一个店主承担聊天与做生意：原 llm-chat「小页」并入这里；@npc、/sk、欢迎、吐槽都是同一个人格。
   name: "阿福"
   reply-prefix: "&e[阿福] &r"
   # 每个人在自己的私聊里跟店主说话；记忆按玩家账号存，换店铺/换对话也沿用。
-  # 不是把某个人的聊天内容复制给别人，而是同一份店主设定/规则/店铺事实供所有人共享。
+  # 对话历史按个人保存；长期记忆按你的要求互通（见 share-user-memories）。
   conversation-turns: 6
   global-fact-limit: 30
   per-user-fact-limit: 20
   max-message-length: 180
-  # 新玩家进服时私聊提示一次入口（仅本人可见，不广播）
-  join-hint: true
+  # 旧版单独进服提示；合并后由 welcome.* 统一发欢迎语，默认关闭。
+  join-hint: false
   join-hint-message: "&eAI店主 {name} 营业啦！&7输入 &f/sk <内容> &7找我聊天、砍价。比如：&f/sk 你好"
-  # 用户要求「每个用户的记忆要互通」：默认把其他顾客的长期偏好汇总给所有顾客的店主上下文；
-  # 不共享聊天原文/余额/密钥。不希望串用户信息时改成 false（每人仍保留自己档案+全店公共记忆）。
   share-user-memories: true
   shared-user-memory-limit: 16
 
 bargain:
-  # 原价基础上的最高单次让价比例（例如 0.15 表示最低到原价 85%）。
   max-discount: 0.15
-  # 只有原价 × 数量不超过这个金额才接受议价（过贵物品需玩家仍找普通系统商店）。
   max-ticket: "1200.00"
-  # 每个人每个商品每日可议价次数；超过后仍可聊天，但不再让价。
   offers-per-item-per-day: 4
-  # 成交确认有效期（秒）；超过需重新发起议价。
   quote-valid-seconds: 120
   max-quantity: 256
 
 limits:
-  # 每个玩家两次 AI 请求最小间隔（秒）；排队/超时提示不会让玩家无限刷请求。
   cooldown-seconds: 3
   daily-model-requests: 80
   global-model-requests-per-minute: 20
 
 events:
-  # 购买成交后通过游戏内聊天或从系统商店普通购买，店主都会按玩家 UUID 记录。
   record-system-shop-purchases: true
+
+# 原 llm-chat（小页）的聊天工作并入店主后沿用原有入口和触发方式。
+chat:
+  # @npc 或 @店主 后面空格 + 内容；公开聊天广播店主回复。
+  trigger-prefix: "@npc"
+  broadcast: true
+  # 合并后由 shopkeeper 接管旧 llm-chat，并自动停用服务器上旧 llm-chat 插件，防止双回复与双 API 计费。
+  # 如果手动改名/移走 llm-chat 后想保留旧插件，可改 false；同一时间只应启用一个聊天实现。
+  disable-legacy-llm-chat: true
+
+# 原 llm-chat 的进服欢迎（同一店主）。
+welcome:
+  enabled: true
+  message: "欢迎 {player} 加入服务器！我是常驻 AI 店主「{name}」，聊天栏输入 @npc 可以找我聊天，或者 /sk 私聊、还价。"
+  # true=全服广播（沿用旧 llm-chat 线上配置）；false=只发给进服玩家。
+  broadcast: true
+
+# 原 llm-chat 的公开聊天随机接话（同一店主，不另设第二个人格）。
+banter:
+  enabled: true
+  system-chat: true
+  ignore-join-leave: true
+  chance: 0.12
+  cooldown-seconds: 45
+  max-per-window: 3
+  window-seconds: 300
+  min-length: 3
+  max-tokens: 80
+  broadcast: true
+  system-prompt: "你是 Minecraft 测试服里的 AI 店主「{name}」（也负责以前常驻聊天 NPC「小页」的聊天工作）。请对玩家刚说的这句话做一句简短、幽默、友善的回应，最多 40 字，不要人身攻击，不要复述原句，不要编造成交或承诺。只输出这一句话，不要 JSON，不要 Markdown。"

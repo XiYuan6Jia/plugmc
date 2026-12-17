@@ -18,6 +18,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.server.BroadcastMessageEvent;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -41,6 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ThreadLocalRandom;
 
 /** AI 店主：私聊、讨价还价、按 UUID 持久化记忆（可按配置互通）。 */
 public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
@@ -58,7 +60,10 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 	private final Map<UUID, String> requestDay = new HashMap<>();
 	private final Deque<Long> globalRequests = new ArrayDeque<>();
 	private final Deque<Long> globalFailures = new ArrayDeque<>();
+	private final Deque<Long> banterTimes = new ArrayDeque<>();
 	private long lastFailureNoticeAt;
+	private long lastBanterAt;
+	private boolean banterInFlight;
 	private final AtomicInteger inFlight = new AtomicInteger();
 	private long generation;
 	private boolean hooksRegistered;
@@ -67,6 +72,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		String text;
 		String playerName;
 		long gen;
+		boolean broadcast;
 	}
 
 	@Override
@@ -89,16 +95,46 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			return;
 		}
 		getServer().getPluginManager().registerEvents(this, this);
+		// Paper may enable this plugin before llm-chat. Disable/steal the legacy command on the next tick,
+		// after all plugins have finished enabling, otherwise llm-chat would start after us and run in parallel.
+		try {
+			getServer().getScheduler().runTask(this, () -> {
+				if (store.config().chat().disableLegacyLlmChat()) {
+					disableLegacyChatPlugin();
+				}
+			});
+		} catch (IllegalPluginAccessException ignored) {
+		}
 		getLogger().info("AI 店主 已启用: name=" + store.config().shopkeeper().name()
 			+ " model=" + store.config().api().model()
 			+ " endpoint=" + store.config().api().endpoint()
 			+ " apiKey=" + store.readSecretsMasked()
 			+ " 商品=" + catalog.catalog().size()
-			+ " 顾客记忆=" + store.memory().userCount());
+			+ " 顾客记忆=" + store.memory().userCount()
+			+ " 原聊天并入=llm-chat(" + store.config().chat().triggerPrefix() + ")"
+			+ " 欢迎=" + store.config().welcome().enabled()
+			+ " 接话=" + store.config().banter().enabled());
 		if (store.config().api().apiKey().isBlank()) {
 			getLogger().warning("未配置 API 密钥：请把 SHOPKEEPER_API_KEY 写入 " + getDataFolder().toPath().resolve("secrets.env") + " 后 /sk reload");
 		}
 		startExpirySweep();
+	}
+
+	/**
+	 * 用户要求旧聊天机器人（llm-chat 小页）并入同一个店主：同一时间只允许一个聊天实现，
+	 * 避免 @npc、欢迎、接话重复回复或按两个不同 API 计费。这里只停用旧 llm-chat 插件实例，
+	 * 删除 jar 与否由管理员决定；它原有的 @npc/欢迎/接话/公开聊天现在全部由本插件接管。
+	 */
+	private void disableLegacyChatPlugin() {
+		try {
+			var legacy = getServer().getPluginManager().getPlugin("llm-chat");
+			if (legacy != null && legacy.isEnabled()) {
+				getServer().getPluginManager().disablePlugin(legacy);
+				getLogger().info("已停用旧 llm-chat 小页，由 AI 店主接管 @npc/欢迎/接话；两者不再并行请求。");
+			}
+		} catch (RuntimeException exception) {
+			getLogger().warning("停用旧 llm-chat 失败，请手动停用以免重复回复: " + exception.getMessage());
+		}
 	}
 
 	@Override
@@ -130,32 +166,221 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		}
 	}
 
+	/** 统一聊天事件：@npc（保留旧入口）或 @店主/@shopkeeper 找同一个店主；未触发的公开聊天按旧 llm-chat 概率接话。 */
 	@EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
 	public void onChat(AsyncChatEvent event) {
+		ShopkeeperConfig config = store.config();
+		if (config == null) {
+			return;
+		}
 		String message = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
-		String lower = message.toLowerCase(Locale.ROOT);
-		if (lower.startsWith("@店主 ") || lower.startsWith("@shopkeeper ")) {
-			int prefix = lower.startsWith("@店主 ") ? 4 : 12;
-			String text = message.substring(prefix).trim();
-			getServer().getScheduler().runTask(this, () -> {
-				if (event.getPlayer().isOnline()) {
-					ask(event.getPlayer(), text);
+		if (message.isEmpty()) {
+			return;
+		}
+		Player sender = event.getPlayer();
+		String trigger = config.chat().triggerPrefix();
+		String rest = null;
+		boolean publicChat = isTriggered(message, trigger);
+		if (publicChat) {
+			rest = message.substring(trigger.length()).trim();
+		} else if (isTriggered(message, "@店主")) {
+			rest = message.substring("@店主".length()).trim();
+		} else if (isTriggered(message, "@shopkeeper")) {
+			rest = message.substring("@shopkeeper".length()).trim();
+		}
+		if (rest != null) {
+			final String text = rest;
+			final boolean broadcast = publicChat && config.chat().broadcast();
+			getServer().getScheduler().runTask(ShopkeeperPlugin.this, () -> {
+				if (sender.isOnline()) {
+					if (text.isEmpty() && !broadcast) {
+						sender.sendMessage(legacy("&e用法: &f/sk <内容> &7或公开聊天 @npc <内容> 找店主聊天、砍价。"));
+						return;
+					}
+					ask(sender, text, broadcast);
 				}
 			});
+			return;
+		}
+		// 未触发 @npc：沿用旧 llm-chat 的公开聊天随机接话（同一个店主，不双发）。
+		if (!message.startsWith("/") && !isOwnMessage(message, config)) {
+			maybeBanter(sender, sender.getName(), message);
 		}
 	}
 
+	/** 前缀后必须有空格/结束，避免 @npcabc 误触发。 */
+	static boolean isTriggered(String message, String prefix) {
+		if (prefix == null || prefix.isBlank()) {
+			return false;
+		}
+		return message.regionMatches(true, 0, prefix, 0, prefix.length())
+			&& (message.length() == prefix.length() || Character.isWhitespace(message.charAt(prefix.length())));
+	}
+
+	private static boolean isOwnMessage(String message, ShopkeeperConfig config) {
+		String reply = config.shopkeeper().replyPrefix();
+		String plainReply = reply == null ? "" : reply.replaceAll("&[0-9a-fk-orA-FK-OR]", "");
+		return message.startsWith("[llm-chat]") || message.startsWith("[PlugMC]")
+			|| (!plainReply.isBlank() && message.startsWith(plainReply));
+	}
+
+	/** 进服欢迎：接管旧 llm-chat 的欢迎工作（输出小页->店主的统一人设；默认只给本人，避免骚扰其他人）。 */
 	@EventHandler(priority = EventPriority.MONITOR)
 	public void onJoin(PlayerJoinEvent event) {
 		ShopkeeperConfig config = store.config();
-		if (config == null || !config.shopkeeper().joinHint()) {
+		if (config == null) {
 			return;
 		}
 		Player player = event.getPlayer();
-		String text = config.shopkeeper().joinHintMessage()
-			.replace("{name}", config.shopkeeper().name())
-			.replace("{player}", player.getName());
-		player.sendMessage(legacy(text));
+		if (config.shopkeeper().joinHint()) {
+			String hint = config.shopkeeper().joinHintMessage()
+				.replace("{name}", config.shopkeeper().name())
+				.replace("{player}", player.getName());
+			player.sendMessage(legacy(hint));
+		}
+		sendWelcome(player);
+	}
+
+	/** 进服欢迎发送；/sk welcome 也复用这一条。 */
+	private void sendWelcome(Player player) {
+		ShopkeeperConfig config = store.config();
+		if (config == null || !config.welcome().enabled()) {
+			return;
+		}
+		String text = renderTemplate(config.welcome().message(), player.getName(), config.shopkeeper().name());
+		Component msg = legacy(config.shopkeeper().replyPrefix() + text);
+		if (config.welcome().broadcast()) {
+			for (Player online : Bukkit.getOnlinePlayers()) {
+				online.sendMessage(msg);
+			}
+		} else {
+			player.sendMessage(msg);
+		}
+	}
+
+	private static String renderTemplate(String template, String playerName, String shopName) {
+		String raw = template == null ? "" : template;
+		return raw.replace("{player}", playerName == null ? "" : playerName)
+			.replace("{online}", Integer.toString(Bukkit.getOnlinePlayers().size()))
+			.replace("{name}", shopName == null ? "" : shopName);
+	}
+
+	/** 接管旧 llm-chat 对 BroadcastMessageEvent（插件公告 / 部分 say）的接话。 */
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onBroadcast(BroadcastMessageEvent event) {
+		ShopkeeperConfig config = store.config();
+		if (config == null || !config.banter().enabled() || !config.banter().systemChat()) {
+			return;
+		}
+		String text = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
+		if (text.isEmpty() || isOwnMessage(text, config)) {
+			return;
+		}
+		if (config.banter().ignoreJoinLeave() && isJoinLeaveMessage(text)) {
+			return;
+		}
+		maybeBanter(null, "服务器系统消息", text);
+	}
+
+	static boolean isJoinLeaveMessage(String text) {
+		String lower = text.toLowerCase(Locale.ROOT);
+		return lower.contains(" joined the game") || lower.contains(" left the game")
+			|| text.contains("加入了游戏") || text.contains("离开了游戏");
+	}
+
+	/** 公开聊天接话（原小页的吐槽功能）：概率/冷却/时间窗/单人并发限制和旧版一致。 */
+	private void maybeBanter(Player source, String speaker, String text) {
+		maybeBanter(source, speaker, text, false);
+	}
+
+	private void maybeBanter(Player source, String speaker, String text, boolean force) {
+		ShopkeeperConfig config = store.config();
+		ShopkeeperConfig.Banter settings = config.banter();
+		String message = text == null ? "" : text.trim();
+		if (config.api().apiKey().isBlank() || message.isEmpty()) return;
+		if (!force && (!settings.enabled() || message.length() < settings.minLength())) {
+			return;
+		}
+		long now = System.currentTimeMillis();
+		synchronized (this) {
+			if (banterInFlight) {
+				return;
+			}
+			long windowMillis = settings.windowSeconds() * 1000L;
+			while (!banterTimes.isEmpty() && now - banterTimes.peekFirst() >= windowMillis) {
+				banterTimes.removeFirst();
+			}
+			if (!force && banterTimes.size() >= settings.maxPerWindow()) {
+				return;
+			}
+			if (!force && now - lastBanterAt < settings.cooldownSeconds() * 1000L) {
+				return;
+			}
+			if (!force && ThreadLocalRandom.current().nextDouble() >= settings.chance()) {
+				return;
+			}
+			banterInFlight = true;
+			lastBanterAt = now;
+			banterTimes.addLast(now);
+		}
+		final long myGen = generation;
+		String recent = recentPublicContext(source == null ? null : source.getUniqueId(), config);
+		String system = PromptBuilder.banterPrompt(config, speaker, message, recent);
+		var messages = new com.google.gson.JsonArray();
+		messages.add(LlmClient.turn("system", system));
+		messages.add(LlmClient.turn("user", speaker + "：" + message));
+		CompletableFuture<String> future;
+		try {
+			future = llmClient.completePlain(config.api(), messages, settings.maxTokens());
+		} catch (RuntimeException exception) {
+			finishBanterFailure(myGen, exception);
+			return;
+		}
+		future.whenComplete((body, throwable) -> {
+			if (throwable != null) {
+				String err = rootMessage(throwable);
+				runOnMain(() -> finishBanterFailure(myGen, new RuntimeException(err)));
+				return;
+			}
+			String reply = BanterText.clean(body);
+			if (reply.isEmpty()) {
+				runOnMain(() -> finishBanterFailure(myGen, new RuntimeException("接话内容为空")));
+				return;
+			}
+			runOnMain(() -> {
+				synchronized (ShopkeeperPlugin.this) {
+					banterInFlight = false;
+				}
+				if (myGen != generation) return;
+				Component msg = legacy(config.shopkeeper().replyPrefix() + reply);
+				if (settings.broadcast()) {
+					for (Player online : Bukkit.getOnlinePlayers()) online.sendMessage(msg);
+				} else if (source != null && source.isOnline()) {
+					source.sendMessage(msg);
+				}
+			});
+		});
+	}
+
+	private void finishBanterFailure(long myGen, Throwable throwable) {
+		synchronized (this) {
+			banterInFlight = false;
+		}
+		if (myGen != generation) return;
+		String err = rootMessage(throwable);
+		getLogger().warning("公开聊天接话失败: " + LlmClient.truncate(LlmClient.normalize(err), 200));
+	}
+
+	private String recentPublicContext(UUID id, ShopkeeperConfig config) {
+		if (id == null) return "";
+		MemoryStore.PlayerMemory snapshot = store.memory().snapshot(id, null);
+		List<String> lines = new ArrayList<>();
+		for (MemoryStore.Turn turn : snapshot.recent) {
+			if (turn.user != null && !turn.user.isBlank()) lines.add("玩家：" + turn.user);
+			if (turn.assistant != null && !turn.assistant.isBlank()) lines.add("店主：" + turn.assistant);
+			if (lines.size() >= 4) break;
+		}
+		return LlmClient.truncate(String.join(" | ", lines), 260);
 	}
 
 	@EventHandler(ignoreCancelled = true)
@@ -209,6 +434,25 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		String sub = args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT);
 		switch (sub) {
 			case "status" -> status(sender);
+			case "clear" -> {
+				if (!requireAdmin(sender)) return true;
+				store.memory().clearRecentAll();
+				sender.sendMessage("已清空所有人的最近对话历史（长期记忆和公共记忆保持不变）。");
+			}
+			case "welcome" -> {
+				if (!requireAdmin(sender)) return true;
+				if (args.length < 2) { sender.sendMessage("用法: /sk welcome <玩家名>"); return true; }
+				Player target = Bukkit.getPlayerExact(args[1]);
+				if (target != null) sendWelcome(target);
+				else sender.sendMessage("玩家不在线：" + args[1]);
+			}
+			case "banter" -> {
+				if (!requireAdmin(sender)) return true;
+				if (args.length < 2) { sender.sendMessage("用法: /sk banter <内容>"); return true; }
+				String text = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).trim();
+				Player source = sender instanceof Player p ? p : null;
+				maybeBanter(source, source == null ? "控制台" : source.getName(), text, true);
+			}
 			case "reload" -> reload(sender);
 			case "memory" -> memoryCommand(sender, args);
 			case "forget" -> forgetCommand(sender, args);
@@ -226,15 +470,15 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 					player.sendMessage(legacy("&c你没有与 AI 店主对话的权限。"));
 					return true;
 				}
-				ask(player, String.join(" ", args).trim());
+					ask(player, String.join(" ", args).trim(), false);
 			}
 		}
 		return true;
 	}
 
 	private void help(CommandSender sender) {
-		sender.sendMessage("AI 店主命令：/sk <内容> 聊天或砍价（例 /sk 你好）；/sk confirm <编号> 确认报价；/sk cancel <编号> 取消；");
-		sender.sendMessage("/store 系统商店；管理: /sk status | reload | memory <玩家> | forget <玩家> | selftest");
+		sender.sendMessage("AI 店主：/sk <内容> 私聊或砍价；公开聊天 @npc <内容> 或 @店主 <内容> 找同一个店主；/sk confirm <编号> 确认报价；/sk cancel <编号> 取消。");
+		sender.sendMessage("原小页的聊天、欢迎、接话已并入店主；管理: /sk status | clear | chat <内容> | welcome <玩家> | banter <内容> | reload | memory <玩家> | forget <玩家> | selftest。");
 	}
 
 	private boolean requireAdmin(CommandSender sender) {
@@ -247,6 +491,10 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 
 	private void status(CommandSender sender) {
 		if (!requireAdmin(sender)) return;
+		statusInternal(sender);
+	}
+
+	private void statusInternal(CommandSender sender) {
 		ShopkeeperConfig config = store.config();
 		sender.sendMessage("AI 店主 " + config.shopkeeper().name() + " | endpoint=" + config.api().endpoint()
 			+ " | model=" + config.api().model() + " | apiKey=" + store.readSecretsMasked());
@@ -346,6 +594,10 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 	}
 
 	private void ask(Player player, String rawText) {
+		ask(player, rawText, false);
+	}
+
+	private void ask(Player player, String rawText, boolean broadcastReply) {
 		ShopkeeperConfig config = store.config();
 		if (config == null) { return; }
 		if (!player.hasPermission("plugmc.shopkeeper.use")) {
@@ -405,6 +657,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			ask.text = text;
 			ask.playerName = player.getName();
 			ask.gen = generation;
+			ask.broadcast = broadcastReply;
 			pending.put(id, ask);
 			inFlight.incrementAndGet();
 		}
@@ -463,7 +716,8 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			}
 			final Brain.Parsed result = parsed;
 			final String userText = text;
-			runOnMain(() -> deliverResult(id, player, config, result, userText, requestGen));
+			final boolean publicReply = broadcastReply;
+			runOnMain(() -> deliverResult(id, player, config, result, userText, publicReply, requestGen));
 		});
 	}
 
@@ -483,7 +737,8 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		return sb.toString().strip();
 	}
 
-	private void deliverResult(UUID id, Player player, ShopkeeperConfig config, Brain.Parsed parsed, String userText, long requestGen) {
+	private void deliverResult(UUID id, Player player, ShopkeeperConfig config, Brain.Parsed parsed, String userText,
+		boolean broadcastReply, long requestGen) {
 		if (requestGen != generation) return;
 		synchronized (this) { pending.remove(id); inFlight.decrementAndGet(); }
 		String name = player.getName();
@@ -494,7 +749,12 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 		memory.recordTurn(id, name, userText, parsed.reply(), newFacts, at,
 			config.shopkeeper().conversationTurns(), config.shopkeeper().perUserFactLimit(),
 			config.shopkeeper().globalFactLimit(), newShared);
-		MessageSender.send(player, config, parsed.reply());
+		if (broadcastReply) {
+			Component publicReply = legacy(config.shopkeeper().replyPrefix() + player.getName() + " → " + parsed.reply());
+			for (Player online : Bukkit.getOnlinePlayers()) online.sendMessage(publicReply);
+		} else {
+			MessageSender.send(player, config, parsed.reply());
+		}
 		if (parsed.offer() != null) {
 			createOffer(player, parsed.offer(), config);
 		}

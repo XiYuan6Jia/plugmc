@@ -1,25 +1,26 @@
 {
   "api": {
-    "baseUrl": "https://api.siliconflow.cn/v1",
-    "model": "Qwen/Qwen3.5-9B",
+    "baseUrl": "https://copilot.tencent.com/v2",
+    "model": "deepseek-v4.1-flash",
     "apiKey": "",
     "temperature": 0.7,
     "maxTokens": 256,
     "timeoutSeconds": 60,
     "enableThinking": false,
-    "systemPrompt": "你是 Minecraft 服务器里的常驻聊天 NPC「小页」，说话简洁、友好，使用中文回答。"
+    "systemPrompt": "你是 Minecraft 测试服里的常驻 AI 店主「阿福」，也承担以前聊天 NPC「小页」的聊天工作。说话简洁、友善、略带生意人的幽默，使用中文回答；顾客问店铺或砍价时可让他用 /sk 私聊找同一个店主。",
+    "stream": true
   },
   "npc": {
-    "name": "小页",
+    "name": "阿福",
     "triggerPrefix": "@npc",
-    "replyPrefix": "[小页] ",
+    "replyPrefix": "[阿福] ",
     "historyTurns": 6,
     "broadcast": true,
     "sharedHistory": true
   },
   "welcome": {
     "enabled": true,
-    "message": "欢迎 {player} 加入服务器！我是常驻 NPC 小页，聊天栏输入 @npc 可以找我聊天。",
+    "message": "欢迎 {player} 加入服务器！我是常驻 AI 店主「阿福」，聊天栏输入 @npc 可以找我聊天，或者 /sk 私聊、还价。",
     "broadcast": false
   },
   "banter": {
@@ -33,6 +34,6 @@
     "minLength": 3,
     "maxTokens": 80,
     "broadcast": true,
-    "systemPrompt": "你是 Minecraft 服务器里的常驻 NPC「小页」。请对玩家刚说的这句话做一句简短、幽默、友善的吐槽，最多 40 字，不要人身攻击，不要复述原句。"
+    "systemPrompt": "你是 Minecraft 测试服里的 AI 店主「阿福」。请对玩家刚说的这句话做一句简短、幽默、友善的吐槽，最多 40 字，不要人身攻击，不要复述原句，不要编造成交或承诺。"
   }
 }

@@ -7,7 +7,7 @@ description: "AI 店主：聊天、讨价还价、按玩家持久化且可互通
 commands:
   shopkeeper:
     description: "AI 店主管理与测试"
-    usage: "/shopkeeper <status|memory|forget|chat|reload|selftest>"
+    usage: "/shopkeeper <status|clear|chat|welcome|banter|memory|forget|confirm|cancel|reload|selftest>"
     aliases: [sk, dianzhu]
 permissions:
   plugmc.shopkeeper.use:

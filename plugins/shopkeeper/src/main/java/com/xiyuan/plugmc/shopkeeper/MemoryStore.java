@@ -264,6 +264,16 @@ final class MemoryStore {
 		}
 	}
 
+	/** /npc clear：清空最近对话原文，保留长期 facts/purchaseLog/公共记忆。 */
+	void clearRecentAll() {
+		synchronized (lock) {
+			for (PlayerMemory memory : data.players.values()) {
+				memory.recent.clear();
+			}
+			saveLocked();
+		}
+	}
+
 	private static <T> void trim(List<T> list, int max) {
 		while (list.size() > Math.max(0, max)) {
 			list.remove(0);

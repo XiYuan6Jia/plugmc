@@ -11,7 +11,10 @@ public record ShopkeeperConfig(
 	Shopkeeper shopkeeper,
 	Bargain bargain,
 	Limits limits,
-	Events events
+	Events events,
+	Chat chat,
+	Welcome welcome,
+	Banter banter
 ) {
 	public record Api(String baseUrl, String model, String apiKey, double temperature, int maxTokens, int timeoutSeconds) {
 		public String endpoint() {
@@ -52,6 +55,28 @@ public record ShopkeeperConfig(
 	public record Events(boolean recordSystemShopPurchases) {
 	}
 
+	/** 原聊天机器人（小页）的工作并入店主：@npc 公开聊天、进服欢迎、公开聊天随机接话。 */
+	public record Chat(String triggerPrefix, boolean broadcast, boolean disableLegacyLlmChat) {
+	}
+
+	public record Welcome(boolean enabled, String message, boolean broadcast) {
+	}
+
+	public record Banter(
+		boolean enabled, boolean systemChat, boolean ignoreJoinLeave, double chance,
+		int cooldownSeconds, int maxPerWindow, int windowSeconds, int minLength, int maxTokens,
+		boolean broadcast, String systemPrompt
+	) {
+	}
+
+	private static final String DEFAULT_TRIGGER = "@npc";
+	private static final String DEFAULT_WELCOME =
+		"欢迎 {player} 加入服务器！我是常驻 AI 店主「{name}」，聊天栏输入 @npc 可以找我聊天，或者 /sk 私聊、还价。";
+	private static final String DEFAULT_BANTER_PROMPT =
+		"你是 Minecraft 测试服里的 AI 店主「{name}」（也负责以前常驻聊天 NPC「小页」的聊天工作）。"
+			+ "请对玩家刚说的这句话做一句简短、幽默、友善的回应，最多 40 字，不要人身攻击，不要复述原句，"
+			+ "不要编造成交或承诺。只输出这一句话，不要 JSON，不要 Markdown。";
+
 	public static ShopkeeperConfig load(FileConfiguration config, String apiKeyOverride) {
 		String configuredKey = config.getString("api.api-key", "");
 		String resolvedKey = apiKeyOverride != null && !apiKeyOverride.isBlank() ? apiKeyOverride.trim() : configuredKey.trim();
@@ -71,7 +96,7 @@ public record ShopkeeperConfig(
 				clamp(config.getInt("shopkeeper.global-fact-limit", 30), 0, 80),
 				clamp(config.getInt("shopkeeper.per-user-fact-limit", 20), 0, 40),
 				clamp(config.getInt("shopkeeper.max-message-length", 180), 10, 300),
-				config.getBoolean("shopkeeper.join-hint", true),
+				config.getBoolean("shopkeeper.join-hint", false),
 				config.getString("shopkeeper.join-hint-message", "&eAI店主 {name} 营业啦！&7输入 &f/sk <内容> &7找我聊天、砍价。"),
 				config.getBoolean("shopkeeper.share-user-memories", true),
 				clamp(config.getInt("shopkeeper.shared-user-memory-limit", 16), 0, 80)
@@ -88,7 +113,30 @@ public record ShopkeeperConfig(
 				clamp(config.getInt("limits.daily-model-requests", 80), 1, 2000),
 				clamp(config.getInt("limits.global-model-requests-per-minute", 20), 1, 600)
 			),
-			new Events(config.getBoolean("events.record-system-shop-purchases", true))
+			new Events(config.getBoolean("events.record-system-shop-purchases", true)),
+			new Chat(
+				config.getString("chat.trigger-prefix", DEFAULT_TRIGGER),
+				config.getBoolean("chat.broadcast", true),
+				config.getBoolean("chat.disable-legacy-llm-chat", true)
+			),
+			new Welcome(
+				config.getBoolean("welcome.enabled", true),
+				config.getString("welcome.message", DEFAULT_WELCOME),
+				config.getBoolean("welcome.broadcast", true)
+			),
+			new Banter(
+				config.getBoolean("banter.enabled", true),
+				config.getBoolean("banter.system-chat", true),
+				config.getBoolean("banter.ignore-join-leave", true),
+				clamp(config.getDouble("banter.chance", 0.12), 0.0, 1.0),
+				clamp(config.getInt("banter.cooldown-seconds", 45), 0, 600),
+				clamp(config.getInt("banter.max-per-window", 3), 0, 100),
+				clamp(config.getInt("banter.window-seconds", 300), 10, 3600),
+				clamp(config.getInt("banter.min-length", 3), 0, 100),
+				clamp(config.getInt("banter.max-tokens", 80), 16, 512),
+				config.getBoolean("banter.broadcast", true),
+				config.getString("banter.system-prompt", DEFAULT_BANTER_PROMPT)
+			)
 		);
 	}
 
