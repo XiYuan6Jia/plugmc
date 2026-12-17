@@ -20,6 +20,7 @@ shopkeeper:
   per-user-fact-limit: 20
   max-message-length: 180
   # 旧版单独进服提示；合并后由 welcome.* 统一发欢迎语，默认关闭。
+  # 注意：即使旧版 config 里 join-hint=true，只要 welcome.enabled=true，也会被忽略，防止双欢迎。
   join-hint: false
   join-hint-message: "&eAI店主 {name} 营业啦！&7输入 &f/sk <内容> &7找我聊天、砍价。比如：&f/sk 你好"
   share-user-memories: true

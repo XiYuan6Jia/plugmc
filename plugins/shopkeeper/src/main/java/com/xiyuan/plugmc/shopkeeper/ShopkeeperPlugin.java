@@ -232,7 +232,9 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener {
 			return;
 		}
 		Player player = event.getPlayer();
-		if (config.shopkeeper().joinHint()) {
+		// 0.2.0 的旧版 config 可能仍有 join-hint=true；合并后 welcome 已负责进服提示，
+		// 只有 welcome 关闭时才发旧版 hint，避免同一玩家进服收到两条重复欢迎。
+		if (config.shopkeeper().joinHint() && !config.welcome().enabled()) {
 			String hint = config.shopkeeper().joinHintMessage()
 				.replace("{name}", config.shopkeeper().name())
 				.replace("{player}", player.getName());
