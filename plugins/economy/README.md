@@ -435,6 +435,17 @@ for (EconomyAuditService.Check check : audit.doctorChecks()) {
 - 议价成交的账本原因是 `SHOP_BARGAIN`（reference 为商品 id），部分交付的退款仍为 `SHOP_REFUND`；
   普通 `/shop buy` 仍为 `SHOP_BUY`。
 
+### 非玩家店主账户结算（MerchantAccountService，1.0.0）
+
+`Bukkit.getServicesManager().load(MerchantAccountService.class)`。账户键只能是非保留的自定义键（例如 `shopkeeper:afu`），不能是 `player:`/`system:`/`escrow:`。
+
+- `setup(key, openingBalance, reason)`：首次开户并发放开店资金，从 `system:MINT` 以同一账本原子转入、记 `reason`（例如 `SHOPKEEPER_OPENING_CAPITAL`）；已有账户不会改余额，因此重入/重放安全。
+- `balance(key)` / `hasAccount(key)` / `ensureAccount(key)`：只读真实账本余额；`ensureAccount` 只创建 0 余额账户，不发钱。
+- `playerPays(key, playerId, goodsTotal, tax, reason, ref)`：玩家付款；玩家账户、店主账户、`system:TAX` 三方平衡，检查玩家账户冻结与余额。
+- `shopPays(key, playerId, grossTotal, tax, reason, ref)`：店主回收付款；店主账上扣 gross，玩家到账 gross-tax，税进 `system:TAX`；检查店主账户余额，不足时失败。
+- `refundPlayer(...)`：回收/退款原路退还；`adminFund(...)` 仅管理员从 MINT 注资，作为对账用。
+- 所有金额必须非负、最多 `decimalPlaces` 位；每次调用都返回结构化结果，不抛业务异常。本服务只处理资金；真实库存/物品交付由调用方（shopkeeper）在主线程处理并保证失败回滚。
+
 ## 构建与部署
 
 ```powershell
