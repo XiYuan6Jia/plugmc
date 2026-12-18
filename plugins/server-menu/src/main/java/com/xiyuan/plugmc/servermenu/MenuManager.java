@@ -29,7 +29,7 @@ public final class MenuManager {
 		"balance", "toggle_hud", "message", "player_command", "console_command", "plugin_list",
 		"economy_admin", "hub_panel", "mega_panel", "cosmetic_panel", "prompt_command", "daily",
 		"vault_panel", "train_panel", "news_panel", "none", "close",
-		"hub_economy", "hub_community", "hub_world", "shopkeeper_panel"
+		"hub_economy", "hub_community", "hub_world", "shopkeeper_panel", "stocks_panel"
 	);
 	private static final int PLUGIN_PAGE_CAPACITY = 45;
 	private static final int CONFIG_VERSION = 16;
@@ -517,7 +517,6 @@ public final class MenuManager {
 		if (currentVersion >= CONFIG_VERSION) {
 			return;
 		}
-
 		backupConfig(currentVersion);
 		plugin.getConfig().set("menu.rows", defaults.getInt("menu.rows", 5));
 		plugin.getConfig().set("menu.items", null);
@@ -879,6 +878,7 @@ public final class MenuManager {
 			case "train_panel" -> openTrainPanel(player);
 			case "news_panel" -> openNewsPanel(player);
 			case "shopkeeper_panel" -> openShopkeeperPanel(player);
+			case "stocks_panel" -> openStocksPanel(player);
 			case "hub_economy" -> openSubmenu(player, "economy");
 			case "hub_community" -> openSubmenu(player, "community");
 			case "hub_world" -> openSubmenu(player, "world");
@@ -1349,6 +1349,8 @@ public final class MenuManager {
 				list.add(b(Material.GOLD_BLOCK, "&6阿福的铺子", "&7店主阿福的真实库存商店", "shopkeeper_panel", "", "plugmc.shopkeeper.use"));
 				list.add(b(Material.EMERALD, "&a玩家市场", "&7玩家之间挂单买卖", "player_command", "market", "economy.market.use"));
 				list.add(b(Material.GOLDEN_CHESTPLATE, "&e拍卖行", "&7竞价与一口价拍卖", "player_command", "auction", "economy.auction.use"));
+				list.add(b(Material.GOLD_BLOCK, "&6虚拟公司交易所", "&7用金币买卖虚拟公司股票，真实活动驱动行情，经营分红发实物",
+					"stocks_panel", "", "stock.use"));
 				list.add(b(Material.HOPPER, "&b收购订单", "&7发布求购，等待其他玩家交付", "player_command", "order", "economy.order.use"));
 				list.add(b(Material.BRICKS, "&6建材银行", "&7存入建材换额度，购买建材可抵扣", "player_command", "bank", "economy.bank.use"));
 				list.add(b(Material.CHEST_MINECART, "&6回收箱", "&7把箱子或木桶变成自动结算容器", "vault_panel", "", "economy.vault.use"));
@@ -1416,6 +1418,36 @@ public final class MenuManager {
 			return;
 		}
 		reg.getProvider().openShopMenu(player);
+	}
+
+	/**
+	 * 虚拟公司交易所入口：委托给 stocks 插件自己的可视化界面；stocks 未加载时给出占位提示。
+	 * 只在 server-menu 的编译期引用 StockMenuService，运行时按服务注册查找。
+	 */
+	public void openStocksPanel(Player player) {
+		org.bukkit.plugin.RegisteredServiceProvider<com.xiyuan.plugmc.stocks.StockMenuService> registration =
+			Bukkit.getServicesManager().getRegistration(com.xiyuan.plugmc.stocks.StockMenuService.class);
+		if (registration == null || registration.getProvider() == null) {
+			MenuHolder holder = new MenuHolder(54, "&8虚拟公司交易所", Map.of(), MenuHolder.Page.NEWS, 0);
+			if (filler != null) {
+				for (int slot = 0; slot < 54; slot++) {
+					holder.setButtonItem(slot, filler.clone());
+				}
+			}
+			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c虚拟公司交易所暂时不可用",
+				"&7stocks 插件目前没有运行"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回菜单"));
+			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
+			holder.setButtonItem(53, navigationItem(Material.COMPASS, "&b重新检测"));
+			player.openInventory(holder.getInventory());
+			return;
+		}
+		// 延后 1 tick，避开 InventoryClickEvent 内部的重入，让 stocks 界面自然替换菜单界面。
+		plugin.getServer().getScheduler().runTask(plugin, () -> {
+			if (player.isOnline()) {
+				registration.getProvider().openMarket(player);
+			}
+		});
 	}
 
 	/**

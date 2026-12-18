@@ -1,0 +1,154 @@
+# 虚拟公司交易所（stocks）配置。
+# 所有参数都可在测试服调整；改完重启或在菜单「管理」里重载生效。
+# 金币精度跟随 economy（当前 2 位小数）；这里的金额一律是服务器金币。
+
+# 默认营业周期（结算一次分红、扣一次经营成本）：支持 小时/分钟。默认每日 0 点结算。
+# 测试时可改成 e.g. "1h"，正式建议 "1d"（每日 00:00）。
+settlement:
+  period: "1d"            # 1d=每日 00:00；也支持 1h / 4h / 30m 等
+  auto-settle: true
+
+# 交易规则
+trading:
+  # 买卖半价差（0.005 = 0.5%）：ask = mid×(1+价差)，bid = mid×(1−价差)
+  half-spread: 0.005
+  # 单笔最多买卖股数
+  max-order-shares: 50
+  # 交易税：0 表示不收；若打开，买入在货款外加、卖出从到账里扣，税进 system:TAX
+  trade-tax-rate: 0.0
+  # 每位玩家最多持有某公司总股本的百分比；0 表示不限制
+  max-holding-ratio: 0.0
+  # 真实事件影响行情时，单个玩家每个周期对同一公司的收入计入上限；0 表示不限制
+  per-player-cycle-cap: 0.0
+
+# K 线：按自然日聚合（Asia/Shanghai），聊天栏用方块字符画图
+kline:
+  max-days: 30
+
+# 行情驱动的开关与轮询
+feed:
+  # news 周报实时预览轮询间隔（秒），默认 5 秒；读增量计入矿业/农业公司
+  news-poll-seconds: 5
+  # 经营快报保留条数
+  feed-capacity: 60
+
+# 交易记录保留条数（每家公司只保留最近 N 条 K 线采样即可；成交流水按玩家保留）
+records:
+  per-player-history: 100
+  global-trades: 200
+
+# 公司定义。每家公司一个做市专户（economy 账本里的 exchange:stocks:<code 小写>）。
+# 首次启动时由 system:MINT 一次性转入 market-capital；只发一次，重启不重复发。
+#   总股本 totalShares：做市初始持股 initialInventory + 创始锁定股（锁定股不交易、不分红）
+#   initialValue：初始每股价值/发行价
+#   经营成本 operating-cost：每个营业周期从每股价值里扣的固定成本（内部估值）
+#   profit-share：经营收入中留存进公司、抬高每股价值的比例（其余进分红池）
+#   dividend-item：实物分红物品；dividend-unit-value：分红品折成本位估值（一个实物 = 多少估值）
+#   event-income：不同真实事件每个产出的经营收入；default 为未列出的粗略默认
+companies:
+  FARM:
+    name: "金穗农庄"
+    material: WHEAT
+    tagline: "种地养公司：收获的每一份农作物都是它的营收"
+    total-shares: 200
+    initial-inventory: 120
+    initial-value: "10.00"
+    market-capital: "1500.00"
+    operating-cost: "1.00"
+    profit-share: 0.5
+    price-impact: 1.0
+    dividend-item: BREAD
+    dividend-unit-value: "3.00"
+    event-income:
+      default: "1.00"
+      PUMPKIN: "3.00"
+      MELON_SLICE: "3.00"
+      SUGAR_CANE: "1.50"
+      CAKE: "3.00"
+  MINE:
+    name: "深岩矿业"
+    material: DIAMOND_PICKAXE
+    tagline: "挖矿养公司：生存模式挖掉的矿石都算它的产量"
+    total-shares: 160
+    initial-inventory: 80
+    initial-value: "15.00"
+    market-capital: "5000.00"
+    operating-cost: "4.00"
+    profit-share: 0.5
+    price-impact: 1.0
+    dividend-item: RAW_GOLD
+    dividend-unit-value: "16.00"
+    event-income:
+      default: "0.50"
+      COAL_ORE: "0.50"
+      DEEPSLATE_COAL_ORE: "0.50"
+      COPPER_ORE: "0.80"
+      DEEPSLATE_COPPER_ORE: "0.80"
+      IRON_ORE: "1.00"
+      DEEPSLATE_IRON_ORE: "1.00"
+      GOLD_ORE: "3.00"
+      DEEPSLATE_GOLD_ORE: "3.00"
+      NETHER_GOLD_ORE: "1.00"
+      REDSTONE_ORE: "0.50"
+      DEEPSLATE_REDSTONE_ORE: "0.50"
+      LAPIS_ORE: "0.60"
+      DEEPSLATE_LAPIS_ORE: "0.60"
+      DIAMOND_ORE: "10.00"
+      DEEPSLATE_DIAMOND_ORE: "10.00"
+      EMERALD_ORE: "6.00"
+      DEEPSLATE_EMERALD_ORE: "6.00"
+      NETHER_QUARTZ_ORE: "0.30"
+      ANCIENT_DEBRIS: "25.00"
+      SULFUR: "0.50"
+      CINNABAR: "0.50"
+      POTENT_SULFUR: "0.50"
+  STEEL:
+    name: "赤炉钢铁"
+    material: IRON_INGOT
+    tagline: "炼铁养公司：从熔炉、高炉亲手取出的铁锭算它的营收"
+    total-shares: 120
+    initial-inventory: 60
+    initial-value: "12.00"
+    market-capital: "800.00"
+    operating-cost: "3.00"
+    profit-share: 0.5
+    price-impact: 1.0
+    dividend-item: IRON_INGOT
+    dividend-unit-value: "15.00"
+    event-income:
+      IRON_INGOT: "1.50"
+      default: "0.50"
+  FISH:
+    name: "蓝湾渔业"
+    material: COD
+    tagline: "钓鱼养公司：每次成功收竿都给它带来营收"
+    total-shares: 80
+    initial-inventory: 40
+    initial-value: "8.00"
+    market-capital: "300.00"
+    operating-cost: "0.50"
+    profit-share: 0.5
+    price-impact: 1.0
+    dividend-item: COOKED_COD
+    dividend-unit-value: "6.00"
+    event-income:
+      # 由事件监听器按 鱼/宝物/垃圾 三档写入，key 固定为 FISH / TREASURE / JUNK
+      FISH: "1.00"
+      TREASURE: "5.00"
+      JUNK: "0.20"
+      default: "1.00"
+  TRADE:
+    name: "远方商行"
+    material: EMERALD
+    tagline: "做买卖养公司：商店、市场、拍卖、收购的成交都抽成营收"
+    total-shares: 240
+    initial-inventory: 120
+    initial-value: "20.00"
+    market-capital: "12000.00"
+    operating-cost: "6.00"
+    profit-share: 0.5
+    price-impact: 1.0
+    dividend-item: EMERALD
+    dividend-unit-value: "20.00"
+    event-income:
+      default: "0.00"

@@ -9,6 +9,8 @@ dependencies {
 	// 服务器新闻入口：只在有 news 服务时委托它开界面，没有时显示「暂时不可用」
 	compileOnly(project(":plugins:news"))
 	compileOnly(project(":plugins:shopkeeper"))
+	// 虚拟公司交易所入口：只在有 stocks 服务时委托它打开界面，没有时显示「暂时不可用」
+	compileOnly(project(":plugins:stocks"))
 }
 
-version = "0.6.0"
+version = "0.6.1"

@@ -1,0 +1,20 @@
+name: stocks
+version: '${version}'
+main: com.xiyuan.plugmc.stocks.StocksPlugin
+api-version: '${api_version}'
+authors: [XiYuan6Jia]
+description: "虚拟公司交易所：用金币买卖虚拟公司股票，真实服务器活动驱动行情，经营分红发实物"
+depend: [economy]
+softdepend: [news, server-menu]
+commands:
+  stock:
+    description: "打开虚拟公司交易所界面"
+    usage: /stock [open|admin ...]
+    aliases: [stocks, exchange, gupiao]
+permissions:
+  stock.use:
+    description: "使用虚拟公司交易所"
+    default: true
+  stock.admin:
+    description: "管理虚拟公司交易所（结算、停牌、追加做市资金）"
+    default: op
