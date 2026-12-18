@@ -6,7 +6,7 @@ api:
   model: "deepseek-v4.1-flash"
   api-key: ""
   temperature: 0.55
-  max-tokens: 420
+  max-tokens: 900
   timeout-seconds: 40
 
 shopkeeper:

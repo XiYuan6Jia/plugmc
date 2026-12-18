@@ -85,6 +85,78 @@ final class Brain {
 		return new Parsed(reply, offer, raw);
 	}
 
+	/**
+	 * 模型偶尔忘记 JSON 时不让玩家只看到“没听清”：纯文本仍要展示，
+	 * 并在文本里同时有明确商品/数量/价格时保守解析成报价（服务器照常 clamp 和校验）。
+	 */
+	static Parsed plainFallback(String raw, String userText, ShopkeeperConfig config, ShopCatalogService catalog,
+		java.util.function.Function<Offer, BigDecimal[]> bounds) {
+		if (raw == null) return null;
+		String reply = sanitizeReply(stripFence(raw.strip()));
+		if (reply.isBlank()) return null;
+		Offer offer = extractPlainOffer(reply + " " + (userText == null ? "" : userText), reply, userText, config, catalog, bounds);
+		return new Parsed(reply, offer, new JsonObject());
+	}
+
+	private static Offer extractPlainOffer(String haystack, String reply, String userText, ShopkeeperConfig config,
+		ShopCatalogService catalog, java.util.function.Function<Offer, BigDecimal[]> bounds) {
+		if (catalog == null || haystack.isBlank()) return null;
+		ShopCatalogService.CatalogItem found = null; String matchedAlias = null;
+		for (ShopCatalogService.CatalogItem item : catalog.catalog()) {
+			for (String alias : item.aliases()) {
+				if (alias != null && !alias.isBlank() && haystack.contains(alias) && (matchedAlias == null || alias.length() > matchedAlias.length())) {
+					found = item; matchedAlias = alias;
+				}
+			}
+			if (found == null && haystack.toLowerCase(Locale.ROOT).contains(item.id().toLowerCase(Locale.ROOT))) {
+				found = item; matchedAlias = item.id();
+			}
+		}
+		if (found == null || matchedAlias == null) return null;
+		Integer qty = null;
+		java.util.regex.Matcher qm = java.util.regex.Pattern.compile("(\\d{1,4})\\s*(?:个|块|份|组|根|把|张)?\\s*" + java.util.regex.Pattern.quote(matchedAlias)).matcher(haystack);
+		if (qm.find()) qty = Integer.parseInt(qm.group(1));
+		if (qty == null) {
+			qm = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(matchedAlias) + "\\s*[x×]?\\s*(\\d{1,4})\\s*个?").matcher(haystack);
+			if (qm.find()) qty = Integer.parseInt(qm.group(1));
+		}
+		if (qty == null || qty <= 0 || qty > config.bargain().maxQuantity()) return null;
+		BigDecimal price = findPlainPrice(reply);
+		if (price == null) return null;
+		String side = plainSide(userText, reply);
+		Offer probe = new Offer(found.id(), qty, price, side);
+		BigDecimal[] range = bounds == null ? null : bounds.apply(probe);
+		BigDecimal low, high;
+		if (range != null && range.length == 2 && range[0] != null && range[1] != null) { low = range[0]; high = range[1]; }
+		else { low = config.bargain().floorFor(found.buyPrice()); high = found.buyPrice(); }
+		if (low == null || high == null || high.signum() <= 0 || low.compareTo(high) > 0) return null;
+		BigDecimal clamped = price.max(low).min(high).setScale(2, RoundingMode.HALF_UP);
+		return new Offer(found.id(), qty, clamped, side);
+	}
+
+	private static BigDecimal findPlainPrice(String reply) {
+		if (reply == null) return null;
+		String[] patterns = {
+			"(?:单价|每个|一件|每件|每个要|每个卖|每个单价)\\s*(?:是|为|按|：|:|\\s)*\\s*(\\d+(?:\\.\\d{1,2})?)",
+			"(\\d+(?:\\.\\d{1,2})?)\\s*(?:金币|块钱|块|元)\\s*(?:一个|每个|/个|每件)?",
+			"(?:按|降到|让到|给你|收到|价格是|价)\\s*(\\d+(?:\\.\\d{1,2})?)" 
+		};
+		for (String p : patterns) {
+			java.util.regex.Matcher m = java.util.regex.Pattern.compile(p).matcher(reply);
+			if (m.find()) {
+				try { BigDecimal v = new BigDecimal(m.group(1)); if (v.signum() > 0) return v; } catch (RuntimeException ignored) {}
+			}
+		}
+		return null;
+	}
+
+	private static String plainSide(String userText, String reply) {
+		String u = userText == null ? "" : userText; String r = reply == null ? "" : reply;
+		boolean sellWord = u.contains("卖给你") || u.contains("卖回") || u.contains("出售") || u.contains("你收") || r.contains("我回收") || r.contains("我按") && r.contains("回收" );
+		boolean buyWord = u.contains("买") || u.contains("我要") && !sellWord;
+		return sellWord && !buyWord ? "sell" : "buy";
+	}
+
 	static String sanitizeReply(String reply) {
 		if (reply == null) {
 			return "";

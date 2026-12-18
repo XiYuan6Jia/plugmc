@@ -127,6 +127,35 @@ final class ShopkeeperShopGui implements Listener {
 		player.openInventory(h.inventory);
 	}
 
+	/** 点击聊天栏报价链接后的交易菜单：展示这张报价的详细金额，提供确认/取消按钮。 */
+	void openOffer(Player player, String offerId) {
+		OfferBook.Offer offer = plugin.offerSnapshot(offerId);
+		if (offer == null || !offer.playerId.equals(player.getUniqueId().toString())) { player.sendMessage(LEGACY.deserialize("&c找不到你的这张报价单。")); return; }
+		MerchantBook.Entry e = plugin.merchantEntry(offer.itemId);
+		boolean buy = !"sell".equals(offer.side);
+		Holder h = new Holder("&8阿福报价单 &7" + offer.id, 5);
+		fill(h, Material.GRAY_STAINED_GLASS_PANE);
+		BigDecimal unit = new BigDecimal(offer.unitPrice), goods = new BigDecimal(offer.goodsTotal), tax = new BigDecimal(offer.tax), charge = new BigDecimal(offer.charge);
+		String status = "OPEN".equals(offer.status) ? "&a等待你确认" : "DONE".equals(offer.status) ? "&2已成交" : "EXPIRED".equals(offer.status) ? "&c已过期" : "&7已取消/处理中";
+		List<String> info = new ArrayList<>();
+		info.add("&7商品：&f" + offer.displayName + " &8(" + offer.itemId + ")");
+		info.add("&7数量：&f" + offer.quantity);
+		info.add("&7商定单价：&e" + unit.toPlainString() + " &7金币");
+		info.add("&7货款：&e" + goods.toPlainString() + " &7金币");
+		info.add("&7交易税：&e" + tax.toPlainString() + " &7金币");
+		info.add(buy ? "&7你需要支付：&6" + charge.toPlainString() + " &7金币" : "&7你到手：&6" + charge.toPlainString() + " &7金币（已扣税）");
+		info.add("&7状态：" + status);
+		info.add("&8报价有限期，过期需重新跟阿福讲价。");
+		h.inventory.setItem(13, icon(materialOf(e), "&6" + (buy ? "购买报价单" : "出售报价单"), info));
+		if ("OPEN".equals(offer.status)) {
+			set(h, 29, Material.LIME_STAINED_GLASS_PANE, buy ? "&a&l确认购买" : "&a&l确认卖给店主", List.of("&7点击立即按以上价格成交", "&8只会成交一次"), (p,c) -> { p.closeInventory(); plugin.confirmOfferFromGui(p, offerId); });
+			set(h, 33, Material.RED_STAINED_GLASS_PANE, "&c取消报价", List.of("&7放弃这张报价单"), (p,c) -> { p.closeInventory(); p.performCommand("sk cancel " + offerId); });
+		}
+		set(h, 40, Material.ARROW, "&e返回商店", List.of(), (p,c) -> openBuy(p, 0));
+		set(h, 44, Material.BARRIER, "&c关闭", List.of(), (p,c) -> p.closeInventory());
+		player.openInventory(h.inventory);
+	}
+
 	private void startBargain(Player p, MerchantBook.Entry e, boolean buy) {
 		p.closeInventory();
 		String verb = buy ? "买" : "卖";

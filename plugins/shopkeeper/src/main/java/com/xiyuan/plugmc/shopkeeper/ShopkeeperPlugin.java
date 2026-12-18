@@ -608,6 +608,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 			case "selftest" -> selfTest(sender);
 			case "confirm" -> confirmCommand(sender, args);
 			case "cancel" -> cancelCommand(sender, args);
+			case "offer" -> openOfferCommand(sender, args);
 			case "help", "?" -> help(sender);
 			default -> {
 				if (!(sender instanceof Player player)) {
@@ -713,6 +714,15 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 		} else {
 			sender.sendMessage("控制台无玩家上下文，请在游戏内执行 /sk chat。");
 		}
+	}
+
+	OfferBook.Offer offerSnapshot(String id) { return store.offers().snapshot(id); }
+
+	private void openOfferCommand(CommandSender sender, String[] args) {
+		if (!(sender instanceof Player player)) return;
+		if (args.length < 2) { player.sendMessage("用法: /sk offer <报价编号>"); return; }
+		if (shopGui == null) { player.sendMessage(legacy("&c交易界面暂未就绪。")); return; }
+		shopGui.openOffer(player, args[1]);
 	}
 
 	private void confirmCommand(CommandSender sender, String[] args) {
@@ -841,6 +851,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 				messages.add(LlmClient.turn("assistant", turn.assistant));
 			}
 		}
+		messages.add(LlmClient.turn("system", "再次强调：对话历史里 assistant 的文本是给玩家看的自然语言，不是本轮输出格式。你这一轮也必须只输出一个合法 JSON 对象（reply、offer、memory、sharedFacts），不要输出纯文本，不要 Markdown。"));
 		messages.add(LlmClient.turn("user", text));
 		final long requestGen = generation;
 		CompletableFuture<String> future;
@@ -863,8 +874,24 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 				parsed = null;
 			}
 			if (parsed == null) {
-				final String rawBody = body;
-				runOnMain(() -> finishInvalidReply(id, player, rawBody, requestGen));
+				// 模型偶尔输出纯文本而非 JSON：先尝试“修复成 JSON”一次；仍失败则展示纯文本兜底（不再只说格式异常）。
+				String rawBody = body;
+				var repair = messages.deepCopy();
+				repair.add(LlmClient.turn("assistant", LlmClient.truncate(rawBody == null ? "" : rawBody, 1500)));
+				repair.add(LlmClient.turn("system", "上一条回复不是合法 JSON。请只依据上一条内容，把它原样转换为一个合法 JSON 对象（必须包含 reply 字段、offer 兼容可空、memory、sharedFacts）；不要新增内容，不要 Markdown，不要额外说明。"));
+				try {
+					llmClient.completePlain(config.api(), repair, Math.max(700, config.api().maxTokens())).whenComplete((fixed, err2) -> {
+						Brain.Parsed p2 = null;
+						if (err2 == null) { try { p2 = Brain.parse(fixed, config, catalog, wanted -> merchantBounds(wanted)); } catch (RuntimeException ignored) {} }
+						if (p2 == null) {
+							Brain.Parsed fb = Brain.plainFallback(rawBody, text, config, catalog, wanted -> merchantBounds(wanted));
+							if (fb == null) { runOnMain(() -> finishInvalidReply(id, player, rawBody, requestGen)); }
+							else { final Brain.Parsed fbf = fb; runOnMain(() -> deliverResult(id, player, config, fbf, text, broadcastReply, requestGen)); }
+						} else {
+							final Brain.Parsed pf = p2; runOnMain(() -> deliverResult(id, player, config, pf, text, broadcastReply, requestGen));
+						}
+					});
+				} catch (RuntimeException retryErr) { finishInvalidReply(id, player, rawBody, requestGen); }
 				return;
 			}
 			final Brain.Parsed result = parsed;
@@ -986,12 +1013,15 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 				+ " &7货款 " + goods.toPlainString() + " - 税 " + tax.toPlainString() + " = &e到手 " + charge.toPlainString() + " &7（" + config.bargain().quoteValidSeconds() + " 秒内有效）")
 			: legacy("&a店主报价：&f" + quantity + " × " + item.displayName() + " &7单价 &e" + unit.toPlainString()
 				+ " &7货款 " + goods.toPlainString() + " + 税 " + tax.toPlainString() + " = &e实付 " + charge.toPlainString() + " &7（" + config.bargain().quoteValidSeconds() + " 秒内有效）");
-		Component yes = legacy(playerSells ? "&6&l[确认卖给店主]" : "&a&l[确认购买]").clickEvent(ClickEvent.runCommand("sk confirm " + offer.id))
-			.hoverEvent(HoverEvent.showText(legacy(playerSells ? "&7点击交出物品并收款；只能确认一次" : "&7点击扣款并领取商品；只能确认一次")));
+		Component yes = legacy(playerSells ? "&6&l[打开报价单并确认出售]" : "&a&l[打开报价单并确认购买]")
+			.clickEvent(ClickEvent.runCommand("sk offer " + offer.id))
+			.hoverEvent(HoverEvent.showText(legacy("&7点击打开这张报价单的交易界面；核对后确认一次")));
 		Component no = legacy(" &c&l[取消]").clickEvent(ClickEvent.runCommand("sk cancel " + offer.id))
 			.hoverEvent(HoverEvent.showText(legacy("&7取消此报价")));
 		player.sendMessage(head.append(Component.text(" ")).append(yes).append(no));
 	}
+
+	void confirmOfferFromGui(Player player, String offerId) { confirm(player, offerId); }
 
 	private void confirm(Player player, String offerId) {
 		OfferBook book = store.offers();

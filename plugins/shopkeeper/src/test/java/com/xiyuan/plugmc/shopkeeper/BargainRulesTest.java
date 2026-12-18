@@ -65,6 +65,22 @@ class BargainRulesTest {
 	}
 
 	@Test
+	void plainTextFallbackRecoversAgreedPriceAndQuantity() {
+		ShopCatalogService.CatalogItem item = new ShopCatalogService.CatalogItem(
+			"stone", "石头", "STONE", new BigDecimal("2.00"), 0, List.of("石头"));
+		ShopCatalogService catalog = new ShopCatalogService() {
+			public List<CatalogItem> catalog() { return List.of(item); }
+			public Optional<CatalogItem> find(String q) { return "石头".equals(q) ? Optional.of(item) : Optional.empty(); }
+			public BargainResult bargainBuy(org.bukkit.entity.Player p, String id, int q, BigDecimal price) { throw new UnsupportedOperationException(); }
+			public BigDecimal taxFor(BigDecimal subtotal) { return subtotal.multiply(new BigDecimal("0.03")); }
+		};
+		Brain.Parsed p = Brain.plainFallback("好嘞，10个石头，单价1.62，另加3%税，你确认一下。", "行,我要10个石头", ShopkeeperConfigProbe.config(), catalog, offer -> new BigDecimal[]{new BigDecimal("1.62"), new BigDecimal("2.00")});
+		assertNotNull(p); assertNotNull(p.offer()); assertEquals("stone", p.offer().itemId()); assertEquals(10, p.offer().quantity());
+		assertEquals(new BigDecimal("1.62"), p.offer().unitPrice()); assertFalse(p.offer().playerSells());
+		assertTrue(p.reply().contains("1.62"));
+	}
+
+	@Test
 	void invalidJsonAndEmptyReplyRejected() {
 		assertNull(Brain.parse("oops", ShopkeeperConfigProbe.config(), null));
 		assertNull(Brain.parse("{\"reply\":\" \"}", ShopkeeperConfigProbe.config(), null));
