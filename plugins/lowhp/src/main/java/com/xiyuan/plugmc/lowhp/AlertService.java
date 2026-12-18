@@ -30,7 +30,6 @@ public final class AlertService {
 	private final Map<UUID, Playing> playing = new HashMap<>();
 	private final Map<UUID, Long> nextAllowed = new HashMap<>();
 	private final Set<UUID> muted = new HashSet<>();
-	private final File mutedFile;
 	private LowHpConfig config;
 	private Map<String, Float> durations = Map.of();
 	private BukkitTask task;
@@ -41,7 +40,10 @@ public final class AlertService {
 	public AlertService(JavaPlugin plugin, LowHpConfig config) {
 		this.plugin = plugin;
 		this.config = config;
-		this.mutedFile = new File(plugin.getDataFolder(), "muted.yml");
+	}
+
+	private File mutedFile() {
+		return new File(plugin.getDataFolder(), "muted.yml");
 	}
 
 	public void apply(LowHpConfig config, Map<String, Float> durations) {
@@ -55,11 +57,12 @@ public final class AlertService {
 
 	public void loadMuted() {
 		muted.clear();
-		if (!mutedFile.isFile()) {
+		File file = mutedFile();
+		if (!file.isFile()) {
 			return;
 		}
 		org.bukkit.configuration.file.YamlConfiguration yaml =
-			org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(mutedFile);
+			org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
 		for (String raw : yaml.getStringList("muted")) {
 			try {
 				muted.add(UUID.fromString(raw));
@@ -73,11 +76,12 @@ public final class AlertService {
 		var yaml = new org.bukkit.configuration.file.YamlConfiguration();
 		yaml.set("muted", muted.stream().map(UUID::toString).toList());
 		try {
-			File parent = mutedFile.getParentFile();
+			File file = mutedFile();
+			File parent = file.getParentFile();
 			if (parent != null) {
 				parent.mkdirs();
 			}
-			yaml.save(mutedFile);
+			yaml.save(file);
 		} catch (IOException exception) {
 			plugin.getLogger().warning("保存静音列表失败：" + exception.getMessage());
 		}
@@ -133,8 +137,7 @@ public final class AlertService {
 			return false;
 		}
 		String sound = alert.soundKey("lowhp");
-		player.playSound(player.getLocation(), sound, SoundCategory.PLAYERS,
-			(float) config.volume(), config.pitch());
+		playAtPlayer(player, sound, (float) config.volume(), config.pitch());
 		float seconds = durations.getOrDefault(alert.id(), 0f);
 		long endAt = System.currentTimeMillis() + (long) (seconds * 1000L);
 		BukkitTask endTask = null;
@@ -149,6 +152,15 @@ public final class AlertService {
 		}
 		playing.put(player.getUniqueId(), new Playing(alert, endAt, endTask));
 		return true;
+	}
+
+	/**
+	 * 以玩家实体作为声源播放：服务端下发 ClientboundSoundEntityPacket，客户端的声音实例
+	 * 绑定在该实体上并每 tick 跟随其位置，玩家离开触发点后仍能听到。
+	 * 不能改用 {@code playSound(Location, ...)}——那会把声源固定在触发时的坐标。
+	 */
+	static void playAtPlayer(Player player, String sound, float volume, float pitch) {
+		player.playSound(player, sound, SoundCategory.PLAYERS, volume, pitch);
 	}
 
 	/**

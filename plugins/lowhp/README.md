@@ -20,6 +20,7 @@
 - 同一玩家两次提示之间至少间隔 `trigger.cooldown-seconds`（默认 120 秒），
   片段播放期间不会重复触发；
 - 回血到 `trigger.heal-percent`（默认 45%）以上会立刻停止播放并重置冷却；
+- 播放期间声音绑定在玩家实体的声源上，移动到别处也会跟着玩家；
 - 玩家死亡、下线、执行 `/lowhp stop` 都会停止播放；
 - 玩家可用 `/lowhp toggle` 关闭自己的提示音（写入 `plugins/lowhp/muted.yml`，重启保留）。
 
@@ -70,7 +71,9 @@
 - 声音事件为 `lowhp:alert.a` / `lowhp:alert.b`，`sounds.json` 使用 `"stream": true`；
 - `pack.mcmeta` 使用 `min_format` / `max_format`（26.3 的资源包格式是 **97.1**，
   可在服务端 jar 的 `version.json` → `pack_version.resource_major/resource_minor` 查到）；
-- 播放调用 `Player#playSound(location, key, PLAYERS, volume, pitch)`，**只发给该玩家**。
+- 播放调用 `Player#playSound(player, key, PLAYERS, volume, pitch)`（实体声源重载），
+- **只发给该玩家**，且服务端下发的是实体绑定的声音包，客户端每 tick 跟随该实体位置；
+- 不要改回 `playSound(location, ...)`：那会把声音钉在触发点，玩家走远就听不到。
 
 ## 实现要点
 

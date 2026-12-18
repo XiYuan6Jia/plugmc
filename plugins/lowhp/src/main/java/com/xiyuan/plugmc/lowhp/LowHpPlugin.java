@@ -10,7 +10,8 @@ import java.util.logging.Level;
  * 低血量提示音插件：玩家血量低于阈值时，随机给该玩家播放一段内置音频。
  *
  * <p>音频只能由客户端播放，所以插件会把内置 ogg 打包成资源包，通过内置 HTTP 服务
- * （默认 TCP 20103）下发；播放时只调用 {@code Player#playSound}，不会影响其他玩家。</p>
+ * （默认 TCP 20103）下发；播放时只调用 {@code Player#playSound(Entity, ...)}（实体声源，
+ * 跟着玩家走），不会影响其他玩家。</p>
  */
 public final class LowHpPlugin extends JavaPlugin {
 	private LowHpConfig settings;
