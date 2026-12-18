@@ -98,7 +98,8 @@ class ShopkeeperConfigProbe {
 			new ShopkeeperConfig.Chat("@npc", true, true),
 			new ShopkeeperConfig.Welcome(true, "欢迎 {player}！我是「{name}」", false),
 			new ShopkeeperConfig.Banter(true, true, true, 0.12, 45, 3, 300, 3, 80, true, "你是「{name}」，简短回应。") ,
-			new ShopkeeperConfig.Shop(true, "shopkeeper:afu", true, new BigDecimal("800.00"), java.util.List.of("torch:64", "coal:32"))
+			new ShopkeeperConfig.Shop(true, "shopkeeper:afu", true, new BigDecimal("800.00"), java.util.List.of("torch:64", "coal:32")),
+			new ShopkeeperConfig.Weekly(true, 24, 1.15, 0.85, 0.55, 0.30, 1600)
 		);
 	}
 }

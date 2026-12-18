@@ -28,10 +28,11 @@ public final class MenuManager {
 	private static final Set<String> ACTIONS = Set.of(
 		"balance", "toggle_hud", "message", "player_command", "console_command", "plugin_list",
 		"economy_admin", "hub_panel", "mega_panel", "cosmetic_panel", "prompt_command", "daily",
-		"vault_panel", "train_panel", "news_panel", "none", "close"
+		"vault_panel", "train_panel", "news_panel", "none", "close",
+		"hub_economy", "hub_community", "hub_world", "shopkeeper_panel"
 	);
 	private static final int PLUGIN_PAGE_CAPACITY = 45;
-	private static final int CONFIG_VERSION = 15;
+	private static final int CONFIG_VERSION = 16;
 	private static final int PREVIOUS_PAGE_SLOT = 45;
 	private static final int MAIN_PAGE_SLOT = 49;
 	private static final int NEXT_PAGE_SLOT = 53;
@@ -135,12 +136,8 @@ public final class MenuManager {
 			throw new IllegalStateException("无法读取 JAR 内的默认 config.yml", exception);
 		}
 
-		ensurePluginListButton(defaults);
-		ensureCosmeticButton(defaults);
-		ensureVaultButton(defaults);
-		ensureTrainButton(defaults);
-		ensureMegaButton(defaults);
-		ensureNewsButton(defaults);
+		// v16 起主菜单改成「分类子页」布局，旧主菜单逐项合并的 ensure* 不再适用；
+		// 配置版本升级时 migrateConfigVersion 会备份旧文件并用新默认布局替换。
 		migrateConfigVersion(defaults);
 		plugin.saveConfig();
 	}
@@ -734,6 +731,16 @@ public final class MenuManager {
 	}
 
 	public void handleClick(Player player, MenuHolder holder, int slot) {
+		if (holder.getPage() == MenuHolder.Page.SUBPAGE) {
+			switch (slot) {
+				case 45 -> open(player);
+				case 49 -> player.closeInventory();
+				case 48 -> openSubmenu(player, holder.getSubject(), holder.getPageNumber() - 1);
+				case 50 -> openSubmenu(player, holder.getSubject(), holder.getPageNumber() + 1);
+				default -> { MenuButton b = holder.getButton(slot); if (b != null) execute(player, b); }
+			}
+			return;
+		}
 		if (holder.getPage() == MenuHolder.Page.HUB) {
 			switch (slot) {
 				case 20 -> runHubCommand(player, "hub");
@@ -871,6 +878,10 @@ public final class MenuManager {
 			case "vault_panel" -> openVaultPanel(player);
 			case "train_panel" -> openTrainPanel(player);
 			case "news_panel" -> openNewsPanel(player);
+			case "shopkeeper_panel" -> openShopkeeperPanel(player);
+			case "hub_economy" -> openSubmenu(player, "economy");
+			case "hub_community" -> openSubmenu(player, "community");
+			case "hub_world" -> openSubmenu(player, "world");
 			case "daily" -> {
 				player.performCommand("daily");
 				open(player);
@@ -1327,6 +1338,84 @@ public final class MenuManager {
 		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回菜单"));
 		holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 		player.openInventory(holder.getInventory());
+	}
+
+	/** 主菜单三个分类子页：固定清单渲染，点击由 MenuHolder 上的 MenuButton 执行。 */
+	private List<MenuButton> hubButtons(String hub) {
+		List<MenuButton> list = new ArrayList<>();
+		switch (hub) {
+			case "economy" -> {
+				list.add(b(Material.CHEST, "&6系统商店", "&7官方定价买卖基础物资", "player_command", "shop", "economy.shop.use"));
+				list.add(b(Material.GOLD_BLOCK, "&6阿福的铺子", "&7店主阿福的真实库存商店", "shopkeeper_panel", "", "plugmc.shopkeeper.use"));
+				list.add(b(Material.EMERALD, "&a玩家市场", "&7玩家之间挂单买卖", "player_command", "market", "economy.market.use"));
+				list.add(b(Material.GOLDEN_CHESTPLATE, "&e拍卖行", "&7竞价与一口价拍卖", "player_command", "auction", "economy.auction.use"));
+				list.add(b(Material.HOPPER, "&b收购订单", "&7发布求购，等待其他玩家交付", "player_command", "order", "economy.order.use"));
+				list.add(b(Material.BRICKS, "&6建材银行", "&7存入建材换额度，购买建材可抵扣", "player_command", "bank", "economy.bank.use"));
+				list.add(b(Material.CHEST_MINECART, "&6回收箱", "&7把箱子或木桶变成自动结算容器", "vault_panel", "", "economy.vault.use"));
+				list.add(b(Material.PLAYER_HEAD, "&d直接交易", "&7与其他玩家面对面交换物品", "player_command", "trade", "economy.trade.use"));
+				list.add(b(Material.PAPER, "&f邮箱", "&7领取市场/交易退回的物品", "player_command", "mail", "economy.mail.use"));
+				list.add(b(Material.GOLD_INGOT, "&6我的余额", "&7查看余额", "balance", "", ""));
+				list.add(b(Material.GOLD_BLOCK, "&6余额排行", "&7查看服务器富豪榜", "player_command", "baltop", "economy.balance.top"));
+				list.add(b(Material.SUNFLOWER, "&e每日签到", "&7领取每日奖励", "daily", "", "economy.reward.daily"));
+				list.add(b(Material.COMPARATOR, "&c经济管理", "&7统计、自检、财政与冻结（管理员）", "economy_admin", "", "server-menu.admin"));
+			}
+			case "community" -> {
+				list.add(b(Material.LEVER, "&d小游戏", "&721点 / 幸运转盘 / 老虎机", "player_command", "games", "minigames.use"));
+				list.add(b(Material.COMPASS, "&a主城大厅", "&7独立虚空主城，安全无怪", "hub_panel", "", "hub.use"));
+				list.add(b(Material.ENDER_PEARL, "&b申请传送", "&7向在线玩家发送传送申请", "player_command", "tpa", "tpa.use"));
+				list.add(b(Material.SADDLE, "&b玩家骑乘", "&7骑到其他玩家身上兜风", "player_command", "ride", "ride.use"));
+				list.add(b(Material.MINECART, "&6我的列车", "&7配置你的矿车列车", "train_panel", "", "train.use"));
+				list.add(b(Material.LEATHER_CHESTPLATE, "&d装备外观", "&7把物品挂到头顶、肩侧或背后", "cosmetic_panel", "", ""));
+			}
+			default -> {
+				list.add(b(Material.PAPER, "&6服务器新闻", "&7每周矿物与农作物周报", "news_panel", "", ""));
+				list.add(b(Material.END_CRYSTAL, "&6星际巨构", "&7轨道环 / 戴森球 / 太空电梯", "mega_panel", "", ""));
+				list.add(b(Material.BOOKSHELF, "&b插件列表", "&7查看已启用插件的功能和用法", "plugin_list", "", ""));
+				list.add(b(Material.BOOK, "&b服务器帮助", "&7常用命令与玩法提示", "message", "&e/shop &7系统商店  &e/sk &7阿福的铺子  &e/news &7服务器新闻  &e/menu &7主菜单", ""));
+			}
+		}
+		return list;
+	}
+
+	private MenuButton b(Material material, String name, String lore, String action, String value, String permission) {
+		return new MenuButton(material, name, List.of(lore), action, value, permission);
+	}
+
+	/** 分类子页：按 28 个/页渲染固定功能清单；每页 4 行 7 列。 */
+	public void openSubmenu(Player player, String hub) {
+		openSubmenu(player, hub, 0);
+	}
+
+	private void openSubmenu(Player player, String hub, int pageNumber) {
+		List<MenuButton> entries = hubButtons(hub);
+		String title = switch (hub) { case "economy" -> "&a交易与经济"; case "community" -> "&b玩法与社区"; default -> "&e探索与资讯"; };
+		int pageCount = Math.max(1, (entries.size() + 27) / 28);
+		int page = Math.max(0, Math.min(pageNumber, pageCount - 1));
+		Map<Integer, MenuButton> slotButtons = new LinkedHashMap<>();
+		MenuHolder holder = new MenuHolder(54, title + " &7(" + (page + 1) + "/" + pageCount + ")", slotButtons, MenuHolder.Page.SUBPAGE, page, hub);
+		fillBackground(holder, 54);
+		int start = page * 28;
+		for (int i = 0; i < 28 && start + i < entries.size(); i++) {
+			MenuButton bt = entries.get(start + i);
+			int slot = 10 + (i / 7) * 9 + (i % 7);
+			slotButtons.put(slot, bt);
+			holder.setButtonItem(slot, navigationItem(bt.material(), bt.name(), bt.lore().toArray(new String[0])));
+		}
+		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回主菜单"));
+		holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
+		if (page > 0) holder.setButtonItem(48, navigationItem(Material.ARROW, "&e上一页"));
+		if (page + 1 < pageCount) holder.setButtonItem(50, navigationItem(Material.ARROW, "&e下一页"));
+		player.openInventory(holder.getInventory());
+	}
+
+	/** 阿福的铺子入口：通过 shopkeeper 的公开服务直接打开它的 GUI，不需要玩家输入命令。 */
+	private void openShopkeeperPanel(Player player) {
+		org.bukkit.plugin.RegisteredServiceProvider<com.xiyuan.plugmc.shopkeeper.ShopkeeperMenuService> reg = Bukkit.getServicesManager().getRegistration(com.xiyuan.plugmc.shopkeeper.ShopkeeperMenuService.class);
+		if (reg == null || reg.getProvider() == null) {
+			player.sendMessage(MenuText.component("&c阿福的铺子暂时不可用（shopkeeper 未加载）。"));
+			return;
+		}
+		reg.getProvider().openShopMenu(player);
 	}
 
 	/**

@@ -21,6 +21,7 @@ class MerchantBookTest {
 		assertEquals(64, b.entry("torch").stock); assertTrue(b.stockGranted());
 		b.grantStarterStock(java.util.Map.of("torch", 64));
 		assertEquals(64, b.entry("torch").stock);
+		b.migrateListings(); assertTrue(b.entry("torch").listed);
 		assertTrue(b.takeStock("torch", 60)); assertEquals(4, b.entry("torch").stock);
 		assertFalse(b.takeStock("torch", 5)); assertEquals(4, b.entry("torch").stock);
 		b.restoreStock("torch", 56); assertEquals(60, b.entry("torch").stock);

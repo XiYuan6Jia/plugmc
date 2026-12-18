@@ -16,7 +16,8 @@ public record ShopkeeperConfig(
 	Chat chat,
 	Welcome welcome,
 	Banter banter,
-	Shop shop
+	Shop shop,
+	Weekly weekly
 ) {
 	public record Api(String baseUrl, String model, String apiKey, double temperature, int maxTokens, int timeoutSeconds) {
 		public String endpoint() {
@@ -68,6 +69,18 @@ public record ShopkeeperConfig(
 	public record Shop(boolean enabled, String accountKey, boolean grantOnInit, BigDecimal openingCoins, List<String> starterStock) {
 		public Shop {
 			starterStock = starterStock == null ? java.util.List.of() : java.util.List.copyOf(starterStock);
+		}
+	}
+
+	/** 每周 AI 店主复盘：根据新闻产出、库存与上周交易量决定上架清单与价格。 */
+	public record Weekly(boolean enabled, int maxListed, double maxSellFactor, double minSellFactor, double maxBuybackFactor, double minBuybackFactor, int maxTokens) {
+		public Weekly {
+			maxListed = Math.max(1, Math.min(64, maxListed));
+			maxSellFactor = Math.max(1.0, Math.min(2.0, maxSellFactor));
+			minSellFactor = Math.max(0.3, Math.min(1.0, minSellFactor));
+			maxBuybackFactor = Math.max(0.1, Math.min(1.0, maxBuybackFactor));
+			minBuybackFactor = Math.max(0.05, Math.min(maxBuybackFactor, minBuybackFactor));
+			maxTokens = Math.max(256, Math.min(4096, maxTokens));
 		}
 	}
 
@@ -152,6 +165,15 @@ public record ShopkeeperConfig(
 				config.getBoolean("shop.grant-on-init", true),
 				decimal(config.getString("shop.opening-coins", "800.00"), new BigDecimal("800.00")),
 				config.getStringList("shop.starter-stock")
+			),
+			new Weekly(
+				config.getBoolean("weekly.enabled", true),
+				config.getInt("weekly.max-listed", 24),
+				config.getDouble("weekly.max-sell-factor", 1.15),
+				config.getDouble("weekly.min-sell-factor", 0.85),
+				config.getDouble("weekly.max-buyback-factor", 0.55),
+				config.getDouble("weekly.min-buyback-factor", 0.30),
+				config.getInt("weekly.max-tokens", 1600)
 			)
 		);
 	}

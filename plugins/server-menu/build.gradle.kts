@@ -8,6 +8,7 @@ dependencies {
 	compileOnly(project(":plugins:train"))
 	// 服务器新闻入口：只在有 news 服务时委托它开界面，没有时显示「暂时不可用」
 	compileOnly(project(":plugins:news"))
+	compileOnly(project(":plugins:shopkeeper"))
 }
 
-version = "0.5.0"
+version = "0.6.0"

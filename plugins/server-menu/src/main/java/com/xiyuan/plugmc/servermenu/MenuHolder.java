@@ -21,7 +21,9 @@ public final class MenuHolder implements InventoryHolder {
 		/** 给某条列车挑路线，{@code subject} 为列车名。 */
 		TRAIN_ROUTE,
 		/** 服务器新闻加载失败时的占位页。 */
-		NEWS
+		NEWS,
+		/** 主菜单分类子页（交易/玩法/世界），subject 为分类 id。 */
+		SUBPAGE
 	}
 
 	private final Inventory inventory;

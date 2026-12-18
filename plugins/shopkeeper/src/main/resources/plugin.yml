@@ -4,6 +4,7 @@ main: com.xiyuan.plugmc.shopkeeper.ShopkeeperPlugin
 api-version: '${api_version}'
 authors: [XiYuan6Jia]
 description: "AI 店主：聊天、讨价还价、按玩家持久化且可互通的记忆"
+softdepend: [news]
 commands:
   shopkeeper:
     description: "AI 店主管理与测试"

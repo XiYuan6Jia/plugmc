@@ -50,6 +50,22 @@
 - 真实扣款与发货只在点击确认时由 `ShopCatalogService.bargainBuy(...)` 同步完成：校验余额、每日限购、权限、商店开关、背包空间，复用 `SHOP_BARGAIN` 账本原因，背包部分容量不足按现有部分退款逻辑处理。
 - 超过 `max-ticket`、目录外商品、模型乱报价都不会成交。模型提示词明确禁止虚构成交、赠送、赊账、绕限购等。
 
+## 每周 AI 上架与定价（0.4.0）
+
+- 购买页现在只展示 **有库存且 `listed=true`** 的商品；`stock` 归零时立即下架，卖光不会再显示缺货占位。卖场详情页也不买未上架项；卖场 AI 文本目录同样只列可买的。
+- `MerchantBook.Entry` 新增 `listed`、`soldQty`（玩家从店主买入的数量）、`boughtQty`（店主从玩家回收的数量）。旧 `merchant.json` 首次升级时，把所有当前有库存的商品先上架（`migrateListings`），保证上线瞬间店铺不空；之后完全交给 AI 周复盘。
+- 新增 `WeeklyReviewer` + `WeeklyReview`：商店自带的每周 AI 复盘。每隔一段时间检查 ISO 周（Asia/Shanghai）；发现本周尚未复盘就异步调用 WorkBuddy，输入：
+  - 每种有库存商品的当前库存、当前售价/收购价、上周店主卖出/回收数量；
+  - `EconomyTransactionEvent` 记录的全服系统商店 `SHOP_BUY`/`SHOP_BARGAIN` 成交次数（`globalTradeEventsThisWeek`）；
+  - `NewsService` 的最近已发布周报或本周预览：矿物开采、农作物产量统计。
+- AI 返回 `{summary, items:[{item, listed, sell, buy, reason}]}`；服务器强制校验：
+  - 只能从有库存商品选择上架，最多 `weekly.max-listed` 种（默认 24）；
+  - 售价限制在目录原价的 `[min-sell-factor, max-sell-factor]`（默认 0.85–1.15），收购价限制在 `[min-buyback-factor, max-buyback-factor]`（默认 0.30–0.55），且 buy < sell；
+  - 全部下架/空/非法 JSON 视为无效，不应用（下次重试，每 5 分钟最多一次）。
+- 成功后保存 `lastPriceReviewWeek` / `lastPriceReviewSummary`，归零本周交易计数；同一周不重复复盘。`/sk weekly` 查看上次复盘、`/sk weekly now` 管理员手动触发、`/sk listed` 查看当前上架清单。`weekly.enabled` 可关。
+- 周复盘基于当前周 ISO 周；news 插件未安装时仍会按时间每周复盘，只是没有新闻产出数据（无新闻统计时只用库存/交易量）。装上 news 0.1.0 后自动使用它的 `NewsService`。
+- 首启/升级后第一个 ticker（约 60 秒内）会对当前周执行首次复盘：如果 WorkBuddy 正常返回，它会决定本周上架哪些有货商品并调整价格；如果 API 失败会保留原价原上架状态，后续重试。
+
 ## 聊天与记忆
 
 - 每个顾客的对话历史按 UUID 保存，最多 `conversation-turns` 轮；长期记忆 `facts` 最多 `per-user-fact-limit` 条，由模型按固定 JSON 输出，过滤/限长后写入 `memory.json`。玩家改名不影响 UUID 档案。
@@ -69,7 +85,8 @@
 
 - `plugins/economy` 1.0.0（原 0.9.0 的 `ShopCatalogService` 保持）：新增 `MerchantAccountService`（非玩家店主账户开户/查余额/玩家付款/店主付款/退款，全走同一账本 `commitEntries`，账户键禁止 `player:`/`system:`/`escrow:`）。**必须与 shopkeeper 同时更新 economy jar。**
 - `plugins/shopkeeper` 0.3.0：在 0.2.0 合并旧 llm-chat 聊天工作之上增加真实店主钱包/库存、GUI 直购与直收、议价买入与回收；`plugins/llm-chat` 0.1.3 保持 WorkBuddy SSE + 共享 Key + 阿福人设兼容回退。
-- 测试：economy 71（新增 MerchantAccountServiceTest 5 项）+ shopkeeper 10（新增 MerchantBookTest 2 项 + BargainRulesTest 从 5 增至 6）+ llm-chat 6 = **87 tests**，0 failures / 0 errors（JUnit 5）。本地隔离 Paper 26.3 启动冒烟：economy 1.0.0 + shopkeeper 0.3.0 延迟一 tick 绑定成功；店主开户 $800.00，首次配给 352 件，重启后余额/库存不变（不重复发放）；`/sk status`、`/sk selftest` 通过。
+- 0.4.0 新增：`WeeklyReviewTest` 2 项，`MerchantBookTest` 增设 listed/零库存自动下架断言，shopkeeper 共 14 项；总共 **104 tests**，0 failures / 0 errors（JUnit 5，另 include economy/news/llm-chat 旧测试）。
+- 测试：economy 71（新增 MerchantAccountServiceTest 5 项）+ shopkeeper 14 + llm-chat 6 + news 13 = **104 tests**，0 failures / 0 errors（JUnit 5）。本地隔离 Paper 26.3 启动冒烟：economy 1.0.0 + shopkeeper 0.3.0 延迟一 tick 绑定成功；店主开户 $800.00，首次配给 352 件，重启后余额/库存不变（不重复发放）；`/sk status`、`/sk selftest` 通过。
 - 2026-12-17 23:02 测试服已上线：shopkeeper 0.2.0 + llm-chat 0.1.3 + economy 0.9.0；日志确认旧 llm-chat 被自动停用，`/sk selftest` 通过、无 ERROR/Exception。新版 `llm-chat-config.json` 部署后为 WorkBuddy 直连、stream true、apiKey 空、共享 `shopkeeper/secrets.env`。
 - 部署清单（面板文件管理器，SFTP 持续认证失败已放弃）：上传 `economy-1.0.0.jar`（替换线上 economy 0.9.0）、`shopkeeper-0.3.0.jar`（替换线上 shopkeeper 0.2.0）；更新 `plugins/shopkeeper/config.yml` 为 0.3.0 新默认（含 `shop:` 段；旧 config 没有 `shop:` 时会用默认值，但建议覆盖以显式配置 `opening-coins: 800.00` 与首配 `starter-stock`）；`secrets.env` 沿用已上传的 59 位 WorkBuddy key，不改。`llm-chat-0.1.3.jar` 与 config 保持不动。上传后重启（先确认 0 在线）。
 - 重启验收：日志出现 `Enabling economy v1.0.0`、`Enabling shopkeeper v0.3.0`、`店主开户: account=shopkeeper:afu 账面余额=$800.00`、`店主首次配给库存 352 件`、`已停用旧 llm-chat`、`Done (...)`；无 ERROR/Exception；控制台 `/sk selftest` 通过、`/sk status` 显示 `店主账户: shopkeeper:afu | 现金 $800.00 | 库存 7种/352件`；`eco doctor` 账本合计 0。再次重启应收敛为不出现开户/首配日志、余额和库存仍不变。

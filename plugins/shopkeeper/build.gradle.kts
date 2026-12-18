@@ -2,10 +2,12 @@ plugins {
 	java
 }
 
-version = "0.3.0"
+version = "0.4.0"
 
 dependencies {
 	compileOnly(project(":plugins:economy"))
+	compileOnly(project(":plugins:news"))
+	testImplementation(project(":plugins:news"))
 	val paperApiVersion = providers.gradleProperty("paper_api_version").get()
 	testImplementation(project(":plugins:economy"))
 	testImplementation("io.papermc.paper:paper-api:$paperApiVersion")

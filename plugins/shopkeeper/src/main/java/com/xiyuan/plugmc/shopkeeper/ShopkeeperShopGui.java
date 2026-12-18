@@ -58,7 +58,7 @@ final class ShopkeeperShopGui implements Listener {
 	void openSell(Player player, int page) { openList(player, "sell", page); }
 
 	private void openList(Player player, String mode, int page) {
-		List<MerchantBook.Entry> entries = plugin.merchantEntries();
+		List<MerchantBook.Entry> entries = mode.equals("buy") ? plugin.merchantShopEntries() : plugin.merchantEntries();
 		int pageCount = Math.max(1, (entries.size() + PAGE_SIZE - 1) / PAGE_SIZE);
 		int current = Math.max(0, Math.min(page, pageCount - 1));
 		Holder h = new Holder("&8" + (mode.equals("buy") ? "阿福卖场" : "阿福收购") + " &7" + (current + 1) + "/" + pageCount, 6);
@@ -72,10 +72,9 @@ final class ShopkeeperShopGui implements Listener {
 			if (per == null || per.signum() <= 0) continue;
 			List<String> lore = new ArrayList<>();
 			if (buy) {
-				lore.add("&7默认售价：&e" + plugin.formatMoney(per) + " &7/ 个");
+				lore.add("&7售价：&e" + plugin.formatMoney(per) + " &7/ 个");
 				lore.add("&7店主库存：&f" + e.stock + " &7个");
-				if (e.stock <= 0) lore.add("&c暂时缺货");
-				lore.add("&8点击查看详情");
+				lore.add("&8店主本周推荐上架 · 点击查看");
 			} else {
 				lore.add("&7店主默认回收：&e" + plugin.formatMoney(per) + " &7/ 个");
 				lore.add("&7店主现金：&e" + plugin.formatMoney(plugin.merchantBalance()));
@@ -107,12 +106,12 @@ final class ShopkeeperShopGui implements Listener {
 			buy ? "&7店主库存：&f" + e.stock : "&7店主现金：&e" + plugin.formatMoney(plugin.merchantBalance()),
 			buy ? "&7你的余额：&e" + plugin.formatMoney(plugin.playerBalance(player)) : "&7你背包里有：&f" + plugin.countPlayerItem(player, itemId))));
 		if (buy) {
-			if (e.stock <= 0) {
-				set(h, 20, Material.BARRIER, "&c缺货", List.of("&7店主库存为 0，暂时不能卖给你"), null);
+			if (e.stock <= 0 || !e.listed) {
+				set(h, 20, Material.BARRIER, "&c缺货 / 已下架", List.of("&7店主暂时没有上架这项"), null);
 			} else {
 				set(h, 20, Material.LIME_STAINED_GLASS_PANE, "&a买 1 个", buyLore(player, e, 1), (p,c) -> directBuy(p, itemId, 1));
-				set(h, 21, Material.LIME_STAINED_GLASS_PANE, "&a买 16 个", buyLore(player, e, 16), (p,c) -> directBuy(p, itemId, 16));
-				set(h, 22, Material.LIME_STAINED_GLASS_PANE, "&a买 64 个", buyLore(player, e, 64), (p,c) -> directBuy(p, itemId, 64));
+				if (e.stock >= 16) set(h, 21, Material.LIME_STAINED_GLASS_PANE, "&a买 16 个", buyLore(player, e, 16), (p,c) -> directBuy(p, itemId, 16)); else clear(h, 21);
+				if (e.stock >= 64) set(h, 22, Material.LIME_STAINED_GLASS_PANE, "&a买 64 个", buyLore(player, e, 64), (p,c) -> directBuy(p, itemId, 64)); else clear(h, 22);
 			}
 		} else {
 			if (!e.sellable) set(h, 20, Material.BARRIER, "&8店主不收购这项", List.of("&7这项没有默认收购价"), null);

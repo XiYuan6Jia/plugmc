@@ -26,6 +26,19 @@ shopkeeper:
   share-user-memories: true
   shared-user-memory-limit: 16
 
+# 每周 AI 复盘：根据上周该商品的交易量、当前库存和服务器新闻的产出量，
+# 决定哪些有库存的商品上架（购买页只显示这些），并在允许区间内调整售价/收购价。
+weekly:
+  enabled: true
+  # AI 最多让多少种有库存商品上架。
+  max-listed: 24
+  # 调价界限按 economy 目录原价倍数，服务器强制收敛，AI 不能突破。
+  min-sell-factor: 0.85
+  max-sell-factor: 1.15
+  min-buyback-factor: 0.30
+  max-buyback-factor: 0.55
+  max-tokens: 1600
+
 # 店主自己的钱包和真实库存：/sk 打开界面；默认按售价直接买、按收购价卖给店主。
 # 首次启用按下面配给一次基础物资和货币（资金从账本 MINT 开户，库存只发一次）；
 # 之后不会凭空补货、也不会凭空加钱：买光就缺货，现金不够就收不起。

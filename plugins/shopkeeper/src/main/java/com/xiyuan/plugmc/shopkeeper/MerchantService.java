@@ -58,6 +58,7 @@ final class MerchantService {
 				int granted = book.grantStarterStock(parseStock(cfg.starterStock()));
 				plugin.getLogger().info("店主首次配给库存 " + granted + " 件（仅此一次，不会凭空补货）");
 			}
+			book.migrateListings();
 		} catch (RuntimeException exception) {
 			plugin.getLogger().warning("店主账户/初始库存初始化失败: " + exception.getClass().getSimpleName() + ": " + exception.getMessage());
 		}
@@ -128,6 +129,7 @@ final class MerchantService {
 		if (unitPrice == null || unitPrice.signum() <= 0) return fail("价格无效");
 		int qty = Math.max(1, Math.min(wantedQty, 2304));
 		if (wantedQty > qty) return fail("单次数量过多");
+		if (!e.listed) return fail(e.displayName + " 暂时没有上架");
 		if (e.stock < qty) return fail("店主只剩 " + e.stock + " 个" + e.displayName + "，库存不足");
 		BigDecimal unit = unitPrice.setScale(2, RoundingMode.HALF_UP);
 		BigDecimal goods = unit.multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
@@ -155,6 +157,7 @@ final class MerchantService {
 		BigDecimal finalGoods = unit.multiply(BigDecimal.valueOf(delivered)).setScale(2, RoundingMode.HALF_UP);
 		BigDecimal finalTax = taxFor(finalGoods);
 		String msg = "买了 " + delivered + " × " + e.displayName + "，货款 " + economy.format(finalGoods) + "，税 " + economy.format(finalTax) + "，实付 " + economy.format(finalGoods.add(finalTax));
+		store.merchant().recordSale(itemId, delivered);
 		if (onTrade != null) onTrade.run();
 		return new ShopkeeperPlugin.TradeOutcome(true, msg, itemId, delivered, unit);
 	}
@@ -184,6 +187,7 @@ final class MerchantService {
 			return fail(paid.message().isBlank() ? "店主付款失败" : paid.message());
 		}
 		String msg = "卖了 " + qty + " × " + e.displayName + " 给店主，货款 " + economy.format(gross) + "，税 " + economy.format(tax) + "，到手 " + economy.format(gross.subtract(tax));
+		store.merchant().recordBuy(itemId, qty);
 		if (onTrade != null) onTrade.run();
 		return new ShopkeeperPlugin.TradeOutcome(true, msg, itemId, qty, unit);
 	}

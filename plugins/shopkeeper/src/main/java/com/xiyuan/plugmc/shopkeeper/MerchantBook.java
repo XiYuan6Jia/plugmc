@@ -26,6 +26,10 @@ final class MerchantBook {
 		String grantReason = "INITIAL_GRANT";
 		LinkedHashMap<String, Entry> items = new LinkedHashMap<>();
 		List<String> recentLedger = new ArrayList<>();
+		boolean listingsInitialized;
+		java.util.LinkedHashMap<String, Long> globalTradeEventsThisWeek = new java.util.LinkedHashMap<>();
+		String lastPriceReviewWeek = "";
+		String lastPriceReviewSummary = "";
 	}
 
 	static final class Entry {
@@ -37,6 +41,12 @@ final class MerchantBook {
 		String buyPrice = "0.00";
 		boolean sellable;
 		int maxStock;
+		/** 是否在购买页上架。只有 stock > 0 才允许为 true；由店主 AI 每周复盘决定。 */
+		boolean listed;
+		/** 自上次调价以来，玩家从店主买入的数量（实际交付）。 */
+		long soldQty;
+		/** 自上次调价以来，店主从玩家回收的数量。 */
+		long boughtQty;
 	}
 
 	private final Path file;
@@ -168,15 +178,99 @@ final class MerchantBook {
 		}
 	}
 
+	private static Entry copy(Entry e) {
+		Entry c = new Entry();
+		c.itemId = e.itemId; c.displayName = e.displayName; c.material = e.material; c.stock = e.stock;
+		c.sellPrice = e.sellPrice; c.buyPrice = e.buyPrice; c.sellable = e.sellable; c.maxStock = e.maxStock;
+		c.listed = e.listed; c.soldQty = e.soldQty; c.boughtQty = e.boughtQty;
+		return c;
+	}
+
+	/** 旧数据升级：首次加 listed 字段时把当前有库存的商品都先上架，保证店铺不空。 */
+	void migrateListings() {
+		synchronized (lock) {
+			if (data.listingsInitialized) return;
+			for (Entry e : data.items.values()) e.listed = e.stock > 0;
+			data.listingsInitialized = true;
+			saveLocked();
+		}
+	}
+
+	/** 每次改库存后调用：库存归零的商品必须立刻下架，AI 复盘时不会把零库存重新上架。 */
+	void enforceListings() {
+		synchronized (lock) {
+			boolean changed = false;
+			for (Entry e : data.items.values()) {
+				if (e.stock <= 0 && e.listed) { e.listed = false; changed = true; }
+			}
+			if (changed) saveLocked();
+		}
+	}
+
+	String lastPriceReviewWeek() { synchronized (lock) { return data.lastPriceReviewWeek == null ? "" : data.lastPriceReviewWeek; } }
+
+	void markPriceReview(String week, String summary) {
+		synchronized (lock) {
+			data.lastPriceReviewWeek = week == null ? "" : week;
+			data.lastPriceReviewSummary = summary == null ? "" : LlmClient.truncate(summary, 400);
+			saveLocked();
+		}
+	}
+	String lastPriceReviewSummary() { synchronized (lock) { return data.lastPriceReviewSummary == null ? "" : data.lastPriceReviewSummary; } }
+
+	/** AI 每周复盘应用：只设置 listed=true 且 stock>0 的项，价格由调用方校验范围。 */
+	boolean applyPriceReview(String week, Map<String, java.math.BigDecimal[]> prices, java.util.Set<String> listedIds, String summary) {
+		synchronized (lock) {
+			for (Entry e : data.items.values()) e.listed = listedIds != null && listedIds.contains(e.itemId) && e.stock > 0;
+			if (prices != null) {
+				for (Map.Entry<String, java.math.BigDecimal[]> p : prices.entrySet()) {
+					Entry e = data.items.get(p.getKey());
+					if (e == null || e.stock <= 0 || !e.listed) continue;
+					java.math.BigDecimal[] v = p.getValue();
+					if (v != null && v.length >= 2 && v[0] != null && v[0].signum() > 0) e.sellPrice = v[0].setScale(2, RoundingMode.HALF_UP).toPlainString();
+					if (v != null && v.length >= 2 && v[1] != null && v[1].signum() > 0) e.buyPrice = v[1].setScale(2, RoundingMode.HALF_UP).toPlainString();
+				}
+			}
+			for (Entry e : data.items.values()) { e.soldQty = 0; e.boughtQty = 0; }
+			data.globalTradeEventsThisWeek = new java.util.LinkedHashMap<>();
+			data.lastPriceReviewWeek = week == null ? "" : week;
+			data.lastPriceReviewSummary = summary == null ? "" : LlmClient.truncate(summary, 400);
+			saveLocked();
+			return true;
+		}
+	}
+
+	void recordSale(String id, int qty) {
+		if (qty <= 0) return;
+		synchronized (lock) { Entry e = data.items.get(id); if (e != null) { e.soldQty += qty; saveLocked(); } }
+	}
+	void recordBuy(String id, int qty) {
+		if (qty <= 0) return;
+		synchronized (lock) { Entry e = data.items.get(id); if (e != null) { e.boughtQty += qty; saveLocked(); } }
+	}
+
+	void recordGlobalTrade(String id) {
+		if (id == null || id.isBlank()) return;
+		synchronized (lock) {
+			if (data.globalTradeEventsThisWeek == null) data.globalTradeEventsThisWeek = new java.util.LinkedHashMap<>();
+			data.globalTradeEventsThisWeek.merge(id, 1L, Long::sum);
+			saveLocked();
+		}
+	}
+
+	long globalTradeEvents(String id) {
+		synchronized (lock) {
+			if (data.globalTradeEventsThisWeek == null) return 0;
+			return data.globalTradeEventsThisWeek.getOrDefault(id, 0L);
+		}
+	}
+
 	/** 返回副本，避免调用方在锁外读取可变条目。 */
 	Entry entry(String id) {
 		synchronized (lock) {
 			Entry e = data.items.get(id);
 			if (e == null) return null;
-			Entry c = new Entry();
-			c.itemId = e.itemId; c.displayName = e.displayName; c.material = e.material; c.stock = e.stock;
-			c.sellPrice = e.sellPrice; c.buyPrice = e.buyPrice; c.sellable = e.sellable; c.maxStock = e.maxStock;
-			return c;
+			return copy(e);
 		}
 	}
 
@@ -217,12 +311,7 @@ final class MerchantBook {
 	List<Entry> snapshotEntries() {
 		synchronized (lock) {
 			List<Entry> out = new ArrayList<>();
-			for (Entry e : data.items.values()) {
-				Entry c = new Entry();
-				c.itemId = e.itemId; c.displayName = e.displayName; c.material = e.material; c.stock = e.stock;
-				c.sellPrice = e.sellPrice; c.buyPrice = e.buyPrice; c.sellable = e.sellable; c.maxStock = e.maxStock;
-				out.add(c);
-			}
+			for (Entry e : data.items.values()) out.add(copy(e));
 			return out;
 		}
 	}
@@ -233,6 +322,7 @@ final class MerchantBook {
 			Entry e = data.items.get(id);
 			if (e == null || amount <= 0 || e.stock < amount) return false;
 			e.stock -= amount;
+			if (e.stock <= 0) e.listed = false;
 			saveLocked();
 			return true;
 		}

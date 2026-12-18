@@ -5,7 +5,7 @@ api-version: '${api_version}'
 authors: [XiYuan6Jia]
 description: "测试服功能菜单与金币 HUD"
 depend: [economy]
-softdepend: [train, news]
+softdepend: [train, news, shopkeeper]
 commands:
   menu:
     description: "打开服务器功能菜单"
