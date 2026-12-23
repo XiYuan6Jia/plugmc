@@ -55,6 +55,7 @@ final class StockStore {
 			for (var company : state.companies.values()) {
 				if (company.klines == null) company.klines = new java.util.LinkedHashMap<>();
 				if (company.recentTrades == null) company.recentTrades = new java.util.ArrayList<>();
+				if (company.lastCycleDistributed == null) company.lastCycleDistributed = new java.util.LinkedHashMap<>();
 			}
 			return state;
 		} catch (IOException | RuntimeException exception) {

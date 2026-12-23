@@ -4,6 +4,7 @@ import com.xiyuan.plugmc.news.api.NewsIssue;
 import com.xiyuan.plugmc.news.api.NewsSection;
 import com.xiyuan.plugmc.news.api.NewsStat;
 import com.xiyuan.plugmc.news.api.NewsWeek;
+import com.xiyuan.plugmc.news.api.FinanceItem;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -108,13 +109,22 @@ final class NewsLedger {
 	 * @return 是否发生了结算（调用方需要持久化）
 	 */
 	boolean rollIfDue(long now, ZoneId zone) {
+		return rollIfDue(now, zone, week -> List.of());
+	}
+
+	/**
+	 * 跨周结算，并让调用方提供的财经数据源为刚结束的一周生成财经新闻快照。
+	 * 数据源抛异常或不可用时，只影响财经板块，不阻断矿物/农作物周报的发布。
+	 */
+	boolean rollIfDue(long now, ZoneId zone, java.util.function.Function<NewsWeek, List<FinanceItem>> finance) {
 		NewsWeek due = NewsWeek.current(Instant.ofEpochMilli(now), zone);
 		if (!due.startDate().isAfter(currentWeek.startDate())) {
 			return false;
 		}
 		long start = weekStartMillis(currentWeek, zone);
 		published.add(buildIssue(
-			currentWeek, now, Math.max(start, trackedSince), trackedSince <= start, minerals, crops
+			currentWeek, now, Math.max(start, trackedSince), trackedSince <= start, minerals, crops,
+			financeFor(finance, currentWeek)
 		));
 		published.sort(Comparator.comparing(issue -> issue.week().key()));
 		boolean missedWholeWeek = due.startDate().isAfter(currentWeek.next().startDate());
@@ -133,16 +143,65 @@ final class NewsLedger {
 
 	/** 当前周的实时预览；需要时区来计算数据覆盖起点。 */
 	NewsIssue preview(ZoneId zone) {
+		return preview(zone, week -> List.of());
+	}
+
+	/** 当前周的实时预览，附带实时财经新闻（按需生成，不写入快照）。 */
+	NewsIssue preview(ZoneId zone, java.util.function.Function<NewsWeek, List<FinanceItem>> finance) {
 		long start = weekStartMillis(currentWeek, zone);
 		return buildIssue(currentWeek, 0L, Math.max(start, trackedSince),
-			trackedSince <= start, minerals, crops);
+			trackedSince <= start, minerals, crops, financeFor(finance, currentWeek));
+	}
+
+	/** 安全调用财经数据源：空列表表示该周暂无/数据源不可用；绝不让财经数据影响周报本身。 */
+	static List<FinanceItem> financeFor(java.util.function.Function<NewsWeek, List<FinanceItem>> finance, NewsWeek week) {
+		if (finance == null) {
+			return List.of();
+		}
+		try {
+			List<FinanceItem> items = finance.apply(week);
+			if (items == null || items.isEmpty()) {
+				return List.of();
+			}
+			List<FinanceItem> clean = new ArrayList<>();
+			for (FinanceItem item : items) {
+				if (item != null) {
+					clean.add(item);
+				}
+			}
+			return List.copyOf(clean);
+		} catch (RuntimeException exception) {
+			return List.of();
+		}
 	}
 
 	private static NewsIssue buildIssue(NewsWeek week, long publishedAt, long coveredFrom,
-			boolean complete, Map<String, Long> minerals, Map<String, Long> crops) {
+			boolean complete, Map<String, Long> minerals, Map<String, Long> crops, List<FinanceItem> finance) {
 		return new NewsIssue(week, publishedAt, coveredFrom, complete,
 			List.of(section(MINERALS, "矿物开采", "块", "统计玩家挖掉的矿石方块数量。", minerals),
-				section(CROPS, "农作物产量", "个", "统计玩家收获的农作物产物数量。", crops)));
+				section(CROPS, "农作物产量", "个", "统计玩家收获的农作物产物数量。", crops)),
+			finance);
+	}
+
+	/**
+	 * 给已发布但还没有财经快照的周报补上财经新闻（用于启用财经板块前发布的历史周，或数据源比 news 晚启用的情况）。
+	 * @return 是否有快照被更新
+	 */
+	boolean updateFinance(String weekKey, List<FinanceItem> finance) {
+		if (weekKey == null || finance == null || finance.isEmpty()) {
+			return false;
+		}
+		for (int index = 0; index < published.size(); index++) {
+			NewsIssue issue = published.get(index);
+			if (issue.week().key().equals(weekKey)) {
+				if (!issue.finance().isEmpty()) {
+					return false;
+				}
+				published.set(index, issue.withFinance(finance));
+				return true;
+			}
+		}
+		return false;
 	}
 
 	static NewsSection section(String id, String title, String unit, String description, Map<String, Long> counts) {

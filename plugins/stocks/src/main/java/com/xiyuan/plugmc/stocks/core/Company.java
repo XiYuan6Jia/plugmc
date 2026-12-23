@@ -18,6 +18,8 @@ public final class Company {
 	public String cycleDividendPool = "0";
 	public String lastCycleDividendPool = "0";
 	public String lastCycleRevenue = "0";
+	/** 最近一次结算实际派发的实物：物品名 -> 件数（没有派发时为空；供财经新闻/展示用）。 */
+	public Map<String, Integer> lastCycleDistributed = new LinkedHashMap<>();
 	/** 累计经营收入（内部估值，展示用）。 */
 	public String totalRevenue = "0";
 	/** 当前是否停牌。 */

@@ -119,6 +119,19 @@ K 线按自然日（北京时间）聚合，每天一根，最多保留 `kline.m
   `server-menu` 通过 `ServicesManager` 的 `StockMenuService` 打开交易所首页。
 - 对账：`/stock admin doctor` 检查每家股份守恒与专户余额；`/eco doctor` 继续检查整个 economy 账本合计为 0。
 
+## 财经新闻数据源（`news 0.2.0+`）
+
+`stocks 0.1.1` 通过 `ServicesManager` 注册只读接口 `FinanceNewsSource`（`com.xiyuan.plugmc.news.api`），
+`news` 的「财经新闻」板块用它按自然日区间生成真实数据新闻（不调用大模型、不预测）：
+
+- **行情综述**：区间内涨/跌/平公司数、有成交公司数、合计成交量/成交额、合计经营收入、待分红池、最好/最弱公司、停牌数。
+- **公司新闻**（每家一条）：区间起止价/涨跌幅/最高最低、区间经营收入、累计经营收入、当前周期营收与分红池、区间成交量/额、当前买一/卖一、柜台库存、专户现金、停牌风险、经营来源说明。
+- **分红公告**：区间内最近一次结算；实际派发时写明实物与件数（`Company.lastCycleDistributed` 记录真实发放量），无人持股时说明滚存。
+
+数据全部来自 `MarketEngine` 的真实状态（日 K 线、公司周期/累计营收、`lastSettledAt`/`lastCycleRevenue`/`lastCycleDividendPool`/`lastCycleDistributed`、最新报价、停牌），生成过程**只读**、不修改任何行情或账本。
+`news` 在周一结算时把财经新闻随周报快照持久化；启用本功能前已发布的周报（如测试服 W51，12-14 至 12-20）由 `news` 自动回溯补上（当时无成交/营收，新闻如实写「0 涨 5 跌、本期无成交、经营收入 0.00」）。
+`stocks` 未启用时 `news` 仍能正常工作，只是财经板块显示暂无数据；`stocks` 的股票/经营/分红逻辑本身不依赖该新闻接口。
+
 ## 构建、测试与部署
 
 ```powershell
@@ -129,6 +142,10 @@ K 线按自然日（北京时间）聚合，每天一根，最多保留 `kline.m
 2026-12-19 首次上线（测试服）：`stocks 0.1.0` + `server-menu 0.6.1`；5 个做市专户开户共 19,600.00 金币启动资金
 （FARM 1500 / MINE 5000 / STEEL 800 / FISH 300 / TRADE 12000），首次启动日志逐家打印「做市专户开户 … 仅首次发放」，
 `stock admin status`、`stock admin doctor`、`eco doctor` 全部通过。
+
+2026-12-23 财经新闻上线：`stocks 0.1.1` + `news 0.2.0` + `server-menu 0.6.2`；`stocks` 新增只读财经数据源与
+`lastCycleDistributed` 结算派发记录，`news` 新增「财经新闻」首页入口/列表/详情/聊天栏与 `/news finance [周]`，
+已有 W51 周报自动补 6 条财经快照（真实数据：无成交、无营收、仅经营成本导致 5 家全跌）。
 
 ## 当前版本范围与已知限制
 

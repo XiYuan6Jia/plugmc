@@ -117,4 +117,49 @@ class NewsStoreTest {
 		assertEquals(3, preview.total(NewsLedger.MINERALS));
 		assertEquals(6, preview.total(NewsLedger.CROPS));
 	}
+
+	@Test
+	void financeSnapshotRoundTripsAndOldStateWithoutFinanceStillLoads(@TempDir Path dir) throws Exception {
+		NewsStore store = store(dir);
+		long monday = java.time.LocalDate.of(2026, 12, 14).atStartOfDay(ZONE).toInstant().toEpochMilli();
+		NewsLedger ledger = NewsLedger.create(monday, ZONE);
+		ledger.addMineral("IRON_ORE", 12);
+		java.util.List<com.xiyuan.plugmc.news.api.FinanceItem> finance = java.util.List.of(
+			new com.xiyuan.plugmc.news.api.FinanceItem("market", com.xiyuan.plugmc.news.api.FinanceItem.MARKET, "",
+				"财经快报：1 家公司上涨", "GOLD_INGOT", java.util.List.of("第一段", "第二段"), com.xiyuan.plugmc.news.api.FinanceItem.UP),
+			new com.xiyuan.plugmc.news.api.FinanceItem("company:FARM", com.xiyuan.plugmc.news.api.FinanceItem.COMPANY, "FARM",
+				"金穗农庄本期营收 20.00 金币", "WHEAT", java.util.List.of("股价上涨"), com.xiyuan.plugmc.news.api.FinanceItem.UP));
+		assertTrue(ledger.rollIfDue(monday + 7L * 86_400_000L, ZONE, week -> finance));
+		store.save(ledger);
+		NewsLedger loaded = store.load(ZONE);
+		var issue = loaded.publishedFor("2026-W51");
+		assertEquals(2, issue.finance().size());
+		assertEquals("market", issue.finance().get(0).id());
+		assertEquals("GOLD_INGOT", issue.finance().get(0).icon());
+		assertEquals(java.util.List.of("第一段", "第二段"), issue.finance().get(0).paragraphs());
+		assertEquals("FARM", issue.finance().get(1).code());
+		assertEquals("WHEAT", issue.finance().get(1).icon());
+		assertEquals(12, issue.total(NewsLedger.MINERALS), "财经快照不应影响矿物统计");
+
+		// 模拟旧版本 state.yml：published 行里没有 finance 字段
+		String old = Files.readString(dir.resolve("state.yml"));
+		assertTrue(old.contains("finance:"), "新数据应写入 finance 字段");
+		Path legacy = dir.resolve("legacy");
+		Files.createDirectories(legacy);
+		Files.writeString(legacy.resolve("state.yml"), String.join("\n",
+			"schema: 1",
+			"tracked-since: 1000",
+			"current-week: 2026-W52",
+			"published:",
+			"  - week: 2026-W51",
+			"    published-at: 2000",
+			"    covered-from: 1000",
+			"    complete: true",
+			"    minerals:",
+			"      IRON_ORE: 4",
+			"    crops: {}"));
+		NewsLedger legacyLoaded = store(legacy).load(ZONE);
+		assertTrue(legacyLoaded.publishedFor("2026-W51").finance().isEmpty());
+		assertEquals(4, legacyLoaded.publishedFor("2026-W51").total(NewsLedger.MINERALS));
+	}
 }

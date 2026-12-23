@@ -1,6 +1,7 @@
 package com.xiyuan.plugmc.news;
 
 import com.xiyuan.plugmc.news.api.NewsIssue;
+import com.xiyuan.plugmc.news.api.FinanceItem;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -69,9 +70,44 @@ final class NewsStore {
 			published.add(new NewsIssue(week, publishedAt, coveredFrom, complete, List.of(
 				NewsLedger.section(NewsLedger.MINERALS, "矿物开采", "块", "统计玩家挖掉的矿石方块数量。", savedMinerals),
 				NewsLedger.section(NewsLedger.CROPS, "农作物产量", "个", "统计玩家收获的农作物产物数量。", savedCrops)
-			)));
+			), financeRows(row.get("finance"))));
 		}
 		return NewsLedger.restore(trackedSince, weekKey, minerals, crops, published);
+	}
+
+	/** 持久化的财经新闻快照；格式不合法/旧数据的条目直接跳过，不影响周报加载。 */
+	private static List<FinanceItem> financeRows(Object raw) {
+		if (!(raw instanceof List<?> list) || list.isEmpty()) {
+			return List.of();
+		}
+		List<FinanceItem> items = new ArrayList<>();
+		for (Object element : list) {
+			if (!(element instanceof Map<?, ?> map)) {
+				continue;
+			}
+			Object title = map.get("title");
+			if (title == null || String.valueOf(title).isBlank()) {
+				continue;
+			}
+			List<String> paragraphs = new ArrayList<>();
+			if (map.get("paragraphs") instanceof List<?> lines) {
+				for (Object line : lines) {
+					if (line != null) {
+						paragraphs.add(String.valueOf(line));
+					}
+				}
+			}
+			items.add(new FinanceItem(
+				String.valueOf(map.get("id") == null ? "finance:" + items.size() : map.get("id")),
+				String.valueOf(map.get("category") == null ? FinanceItem.NEUTRAL : map.get("category")),
+				map.get("code") == null ? "" : String.valueOf(map.get("code")),
+				String.valueOf(title),
+				map.get("icon") == null ? "PAPER" : String.valueOf(map.get("icon")),
+				paragraphs,
+				map.get("tone") == null ? FinanceItem.NEUTRAL : String.valueOf(map.get("tone"))
+			));
+		}
+		return List.copyOf(items);
 	}
 
 	void save(NewsLedger ledger) {
@@ -92,6 +128,7 @@ final class NewsStore {
 				row.put("complete", issue.complete());
 				row.put("minerals", sectionCounts(issue, NewsLedger.MINERALS));
 				row.put("crops", sectionCounts(issue, NewsLedger.CROPS));
+				row.put("finance", financeMaps(issue.finance()));
 				rows.add(row);
 			}
 			yaml.set("published", rows);
@@ -115,6 +152,22 @@ final class NewsStore {
 			}
 		});
 		return counts;
+	}
+
+	private static List<Map<String, Object>> financeMaps(List<FinanceItem> finance) {
+		List<Map<String, Object>> result = new ArrayList<>();
+		for (FinanceItem item : finance) {
+			Map<String, Object> row = new LinkedHashMap<>();
+			row.put("id", item.id());
+			row.put("category", item.category());
+			row.put("code", item.code());
+			row.put("title", item.title());
+			row.put("icon", item.icon());
+			row.put("tone", item.tone());
+			row.put("paragraphs", item.paragraphs());
+			result.add(row);
+		}
+		return result;
 	}
 
 	private static void writeCounts(YamlConfiguration yaml, String path, Map<String, Long> counts) {

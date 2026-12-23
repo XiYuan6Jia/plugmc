@@ -823,6 +823,7 @@ public final class MarketEngine {
 			company.cycleRevenue = "0";
 			company.cycleDividendPool = "0";
 			company.lastSettledAt = now;
+			company.lastCycleDistributed.clear();
 			result.revenue.put(spec.code(), revenue);
 			result.cost.put(spec.code(), cost);
 			result.pool.put(spec.code(), pool);
@@ -862,6 +863,10 @@ public final class MarketEngine {
 				// 所有股东小数份额被截断的尾差：不留在分红池，记交易所清算损耗（内部估值），
 				// 保证“分红池已清、发放总量 ≤ 应发比例”，不会凭空多发。
 				company.lastCycleDividendPool = pool.toPlainString();
+			}
+			int distributedCount = result.distributed.getOrDefault(spec.code(), 0);
+			if (distributedCount > 0) {
+				company.lastCycleDistributed.put(spec.dividendItem(), distributedCount);
 			}
 			// 本周期收入贡献上限按周期清零（含没有持股的贡献者）
 			for (PlayerAccount account : state.players.values()) {

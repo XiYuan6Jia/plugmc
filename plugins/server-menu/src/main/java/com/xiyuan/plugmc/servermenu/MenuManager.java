@@ -1370,7 +1370,7 @@ public final class MenuManager {
 				list.add(b(Material.LEATHER_CHESTPLATE, "&d装备外观", "&7把物品挂到头顶、肩侧或背后", "cosmetic_panel", "", ""));
 			}
 			default -> {
-				list.add(b(Material.PAPER, "&6服务器新闻", "&7每周矿物与农作物周报", "news_panel", "", ""));
+				list.add(b(Material.PAPER, "&6服务器新闻", "&7每周矿物、农作物周报与财经新闻", "news_panel", "", ""));
 				list.add(b(Material.END_CRYSTAL, "&6星际巨构", "&7轨道环 / 戴森球 / 太空电梯", "mega_panel", "", ""));
 				list.add(b(Material.BOOKSHELF, "&b插件列表", "&7查看已启用插件的功能和用法", "plugin_list", "", ""));
 				list.add(b(Material.BOOK, "&b服务器帮助", "&7常用命令与玩法提示", "message", "&e/shop &7系统商店  &e/sk &7阿福的铺子  &e/news &7服务器新闻  &e/menu &7主菜单", ""));

@@ -3,6 +3,7 @@ package com.xiyuan.plugmc.stocks;
 import com.xiyuan.plugmc.economy.api.EconomyService;
 import com.xiyuan.plugmc.economy.api.EconomyTransactionEvent;
 import com.xiyuan.plugmc.economy.api.MerchantAccountService;
+import com.xiyuan.plugmc.news.api.FinanceNewsSource;
 import com.xiyuan.plugmc.news.api.NewsIssue;
 import com.xiyuan.plugmc.news.api.NewsSection;
 import com.xiyuan.plugmc.news.api.NewsService;
@@ -53,6 +54,7 @@ public final class StocksPlugin extends JavaPlugin {
 	private BukkitTask saveTask;
 	private long lastSaveAt;
 	private boolean newsAvailable;
+	private FinanceNewsSource financeNewsSource;
 
 	@Override
 	public void onEnable() {
@@ -101,6 +103,9 @@ public final class StocksPlugin extends JavaPlugin {
 			saveTask = getServer().getScheduler().runTaskTimer(this, this::saveQuietly, SAVE_INTERVAL_TICKS, SAVE_INTERVAL_TICKS);
 			StockApi api = new StockApi(this);
 			getServer().getServicesManager().register(StockMenuService.class, api, this, ServicePriority.Normal);
+			// 财经新闻数据源：news 插件的「财经新闻」板块只读调用，数据全部来自真实行情/经营/分红状态
+			financeNewsSource = new StockFinanceNews(engine, this::itemName);
+			getServer().getServicesManager().register(FinanceNewsSource.class, financeNewsSource, this, ServicePriority.Normal);
 			getLogger().info("虚拟公司交易所 已启用（" + engine.specs().size() + " 家公司，下次结算 "
 				+ java.time.Instant.ofEpochMilli(state.nextSettlementAt).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDateTime() + "）");
 		} catch (RuntimeException exception) {
@@ -128,6 +133,10 @@ public final class StocksPlugin extends JavaPlugin {
 		}
 		if (gui != null) {
 			gui.closeAll();
+		}
+		if (financeNewsSource != null) {
+			getServer().getServicesManager().unregister(FinanceNewsSource.class, financeNewsSource);
+			financeNewsSource = null;
 		}
 	}
 

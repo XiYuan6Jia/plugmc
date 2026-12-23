@@ -3,6 +3,8 @@ package com.xiyuan.plugmc.news;
 import com.xiyuan.plugmc.news.api.NewsIssue;
 import com.xiyuan.plugmc.news.api.NewsService;
 import com.xiyuan.plugmc.news.api.NewsWeek;
+import com.xiyuan.plugmc.news.api.FinanceItem;
+import com.xiyuan.plugmc.news.api.FinanceNewsSource;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -18,6 +20,7 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +39,7 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 	private volatile long lastListenerErrorLog;
 	private volatile boolean lastListenerErrorLogged;
 	private volatile NewsApi api;
+	private volatile boolean financeSourceMissingLogged;
 	private BukkitTask ticker;
 
 	@Override
@@ -89,20 +93,29 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 
 	private void tick() {
 		long now = System.currentTimeMillis();
+		boolean rolled = false;
 		synchronized (lock) {
 			if (ledger == null) {
 				return;
 			}
 			if (ledger.rollIfDue(now, zone)) {
+				rolled = true;
 				NewsIssue latest = ledger.recent(1).isEmpty() ? null : ledger.recent(1).get(0);
 				getLogger().info("已结算并发布周报" + (latest == null ? "" : "：" + latest.week().key()));
 				store.save(ledger);
 				lastSaveMillis = now;
-				return;
-			}
-			if (now - lastSaveMillis >= saveIntervalMillis) {
+			} else if (now - lastSaveMillis >= saveIntervalMillis) {
 				store.save(ledger);
 				lastSaveMillis = now;
+			}
+		}
+		// 财经新闻快照在锁外生成（只读跨插件调用），再回锁内写入；旧的不带财经的快照在数据源可用后自动补齐
+		if (rolled || now - lastFinanceBackfillAt >= 60_000L) {
+			if (backfillFinance(now)) {
+				synchronized (lock) {
+					store.save(ledger);
+					lastSaveMillis = System.currentTimeMillis();
+				}
 			}
 		}
 	}
@@ -111,6 +124,84 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 		ledger.rollIfDue(now, zone);
 		store.save(ledger);
 		lastSaveMillis = now;
+	}
+
+	// ==================== 财经新闻（只读数据源） ====================
+
+	/** 最近一次尝试补齐历史财经快照的时间。 */
+	private volatile long lastFinanceBackfillAt;
+
+	/** 通过 ServicesManager 取当前可用的财经数据源（stocks 插件提供）；没有时返回 null。 */
+	private FinanceNewsSource financeSource() {
+		try {
+			return getServer().getServicesManager().load(FinanceNewsSource.class);
+		} catch (RuntimeException exception) {
+			return null;
+		}
+	}
+
+	/** 给指定周生成财经新闻（只读调用数据源；失败只记一次警告，不影响周报）。 */
+	private List<FinanceItem> financeForWeek(NewsWeek week) {
+		FinanceNewsSource source = financeSource();
+		if (source == null) {
+			if (!financeSourceMissingLogged) {
+				financeSourceMissingLogged = true;
+				getLogger().info("财经新闻数据源（虚拟公司交易所 stocks）尚未启用：财经板块暂显示「暂不可用」，启用后会自动补上");
+			}
+			return List.of();
+		}
+		try {
+			LocalDate from = week.startDate();
+			LocalDate to = week.endDate();
+			List<FinanceItem> items = source.financeNews(from, to);
+			return items == null ? List.of() : items;
+		} catch (RuntimeException exception) {
+			getLogger().warning("生成财经新闻失败（不影响周报）：" + exception);
+			return List.of();
+		}
+	}
+
+	/** 实时预览附带的财经新闻（当前周）。 */
+	List<FinanceItem> currentFinance() {
+		return financeForWeek(currentWeek());
+	}
+
+	/** 为已发布但还没有财经内容的往期周报补一份快照（数据可回溯到 stocks 的日 K 线）。 */
+	private boolean backfillFinance(long now) {
+		lastFinanceBackfillAt = now;
+		if (financeSource() == null) {
+			return false;
+		}
+		List<NewsIssue> missing = new ArrayList<>();
+		synchronized (lock) {
+			if (ledger == null) {
+				return false;
+			}
+			for (NewsIssue issue : ledger.publishedIssues()) {
+				if (issue.finance().isEmpty()) {
+					missing.add(issue);
+				}
+			}
+		}
+		List<String> keys = new ArrayList<>();
+		List<List<FinanceItem>> generated = new ArrayList<>();
+		for (NewsIssue issue : missing) {
+			List<FinanceItem> items = financeForWeek(issue.week());
+			if (!items.isEmpty()) {
+				keys.add(issue.week().key());
+				generated.add(items);
+			}
+		}
+		if (keys.isEmpty()) {
+			return false;
+		}
+		boolean changed = false;
+		synchronized (lock) {
+			for (int index = 0; index < keys.size(); index++) {
+				changed |= ledger.updateFinance(keys.get(index), generated.get(index));
+			}
+		}
+		return changed;
 	}
 
 	void recordMineral(String material, long amount) {
@@ -149,12 +240,23 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 	}
 
 	NewsIssue previewFor(String weekKey) {
+		NewsIssue base;
 		synchronized (lock) {
-			if (weekKey != null && weekKey.equals(ledger.currentWeek().key())) {
-				return ledger.preview(zone);
+			if (weekKey == null || !weekKey.equals(ledger.currentWeek().key())) {
+				return null;
 			}
-			return null;
+			base = ledger.preview(zone);
 		}
+		return withFinance(base);
+	}
+
+	/** 给当前周实时预览附上实时生成的财经新闻（锁外调用数据源）。 */
+	private NewsIssue withFinance(NewsIssue base) {
+		if (base == null || financeSource() == null) {
+			return base;
+		}
+		List<FinanceItem> finance = financeForWeek(base.week());
+		return finance.isEmpty() ? base : base.withFinance(finance);
 	}
 
 	NewsIssue findPublished(String weekKey) {
@@ -178,11 +280,17 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 
 	/** 已发布的往期周报（旧→新）加上本周的实时预览。 */
 	List<NewsIssue> timeline() {
+		List<NewsIssue> result = new ArrayList<>();
+		NewsWeek current;
 		synchronized (lock) {
-			List<NewsIssue> result = new ArrayList<>(ledger.publishedIssues());
-			result.add(ledger.preview(zone));
-			return result;
+			result.addAll(ledger.publishedIssues());
+			current = ledger.currentWeek();
 		}
+		NewsIssue preview = previewFor(current.key());
+		if (preview != null) {
+			result.add(preview);
+		}
+		return result;
 	}
 
 	/** 直接打开新闻首页（供 server-menu 子页使用）。 */
@@ -231,7 +339,7 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 				sender.sendMessage(NewsText.component("&6服务器新闻 &7· 用法：/news preview|latest|week <周>|list|status"));
 				NewsIssue latest = latestIssue();
 				if (latest != null) {
-					sender.sendMessage(NewsText.component(NewsFormat.chatReport(latest, zone, true)));
+					sender.sendMessage(NewsText.component(NewsFormat.chatReport(latest, zone, true, latest.finance())));
 				} else {
 					sender.sendMessage(NewsText.component("&7还没有已发布的周报，当前周正在实时统计。"));
 				}
@@ -242,7 +350,8 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 		switch (sub) {
 			case "help" -> sendHelp(sender);
 			case "preview" -> {
-				sender.sendMessage(NewsText.component(NewsFormat.chatReport(currentPreview(), zone, true)));
+				NewsIssue preview = currentPreview();
+				sender.sendMessage(NewsText.component(NewsFormat.chatReport(preview, zone, true, preview.finance())));
 			}
 			case "latest" -> {
 				NewsIssue latest = latestIssue();
@@ -250,7 +359,7 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 					sender.sendMessage(NewsText.component("&7还没有已发布的周报；输入 &e/news preview &7查看本周实时数据。"));
 					return true;
 				}
-				sender.sendMessage(NewsText.component(NewsFormat.chatReport(latest, zone, true)));
+				sender.sendMessage(NewsText.component(NewsFormat.chatReport(latest, zone, true, latest.finance())));
 			}
 			case "week" -> {
 				if (args.length < 2) {
@@ -271,9 +380,10 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 					sender.sendMessage(NewsText.component("&7没有找到 &e" + week.key() + " &7的周报（未发布或服务器当时未记录）。"));
 					return true;
 				}
-				sender.sendMessage(NewsText.component(NewsFormat.chatReport(issue, zone, true)));
+				sender.sendMessage(NewsText.component(NewsFormat.chatReport(issue, zone, true, issue.finance())));
 			}
 			case "list" -> sendList(sender);
+			case "finance" -> sendFinance(sender, args);
 			case "status" -> {
 				if (!sender.hasPermission("news.admin")) {
 					sender.sendMessage(NewsText.component("&c你没有权限查看新闻统计状态。"));
@@ -295,10 +405,35 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 		sender.sendMessage(NewsText.component("&e/news preview &7查看本周实时统计"));
 		sender.sendMessage(NewsText.component("&e/news latest &7最新一期已发布的周报"));
 		sender.sendMessage(NewsText.component("&e/news week <周> &7查看指定周，如 2026-W50 或周一日期 2026-12-07"));
+		sender.sendMessage(NewsText.component("&e/news finance [周] &7聊天栏查看财经新闻（默认本周实时，可按周查看快照）"));
 		sender.sendMessage(NewsText.component("&e/news list &7最近 8 期已发布的周报"));
 		sender.sendMessage(NewsText.component("&e/news status &7采集状态、周界与数据文件路径（管理员）"));
 		sender.sendMessage(NewsText.component("&7口径：矿物按玩家挖掉的矿石方块数量（块）；农作物按实际收获的产物数量（个）。"));
 		sender.sendMessage(NewsText.component("&7只统计生存模式；创造/旁观、自动生成掉落、漏斗/命令/交易等不计数。"));
+		sender.sendMessage(NewsText.component("&7财经新闻：由虚拟公司交易所的真实行情、经营与分红数据自动生成（行情综述/公司新闻/分红公告）。"));
+	}
+
+	private void sendFinance(CommandSender sender, String[] args) {
+		if (args.length >= 2) {
+			Optional<NewsWeek> parsed = NewsWeek.parse(args[1]);
+			if (parsed.isEmpty()) {
+				sender.sendMessage(NewsText.component("&c周次格式无效：" + args[1] + "，示例：2026-W50 或 2026-12-07（周一）"));
+				return;
+			}
+			NewsWeek week = parsed.get();
+			NewsIssue issue = findPublished(week.key());
+			if (issue == null && week.key().equals(currentWeek().key())) {
+				issue = currentPreview();
+			}
+			if (issue == null) {
+				sender.sendMessage(NewsText.component("&7没有找到 &e" + week.key() + " &7的周报；财经新闻随周报一起发布。"));
+				return;
+			}
+			sender.sendMessage(NewsText.component(NewsFormat.financeReport(issue.week().key() + (issue.published() ? "" : " · 本周实时"), issue.finance())));
+			return;
+		}
+		NewsIssue preview = currentPreview();
+		sender.sendMessage(NewsText.component(NewsFormat.financeReport(preview.week().key() + " · 本周实时", preview.finance())));
 	}
 
 	private void sendList(CommandSender sender) {
@@ -312,6 +447,7 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 			sender.sendMessage(NewsText.component("&e" + issue.week().key() + " &7" + NewsFormat.range(issue.week())
 				+ " &8| &7矿物 &f" + issue.total(NewsLedger.MINERALS) + " 块 &8| &7农作物 &f"
 				+ issue.total(NewsLedger.CROPS) + " 个" + (issue.complete() ? "" : " &e（数据不完整）")));
+			sender.sendMessage(NewsText.component("  &7财经新闻 &f" + issue.finance().size() + " 条 &8| &e/news finance " + issue.week().key()));
 		}
 	}
 
@@ -325,6 +461,11 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 			sender.sendMessage(NewsText.component("&7开始采集：&f" + NewsFormat.time(ledger.trackedSince(), zone)));
 			sender.sendMessage(NewsText.component("&7本周矿物：&f" + ledger.currentMinerals().size()
 				+ " 种，已发布：&f" + published.size() + " 期"));
+			FinanceNewsSource source = financeSource();
+			long withFinance = published.stream().filter(issue -> !issue.finance().isEmpty()).count();
+			sender.sendMessage(NewsText.component("&7财经新闻数据源：&f"
+				+ (source == null ? "不可用（stocks 未启用）" : "虚拟公司交易所")
+				+ " &8| &7已发布快照带财经：&f" + withFinance + "/" + published.size()));
 			sender.sendMessage(NewsText.component("&7数据文件：&f" + store.path() + " &8（上次保存 "
 				+ NewsFormat.time(lastSaveMillis, zone) + "）"));
 			if (published.isEmpty()) {
@@ -338,10 +479,10 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 	@Override
 	public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
 		if (args.length == 1) {
-			List<String> options = new ArrayList<>(List.of("help", "preview", "latest", "week", "list", "status"));
+			List<String> options = new ArrayList<>(List.of("help", "preview", "latest", "week", "finance", "list", "status"));
 			return options.stream().filter(option -> option.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
 		}
-		if (args.length == 2 && args[0].equalsIgnoreCase("week")) {
+		if (args.length == 2 && (args[0].equalsIgnoreCase("week") || args[0].equalsIgnoreCase("finance"))) {
 			List<String> keys = new ArrayList<>();
 			for (NewsIssue issue : recentPublished(12)) {
 				keys.add(issue.week().key());
@@ -363,9 +504,12 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 
 	@Override
 	public NewsIssue currentPreview() {
+		NewsIssue base;
 		synchronized (lock) {
-			return ledger.preview(zone);
+			// 注意：不在持有 lock 时回调数据源（跨插件只读调用，避免锁顺序问题）
+			base = ledger.preview(zone);
 		}
+		return withFinance(base);
 	}
 
 	@Override

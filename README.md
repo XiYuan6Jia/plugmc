@@ -128,7 +128,7 @@ Paper 开发服用 `python scripts/run_paper.py` 启动时会自动把 `datapack
 - `plugins/shopkeeper`：测试服 AI 店主「阿福」，`/sk <内容>` 私聊、还价、点击报价单确认购买；
   按 UUID 持久记忆、支持用户记忆互通，走 economy 0.9+ 的 `ShopCatalogService` 真实扣款发货。
   详见 [plugins/shopkeeper/README.md](plugins/shopkeeper/README.md)。
-- `plugins/news`：服务器周报，每周一按自然周自动汇总全服矿物开采（矿石方块数）与农作物产量（收获产物数），当前周可看实时预览；新闻首页可从菜单「服务器新闻」进入，`/news` 也可查看，并提供只读 `NewsService` API，详见 [plugins/news/README.md](plugins/news/README.md)。
+- `plugins/news`：服务器周报 + 财经新闻，每周一按自然周自动汇总全服矿物开采（矿石方块数）与农作物产量（收获产物数），当前周可看实时预览；新闻首页可从菜单「探索与资讯 → 服务器新闻」进入，`/news` 也可打开界面，并提供只读 `NewsService` API。0.2.0 起新增「财经新闻」板块：由交易所真实行情/经营/分红数据自动生成行情综述、各公司新闻与分红公告（随周报在周一结算时定格，旧周报自动补快照），`/news finance [周]` 可在聊天栏看全文，详见 [plugins/news/README.md](plugins/news/README.md)。
 - `plugins/stocks`：虚拟公司交易所，用金币买卖 5 家虚拟公司股票（金穗农庄 / 深岩矿业 / 赤炉钢铁 / 蓝湾渔业 / 远方商行），
   官方做市商逐股报价、单人在服也能成交；挖矿、收获、炼铁、钓鱼与商店/市场/拍卖/收购成交驱动公司营收和每股价值，
   每周期按持股比例分**实物**（面包 / 粗金 / 铁锭 / 熟鳕鱼 / 绿宝石），不发金币；全部操作在服务器菜单「交易与经济 → 虚拟公司交易所」的 GUI 中完成，
