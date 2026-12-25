@@ -29,6 +29,10 @@ final class OfferBook {
 		String status = "OPEN";
 		/** buy=玩家从店主买；sell=玩家卖给店主。旧报价缺省按 buy。 */
 		String side = "buy";
+		/** 是否为玩家主动推销（向阿福推销）产生的报价；旧报价缺省 false。 */
+		boolean pitch;
+		/** 玩家填写的推销理由（仅展示/记录，不可信文本）；旧报价缺省空串。 */
+		String pitchText = "";
 	}
 
 	static final class Data {
@@ -91,6 +95,13 @@ final class OfferBook {
 	Offer create(UUID playerId, String playerName, ShopCatalogService.CatalogItem item, int quantity,
 		java.math.BigDecimal unitPrice, String listPrice, String goodsTotal, String tax, String charge,
 		String day, long now, int ttlSeconds, String side) {
+		return create(playerId, playerName, item, quantity, unitPrice, listPrice, goodsTotal, tax, charge, day, now, ttlSeconds, side, false, "");
+	}
+
+	/** 完整入口：pitch=true 表示玩家主动推销产生的报价，pitchText 为玩家填写的推销理由（可能为空）。 */
+	Offer create(UUID playerId, String playerName, ShopCatalogService.CatalogItem item, int quantity,
+		java.math.BigDecimal unitPrice, String listPrice, String goodsTotal, String tax, String charge,
+		String day, long now, int ttlSeconds, String side, boolean pitch, String pitchText) {
 		synchronized (lock) {
 			Offer offer = new Offer();
 			offer.id = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
@@ -106,6 +117,8 @@ final class OfferBook {
 			offer.charge = charge;
 			offer.expiresAt = now + Math.max(15, ttlSeconds) * 1000L;
 			offer.side = "sell".equals(side) ? "sell" : "buy";
+			offer.pitch = pitch;
+			offer.pitchText = pitchText == null ? "" : pitchText;
 			offer.status = "OPEN";
 			// 每名玩家保留最近 12 张报价单，防止文件无限增长。
 			data.offers.values().removeIf(old -> old.playerId.equals(offer.playerId)
@@ -150,6 +163,8 @@ final class OfferBook {
 			copy.unitPrice = offer.unitPrice; copy.listPrice = offer.listPrice; copy.goodsTotal = offer.goodsTotal;
 			copy.tax = offer.tax; copy.charge = offer.charge; copy.expiresAt = offer.expiresAt; copy.status = offer.status;
 			copy.side = offer.side == null ? "buy" : offer.side;
+			copy.pitch = offer.pitch;
+			copy.pitchText = offer.pitchText == null ? "" : offer.pitchText;
 			return copy;
 		}
 	}

@@ -205,6 +205,17 @@ final class MerchantBook {
 		}
 	}
 
+	/** 玩家主动推销成交后调用：把该商品标为已上架（listed=true）并落盘，好让收来的货能重新卖给玩家。只改 listed，不改变 buyback/价格。 */
+	void markListedForPitch(String id) {
+		if (id == null || id.isBlank()) return;
+		synchronized (lock) {
+			Entry e = data.items.get(id);
+			if (e == null || e.listed) return;
+			e.listed = true;
+			saveLocked();
+		}
+	}
+
 	/** 旧版维护钩子：库存变动不再清 listed（listed 是 AI 愿意出售的意图，购买页自己按 stock > 0 过滤）。 */
 	void enforceListings() {
 		// 保留方法签名兼容旧调用方；不再修改 listed。

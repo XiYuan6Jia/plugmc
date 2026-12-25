@@ -88,6 +88,16 @@
 - 测试：`WeeklyReviewTest` 扩展到覆盖非库存商品被 AI 批准收购、盈利缓冲/丢弃、max 上限、占 max-listed 名额、空 buybacks 清空上周收购清单；`MerchantBookTest` 覆盖迁移关闭旧全员收购、applyPriceReview 写入/清空 buyback 与 buyLimit、额度/计数重置。shopkeeper 共 24 项测试全过。
 - 线上 2026-12-26 03:32 真实 AI 复盘结果：AI 选择小额度试收 3 种——铁锭（max 4 / 收购 14.00 / 转售 28.50）、火把（max 8 / 0.45 / 0.95）、面包（max 6 / 2.75 / 5.80）；`chipped_anvil`（开裂铁砧）、`cracked_*` 等 773 种未批准商品 `buyback=false`、`sellable=false`、收购页不出现，`/sk selftest` 收购清单不变量 0 异常。
 
+## 0.6.0：向阿福推销（主动开价 + 理由，AI 决定接受/还价/拒绝）
+
+- **新入口**：`/sk` 主菜单槽 16「向阿福推销」、收购空列表与收购详情的「向阿福推销」按钮，或 `/sk pitch` 命令。流程全部可点击：从背包选商品（只列商店目录里的普通无 NBT 物品）→ 选数量（上限 = 背包数量、单笔 256、仓库剩余、maxTicket/原价）→ 选开价方式：按上限开价 / 按本周收购价开价（若已批准）/ 自定义价格+理由。
+- **即使收购页没写也可以推销**：`buyback=false` 或本周额度用完都可以走推销；玩家选「自定义价格 + 推销理由」后，在下一条聊天栏输入 `1.50 这石头成色好，肯定好卖`（第一个数字是每件开价，后面是理由）；这句话被插件拦截取消广播，不会进入公共聊天或 @npc，只用于这次推销，120 秒内有效。
+- **AI 独立决定**：`PitchEvaluator` 生成中文提示词，阿福按“自负盈亏”判断（当前库存、本周 soldQty/boughtQty、全服成交次数、新闻产出、转售价、店主现金、物品值不值）给出 `accept` / `counter` / `reject` + 简短回复 + reason。接受/还价后会生成一张 `pitch=true` 的 sell 报价单，带可点击的 `[打开报价单并确认出售]` → 报价单详情显示开价、推销理由、商定单价、货款/税/到手与「确认卖给店主」按钮；只有确认且 `sellPitch` 全部真实校验通过才扣物付款。
+- **服务器硬上限，防止被玩家说动亏本**：玩家可以开任何价（当作谈判起点），但 AI 最终能接受/还价的收购单价上限 = `maxAccept = bargain.floorFor(当前转售价)`（默认转售价的 85%，即保留约 15% 毛利）；`PitchEvaluator.parse` 若模型对超上限开价回复 accept，会强制降级为 counter 并按 maxAccept 出价、替换为准确报出上限的文案；counter 价被夹到 ≤ maxAccept；`MerchantService.sellPitch` 成交前再次强制校验单价 ≤ maxAccept。
+- **真实结算与再上架**：推销成功走 `sellPitch`（与 `sell` 相同的现金/背包/仓库/转账/回滚校验，但跳过本周 buyback 与收购额度检查），仍 `recordBuy` 累加成交量；成功后 `markListedForPitch` 把该商品 listed=true，玩家收到钱（扣 3% 税，从货款扣），收来的货进入真实库存并能在购买页按当前转售价卖回给其他玩家，不会砸在手里；如果仓库满/店主现金不够/背包无物/价格超限会在生成报价或确认时明确拒绝。
+- **限流与次数**：推销和普通 /sk 对话共享 3 秒冷却、每人每日 80 次、全服每分钟 20 次、同时最多 8 个在途；每次推销成功后 `OfferBook.dailyOffers` 也消耗该商品当日议价次数（默认 4 次），防刷。
+- 新测试 `PitchEvaluatorTest` 19 项：accept@ask、超 max 时降级 counter、counter 夹价、counter≥ask→accept、reject、无效 JSON/缺价、默认文案、buildPrompt 含自负盈亏/maxAccept/不可信数据/商品动态数据。shopkeeper 总测试 24→43 项，全部通过。
+
 ## 聊天与记忆
 
 - 每个顾客的对话历史按 UUID 保存，最多 `conversation-turns` 轮；长期记忆 `facts` 最多 `per-user-fact-limit` 条，由模型按固定 JSON 输出，过滤/限长后写入 `memory.json`。玩家改名不影响 UUID 档案。

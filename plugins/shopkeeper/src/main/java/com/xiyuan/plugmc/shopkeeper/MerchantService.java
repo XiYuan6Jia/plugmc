@@ -166,13 +166,36 @@ final class MerchantService {
 
 	/** 玩家把物品卖给店主：仅当本周 AI 收购清单包含该商品且未超本周收购额度，且背包确有这些普通物品、店主钱包确有 gross（含税从货款扣）。 */
 	ShopkeeperPlugin.TradeOutcome sell(Player player, String itemId, int wantedQty, BigDecimal unitPrice, String ledgerReason) {
+		return sellInternal(player, itemId, wantedQty, unitPrice, ledgerReason, false);
+	}
+
+	/**
+	 * 玩家主动推销成交（向阿福推销）：即使本周收购清单没有该商品（buyback=false）或额度已用完，
+	 * 也可以按谈妥的单价成交。除跳过 buyback 与 buyLimit 检查外，其余校验/转账/回滚与 sell 完全一致。
+	 * 服务器仍强制价格上限：单价不得超过 config.bargain().floorFor(e.sellPrice)（当前转售价的 85%）。
+	 */
+	ShopkeeperPlugin.TradeOutcome sellPitch(Player player, String itemId, int wantedQty, BigDecimal unitPrice, String ledgerReason) {
+		return sellInternal(player, itemId, wantedQty, unitPrice, ledgerReason, true);
+	}
+
+	/** sell 与 sellPitch 共用的真实成交实现：pitch=true 仅跳过 buyback / buyLimit 与按上限校验，其余步骤与顺序不变。 */
+	private ShopkeeperPlugin.TradeOutcome sellInternal(Player player, String itemId, int wantedQty, BigDecimal unitPrice, String ledgerReason, boolean pitch) {
 		if (!ready() || player == null) return fail("店铺暂未开放");
 		MerchantBook.Entry e = entry(itemId); if (e == null) return fail("没有这件商品");
-		if (!e.buyback) return fail("阿福本周没有决定收购「" + e.displayName + "」。他只收有把握转卖赚钱的货。");
+		if (!pitch && !e.buyback) return fail("阿福本周没有决定收购「" + e.displayName + "」。他只收有把握转卖赚钱的货。");
 		if (unitPrice == null || unitPrice.signum() <= 0) return fail("价格无效");
 		int qty = Math.max(1, Math.min(wantedQty, 2304)); if (wantedQty > qty) return fail("单次数量过多");
-		if (e.buyLimit <= 0 || e.boughtQty + qty > e.buyLimit) return fail("阿福本周愿意收购「" + e.displayName + "」最多 " + e.buyLimit + " 件，已收 " + e.boughtQty + " 件。");
+		if (!pitch && (e.buyLimit <= 0 || e.boughtQty + qty > e.buyLimit)) return fail("阿福本周愿意收购「" + e.displayName + "」最多 " + e.buyLimit + " 件，已收 " + e.boughtQty + " 件。");
 		if (e.buyPrice == null || new BigDecimal(e.buyPrice).signum() <= 0) return fail("价格无效");
+		if (pitch) {
+			// 价格权力边界：玩家开价可以高于上限，但店主实际成交单价绝不能超过转售价的 85%（maxAccept）。
+			ShopkeeperConfig cfg = store.config();
+			BigDecimal sell; BigDecimal maxAccept;
+			try { sell = new BigDecimal(e.sellPrice); } catch (RuntimeException ex) { sell = null; }
+			maxAccept = sell == null || cfg == null || cfg.bargain() == null || sell.signum() <= 0 ? null : cfg.bargain().floorFor(sell);
+			if (maxAccept == null || maxAccept.signum() <= 0) return fail("价格无效");
+			if (unitPrice.compareTo(maxAccept) > 0) return fail("这个价阿福收不了，他最多只能按 " + maxAccept.toPlainString() + " 收购 " + e.displayName + "。");
+		}
 		if (e.stock + qty > e.maxStock) return fail("店主仓库放不下这么多 " + e.displayName);
 		int owned = countPlayerItem(player, itemId);
 		if (owned < qty) return fail("你背包里只有 " + owned + " 个 " + e.displayName);
@@ -192,6 +215,10 @@ final class MerchantService {
 		}
 		String msg = "卖了 " + qty + " × " + e.displayName + " 给店主，货款 " + economy.format(gross) + "，税 " + economy.format(tax) + "，到手 " + economy.format(gross.subtract(tax));
 		store.merchant().recordBuy(itemId, qty);
+		if (pitch) {
+			// 推销收来的货要能重新卖给玩家：成交后仅把 listed 置 true（不动 buyback 与价格）。
+			store.merchant().markListedForPitch(itemId);
+		}
 		if (onTrade != null) onTrade.run();
 		return new ShopkeeperPlugin.TradeOutcome(true, msg, itemId, qty, unit);
 	}
