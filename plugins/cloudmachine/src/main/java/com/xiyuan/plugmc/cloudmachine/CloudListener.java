@@ -1,6 +1,7 @@
 package com.xiyuan.plugmc.cloudmachine;
 
 import com.xiyuan.plugmc.cloudmachine.core.Rate;
+import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import com.xiyuan.plugmc.cloudmachine.model.*;
 import com.xiyuan.plugmc.cloudmachine.verify.WorkshopScanner;
 import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
@@ -14,6 +15,7 @@ import org.bukkit.block.BlockState;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
@@ -31,11 +33,13 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 
@@ -56,7 +60,12 @@ public final class CloudListener implements Listener {
 		if (loc == null || loc.getWorld() == null) return null;
 		String name = loc.getWorld().getName();
 		for (Workshop w : plugin.service().state().workshops.values()) {
-			if (name.equals(w.worldName) || (w.archiveWorld != null && name.equals(w.archiveWorld))) {
+			if (name.equals(w.worldName)) {
+				// 进行中的工坊只在当前几何的 16 个区块内受插件事件保护；旧版留存的界外残余不算工坊范围。
+				if (!plugin.geometry().containsBlock(loc.getBlockX(), loc.getBlockZ())) continue;
+				if (includeApproved || w.status == WorkshopStatus.DESIGNING || w.status == WorkshopStatus.VERIFYING) return w;
+			} else if (w.archiveWorld != null && name.equals(w.archiveWorld)) {
+				// 历史专利档案保留建立时的边界，不按当前工坊尺寸裁剪只读保护。
 				if (includeApproved || w.status == WorkshopStatus.DESIGNING || w.status == WorkshopStatus.VERIFYING) return w;
 			}
 		}
@@ -103,6 +112,7 @@ public final class CloudListener implements Listener {
 
 	@EventHandler
 	public void onGameModeChange(PlayerGameModeChangeEvent e) {
+		if (plugin.isRestoringRole()) return; // 插件自身切换角色期间（apply 设模式后再传送）不做封存拦截
 		Player p = e.getPlayer();
 		Workshop w = workshopAt(p.getLocation(), true);
 		if (w == null) return;
@@ -134,9 +144,23 @@ public final class CloudListener implements Listener {
 
 	@EventHandler
 	public void onPlayerMove(PlayerMoveEvent e) {
+		if (plugin.isRestoringRole()) return;
 		Player p = e.getPlayer();
 		Workshop w = workshopAt(p.getLocation(), true);
 		if (w != null && w.status == WorkshopStatus.APPROVED && p.getGameMode() != GameMode.SPECTATOR) p.setGameMode(GameMode.SPECTATOR);
+	}
+
+	/** 传送前（玩家仍在原世界）：离开工坊/档案世界时先保存工坊角色快照（含位置）；不改世界、不递归。 */
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onPlayerTeleport(PlayerTeleportEvent e) {
+		if (e.getFrom().getWorld() == null || e.getTo().getWorld() == null) return;
+		plugin.onPlayerPreLeaveWorkshop(e.getPlayer(), e.getFrom().getWorld(), e.getTo().getWorld());
+	}
+
+	/** 跨世界传送（/hub、传送门、其他插件传送）成功后：离开工坊/档案世界立即恢复主服角色。 */
+	@EventHandler(priority = EventPriority.MONITOR)
+	public void onPlayerChangedWorld(PlayerChangedWorldEvent e) {
+		plugin.onPlayerChangedWorld(e.getPlayer(), e.getFrom().getName());
 	}
 
 	/** 在工坊世界首次加载时强制已确认机器的玩家旁观（用于服务器重启恢复）。 */
@@ -154,13 +178,14 @@ public final class CloudListener implements Listener {
 		if (w.status != WorkshopStatus.DESIGNING) { player.sendMessage("只有设计中的机器可以确认完工。"); return false; }
 		World world = plugin.worlds().load(w.worldName);
 		if (world == null) { player.sendMessage("工坊维度丢失。"); return false; }
-		// 确认时把所有区块（工坊边界内）加载，保证扫描覆盖之前未加载区块的容器与实体。
-		int minCx = Math.floorDiv(-plugin.radius(), 16), maxCx = Math.floorDiv(plugin.radius(), 16);
-		int minCz = Math.floorDiv(-plugin.radius(), 16), maxCz = Math.floorDiv(plugin.radius(), 16);
-		for (int cx = minCx; cx <= maxCx; cx++) for (int cz = minCz; cz <= maxCz; cz++) world.getChunkAt(cx, cz);
-		WorkshopScanner.Scan scan = WorkshopScanner.scan(world, 0, 0, plugin.radius());
+		plugin.adoptGeometryOnLoad(w);
+		WorkshopGeometry geometry = plugin.geometry();
+		// 确认时把几何内的全部区块（恰好 4×4=16 个）加载，保证扫描覆盖边界内所有容器与实体。
+		for (WorkshopGeometry.ChunkPos pos : geometry.chunks()) world.getChunkAt(pos.x(), pos.z());
+		WorkshopScanner.Scan scan = WorkshopScanner.scan(world, geometry);
 		if (scan.entitiesScanned() > 2000 || scan.containers() > 2000) { player.sendMessage("机器内实体/容器数量超过验证上限（2000）。"); return false; }
 		if (scan.items().isEmpty() && scan.entities().isEmpty()) { player.sendMessage("工坊是空的，没有可验证的机器。你仍可继续编辑或放弃设计。"); return false; }
+		w.chunkSide = geometry.chunkSide();
 		w.status = WorkshopStatus.VERIFYING;
 		w.sealedAt = System.currentTimeMillis();
 		w.verificationStartMs = w.sealedAt;
@@ -187,6 +212,7 @@ public final class CloudListener implements Listener {
 		}
 		player.setGameMode(GameMode.SPECTATOR);
 		player.sendMessage("已封存并强制旁观。验证程序在后台按服务器全局小时采样，不少于 " + plugin.minHours() + " 小时；你可以下线，验证继续。");
+		plugin.prompts().afterConfirm(player, w);
 		return true;
 	}
 
@@ -199,7 +225,7 @@ public final class CloudListener implements Listener {
 		long clock = plugin.service().state().serverClockMillis;
 		w.lastVerifiedHour = plugin.service().state().serverHour;
 		if (clock - w.verificationStartClockMillis < plugin.minHours() * 3_600_000L) return;
-		VerificationManager.Report report = VerificationManager.compute(w, world, plugin.radius(), clock, plugin.minHours());
+		VerificationManager.Report report = VerificationManager.compute(w, world, plugin.geometry(), clock, plugin.minHours());
 		if (!report.ready()) { w.failReason = report.reason(); return; }
 		if (report.outputs().isEmpty()) { w.failReason = "未测得净产出"; return; }
 		String archiveWorld = plugin.archivePrefix() + w.id;

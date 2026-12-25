@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.cloudmachine.verify;
 
+import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -29,49 +30,46 @@ public final class WorkshopScanner {
 
 	private WorkshopScanner() {}
 
-	public static Scan scan(World world, int centerX, int centerZ, int radiusBlocks) {
+	/** 使用统一工坊几何扫描：恰好 geometry.chunkCount() 个区块、方块范围 [minBlock, maxBlock] 含端点。 */
+	public static Scan scan(World world, WorkshopGeometry geometry) {
 		Map<String, Long> items = new LinkedHashMap<>();
 		Map<String, Long> entities = new LinkedHashMap<>();
 		int containers = 0;
 		int entitiesScanned = 0;
 		int sampledChunks = 0;
-		if (world == null || radiusBlocks < 0) return new Scan(items, entities, 0, 0, 0);
-		int minChunkX = Math.floorDiv(centerX - radiusBlocks, 16);
-		int maxChunkX = Math.floorDiv(centerX + radiusBlocks, 16);
-		int minChunkZ = Math.floorDiv(centerZ - radiusBlocks, 16);
-		int maxChunkZ = Math.floorDiv(centerZ + radiusBlocks, 16);
-		for (int cx = minChunkX; cx <= maxChunkX; cx++) {
-			for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
-				Chunk chunk = world.getChunkAt(cx, cz);
-				sampledChunks++;
-				for (BlockState state : chunk.getTileEntities()) {
-					int x = state.getX(), z = state.getZ();
-					if (Math.abs(x - centerX) > radiusBlocks || Math.abs(z - centerZ) > radiusBlocks) continue;
-					if (!(state instanceof InventoryHolder holder)) continue;
-					if (state instanceof org.bukkit.block.Chest chest && chest.getBlockData() instanceof org.bukkit.block.data.type.Chest data && data.getType() == org.bukkit.block.data.type.Chest.Type.RIGHT) continue;
+		if (world == null) return new Scan(items, entities, 0, 0, 0);
+		if (geometry == null) throw new IllegalArgumentException("geometry 不能为空");
+		// 按几何枚举区块坐标，每个区块只扫一次（绝不跨出 4×4 范围，也不重复计数）。
+		for (WorkshopGeometry.ChunkPos pos : geometry.chunks()) {
+			Chunk chunk = world.getChunkAt(pos.x(), pos.z());
+			sampledChunks++;
+			for (BlockState state : chunk.getTileEntities()) {
+				int x = state.getX(), z = state.getZ();
+				if (!geometry.containsBlock(x, z)) continue;
+				if (!(state instanceof InventoryHolder holder)) continue;
+				if (state instanceof org.bukkit.block.Chest chest && chest.getBlockData() instanceof org.bukkit.block.data.type.Chest data && data.getType() == org.bukkit.block.data.type.Chest.Type.RIGHT) continue;
+				Inventory inv = inventory(holder);
+				if (inv == null) continue;
+				containers++;
+				addInventory(items, inv);
+			}
+			for (Entity entity : chunk.getEntities()) {
+				if (entity instanceof Player || !entity.isValid()) continue;
+				Location loc = entity.getLocation();
+				if (loc.getWorld() == null || !loc.getWorld().equals(world)) continue;
+				if (!geometry.containsBlock(loc.getBlockX(), loc.getBlockZ())) continue;
+				entitiesScanned++;
+				entities.merge(entity.getType().name(), 1L, Long::sum);
+				if (entity instanceof Item item) addStack(items, item.getItemStack());
+				if (entity instanceof InventoryHolder holder) {
 					Inventory inv = inventory(holder);
-					if (inv == null) continue;
-					containers++;
-					addInventory(items, inv);
+					if (inv != null) { containers++; addInventory(items, inv); }
 				}
-				for (Entity entity : chunk.getEntities()) {
-					if (entity instanceof Player || !entity.isValid()) continue;
-					Location loc = entity.getLocation();
-					if (loc.getWorld() == null || !loc.getWorld().equals(world)) continue;
-					if (Math.abs(loc.getBlockX() - centerX) > radiusBlocks || Math.abs(loc.getBlockZ() - centerZ) > radiusBlocks) continue;
-					entitiesScanned++;
-					entities.merge(entity.getType().name(), 1L, Long::sum);
-					if (entity instanceof Item item) addStack(items, item.getItemStack());
-					if (entity instanceof InventoryHolder holder) {
-						Inventory inv = inventory(holder);
-						if (inv != null) { containers++; addInventory(items, inv); }
-					}
-					if (entity instanceof ItemFrame frame) addStack(items, frame.getItem());
-					if (entity instanceof LivingEntity living) {
-						for (ItemStack stack : living.getEquipment().getArmorContents()) addStack(items, stack);
-						addStack(items, living.getEquipment().getItemInMainHand());
-						addStack(items, living.getEquipment().getItemInOffHand());
-					}
+				if (entity instanceof ItemFrame frame) addStack(items, frame.getItem());
+				if (entity instanceof LivingEntity living) {
+					for (ItemStack stack : living.getEquipment().getArmorContents()) addStack(items, stack);
+					addStack(items, living.getEquipment().getItemInMainHand());
+					addStack(items, living.getEquipment().getItemInOffHand());
 				}
 			}
 		}

@@ -25,6 +25,10 @@ public final class RoleStateStore {
 	public static final class Entry {
 		public PlayerRoleService.Snapshot mainSnapshot;
 		public PlayerRoleService.Snapshot workshopSnapshot;
+		/** 专利档案只读查看期间临时保存的“进入档案前的主服角色”，离开档案时用它恢复，不覆盖工坊快照。 */
+		public PlayerRoleService.Snapshot archiveMainSnapshot;
+		/** 档案只读角色快照（仅查看用，离开即丢弃）。 */
+		public PlayerRoleService.Snapshot archiveSnapshot;
 		public Entry() {}
 		public Entry(PlayerRoleService.Snapshot mainSnapshot, PlayerRoleService.Snapshot workshopSnapshot) {
 			this.mainSnapshot = mainSnapshot; this.workshopSnapshot = workshopSnapshot;

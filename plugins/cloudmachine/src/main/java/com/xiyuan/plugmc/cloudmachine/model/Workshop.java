@@ -36,4 +36,6 @@ public final class Workshop {
 	public long verifiedAtMs;
 	public String failReason = "";
 	public boolean approved;
+	/** 该工坊最近一次规则/快照使用的每边区块数；旧数据缺失为 0，由加载路径迁移为当前默认。 */
+	public int chunkSide;
 }

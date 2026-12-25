@@ -75,6 +75,7 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 		w.worldName = plugin.worldPrefix() + w.id;
 		w.status = WorkshopStatus.DESIGNING;
 		w.createdAt = now;
+		w.chunkSide = plugin.geometry().chunkSide();
 		w.environment = "PLAINS_FLAT";
 		service.state().workshops.put(w.id, w);
 		service.markDirty();
@@ -85,8 +86,8 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 			plugin.enterWorkshop(p, w);
 			service.markDirty();
 			plugin.saveState();
-			p.sendMessage("已分配独立工坊维度 " + w.worldName + "。边界内创造模式自由搭建；完成后输入 /cloudmachine confirm。");
-			p.sendMessage("中途可 /cloudmachine leave 退出，再回来只能 continue 这一份；放弃请 /cloudmachine abandon。");
+			p.sendMessage("已分配独立工坊维度 " + w.worldName + "：" + plugin.geometry().chunkSide() + "×" + plugin.geometry().chunkSide() + " 区块（边界 " + plugin.geometry().blockSide() + "×" + plugin.geometry().blockSide() + " 格）。边界内创造模式自由搭建，完成后点下面的按钮。");
+			plugin.prompts().afterNew(p, w);
 		} catch (RuntimeException e) {
 			w.status = WorkshopStatus.DELETED;
 			service.markDirty(); plugin.saveState();
@@ -145,10 +146,21 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 	private boolean abandon(Player p, String[] args) {
 		Workshop w = service.activeWorkshop(p.getUniqueId());
 		if (w == null) { p.sendMessage("没有可删除的进行中设计。"); return true; }
-		if (args.length < 1 || !args[0].equalsIgnoreCase("confirm")) {
-			p.sendMessage("删除不可恢复。请再次输入：/cloudmachine abandon confirm");
-			return true;
-		}
+		if (args.length >= 1 && args[0].equalsIgnoreCase("confirm")) return performAbandon(p, w);
+		// 交互默认：发聊天栏可点击的确认删除按钮（携带 workshopId 的服务端 callback），不再要求手输 confirm。
+		plugin.prompts().askAbandon(p, w);
+		return true;
+	}
+
+	/** 点击确认删除按钮（或 /cloudmachine abandon confirm）后的同一服务端删除逻辑；按最新状态重新校验所有权。 */
+	boolean abandonConfirmed(Player p, String workshopId) {
+		if (p == null || workshopId == null) return false;
+		Workshop w = service.activeWorkshop(p.getUniqueId());
+		if (w == null || !w.id.equals(workshopId)) { p.sendMessage("该设计已删除或不属于你，未执行任何操作。"); return false; }
+		return performAbandon(p, w);
+	}
+
+	private boolean performAbandon(Player p, Workshop w) {
 		w.status = WorkshopStatus.DELETED;
 		plugin.deleteWorkshop(w, false);
 		p.sendMessage("已删除设计 " + w.id + " 及其维度，名额已释放。");
@@ -283,21 +295,26 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 		String worldName = pat.archiveWorld;
 		World world = plugin.worlds().load(worldName);
 		if (world == null) { p.sendMessage("专利档案维度不存在：" + worldName); return true; }
-		// 档案查看仅用独立只读角色快照，当前不改动主服状态；先保存主服状态，再进入档案旁观。
+		if (p.getWorld() != null && p.getWorld().getName().startsWith(plugin.archivePrefix())) { p.sendMessage("你已在专利档案中，请先离开当前档案。"); return true; }
+		// 档案查看使用独立临时档案角色快照：进入前的主服角色记在 archiveMainSnapshot，离开只恢复它，
+		// 不修改/删除玩家已有工坊 Entry 的 mainSnapshot 与 workshopSnapshot（continue 仍能回原设计）。
 		RoleStateStore.Entry entry = plugin.roles().get(p.getUniqueId());
+		PlayerRoleService.Snapshot currentMain = PlayerRoleService.capture(p);
 		if (entry == null) {
-			PlayerRoleService.Snapshot main = PlayerRoleService.capture(p);
-			PlayerRoleService.Snapshot ws = PlayerRoleService.fresh(plugin.worlds().spawn(world));
-			ws.worldName = worldName;
-			plugin.roles().put(p.getUniqueId(), new RoleStateStore.Entry(main, ws));
-			plugin.roles().save();
-		} else if (entry.workshopSnapshot != null) entry.workshopSnapshot.worldName = worldName;
+			entry = new RoleStateStore.Entry(currentMain, null);
+			plugin.roles().put(p.getUniqueId(), entry);
+		} else {
+			entry.archiveMainSnapshot = currentMain;
+		}
 		PlayerRoleService.Snapshot archive = PlayerRoleService.fresh(plugin.worlds().spawn(world));
 		archive.gameMode = GameMode.SPECTATOR;
 		archive.worldName = worldName;
-		PlayerRoleService.apply(p, archive, world);
+		entry.archiveSnapshot = archive;
+		plugin.roles().save();
+		plugin.switchRole(() -> PlayerRoleService.apply(p, archive, world));
 		p.setGameMode(GameMode.SPECTATOR);
-		p.sendMessage("已进入专利 " + pat.id + " 的只读档案，仅旁观查看；/cloudmachine leave 返回主服。");
+		p.sendMessage("已进入专利 " + pat.id + " 的只读档案，仅旁观查看；点击下方按钮或输入 /cloudmachine leave 返回主服。");
+		plugin.prompts().afterArchiveEnter(p);
 		return true;
 	}
 

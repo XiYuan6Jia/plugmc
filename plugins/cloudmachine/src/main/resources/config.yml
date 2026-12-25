@@ -1,11 +1,14 @@
-﻿# cloudmachine 配置
+# cloudmachine 配置
+# 配置版本 2：工坊尺寸改用 workshop.flat.chunk-side（每边区块数，默认 4 → 4×4=16 区块 / 64×64 格）。
+# 旧键 workshop.flat.size 是旧半径语义，已废弃；旧配置会自动忽略它并写回 chunk-side: 4。
+config-version: 2
 workshop:
   world-prefix: "cloudmachine_ws_"
   archive-prefix: "cloudmachine_archive_"
   flat:
-    size: 128
+    # 每边区块数（整数，1..64）；默认 4 表示恰好 4×4=16 个区块、64×64 格。
+    chunk-side: 4
     floor-y: 64
-    border-padding: 4
 verify:
   min-hours: 3
   sample: true

@@ -17,8 +17,10 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 | `/cloudmachine new` | 注册开始设计，创建独立平坦工坊维度并分配创造角色 |
 | `/cloudmachine leave` | 本次工坊角色退出，恢复主服角色；维度与设计仍保留 |
 | `/cloudmachine continue` | 回到自己当前正在设计/验证的工坊；只能继续这一份 |
-| `/cloudmachine confirm` | 确认完工：扫描初始容器/实体，封存并强制旁观，不低于 3 小时后台验证 |
-| `/cloudmachine abandon confirm` | 放弃设计并删除其工坊维度；必须有 `confirm` 二次确认 |
+| `/cloudmachine confirm` | 确认完工：扫描初始容器/实体，封存并强制旁观，不低于 3 小时后台验证（也可点聊天栏按钮） |
+| `/cloudmachine leave` | 离开工坊/档案并恢复主服角色；跨世界传送（如 `/hub`）也会自动恢复 |
+| `/cloudmachine abandon` | 放弃设计：聊天栏给出“确认删除工坊 / 取消”按钮，点击一次即由服务端确认并删除，无需手输 `confirm` |
+| `/cloudmachine abandon confirm` | 兼容入口：效果与点“确认删除工坊”按钮相同 |
 | `/cloudmachine patents` | 查看已结案专利与每小时速率 |
 | `/cloudmachine view <专利ID>` | 只读旁观查看专利档案；空工坊设计占用时拒绝 |
 | `/cloudmachine calls [list]` | 查看自己的调用、仓库与结算状态 |
@@ -34,12 +36,12 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 
 ## 完整生命周期
 
-1. **申请设计**：`new` 先写入 `state.json` 的设计记录，再创建独立维度并写 `roles.json` 后切换创造角色。工坊边界默认 128×128 格（配置 `workshop.flat.size`），地面由 `FlatWorkshopGenerator` 生成在 y=64。
-2. **中途退出/断线/重启**：`roles.json` 分开保存主服快照与工坊快照。退出时丢弃工坊角色、恢复主服背包/末影箱/生命/饥饿/经验/位置/状态效果。离线后重新登录先回主服，再 `continue` 时回到同一工坊维度（创造角色还原）。
+1. **申请设计**：`new` 先写入 `state.json` 的设计记录，再创建独立维度并写 `roles.json` 后切换创造角色。工坊默认每边 **4 个区块**（配置 `workshop.flat.chunk-side: 4`）：共 16 个区块、64×64 格，区块坐标 `-2..1`（X/Z 同），方块坐标 `-32..31`，WorldBorder `center=(0,0)`、`size=64`，覆盖半开区间 `[-32,32)`。地面由 `FlatWorkshopGenerator` 只在 `-2..1 × -2..1` 这 16 个区块生成在 y=64，其余区块不写任何方块（空气/void）。
+2. **中途退出/断线/重启**：`roles.json` 分开保存主服快照与工坊快照。点聊天栏“离开工坊”按钮（兼容 `/cloudmachine leave`）或通过 `/hub` 等跨世界传送离开工坊/档案世界时：`PlayerTeleportEvent` 先保存当前工坊快照，`PlayerChangedWorldEvent` 下一 tick 统一恢复主服 GameMode/背包/末影箱/生命/饥饿/经验/位置/状态效果，并保留 Entry 与工坊快照；之后点“继续当前设计”或 `continue` 仍回到同一设计。主服状态下断线/重登不会用旧快照覆盖玩家新进度。查看专利档案使用独立临时档案快照，返回只恢复进入档案前的主服角色，不删除进行中的工坊 Entry。
 3. **放弃**：`abandon confirm` 先写 pending 删除标记和状态，再卸载删除世界目录；启动时清理未完成删除。删除 scope 只认 `cloudmachine_ws_` 前缀且必须是 world container 直接子目录。
 4. **确认完工**：`confirm` 对工坊区域做一次 `WorkshopScanner.scan`：所有 InventoryHolder 容器槽位（双箱去重）、地面 Item、容器实体、掉落实体、展示框、生物装备/手持和实体类型数量。初始物品/实体/容器数写入 Workshop。记录初始快照后立即把玩家设为 `SPECTATOR`，之后事件取消任何方块、容器、实体、命令或模式改动。
-5. **验证**：验证阶段玩家可下线，世界保留加载并由后台公司时钟驱动。每满一个服务器全局小时在原工坊快照上再扫描；达到最短 3 小时后用**封闭系统差分**（最终内部物品 + 外部产出 - 初始内部物品 - 外部输入）换算精确每小时速率。玩家在线也不影响采样逻辑；验证期间强制旁观。
-6. **结案**：达标后卸载原工坊世界并复制成独立只读档案世界 `cloudmachine_archive_<id>`，生成 `Patent`；原工坊世界删除，专利档案只保存。访客 `view` 时用独立旁观角色进入档案，离开恢复主服状态。
+5. **验证**：验证阶段玩家可下线，世界保留加载并由后台公司时钟驱动（插件区块票据只针对几何列出的 16 个区块）。每满一个服务器全局小时在原工坊快照上再扫描；达到最短 3 小时后用**封闭系统差分**（最终内部物品 + 外部产出 - 初始内部物品 - 外部输入）换算精确每小时速率。玩家在线也不影响采样逻辑；验证期间强制旁观。
+6. **结案**：达标后卸载原工坊世界并复制成独立只读档案世界 `cloudmachine_archive_<id>`，生成 `Patent`；原工坊世界删除，专利档案只保存（档案保留当时的历史边界规则，不按当前工坊尺寸重写）。访客 `view` 时用独立临时档案角色进入档案，离开或跨世界传送离开时只恢复进入前的主服角色，不覆盖活跃工坊的工坊快照，也不删除玩家已有的工坊 Entry。
 7. **调用**：专利只提供速率文本 `Rate`（如 `100/3`）；每个调用有自己的 `inputStock`、`outputStock`、`remainders`、`lastSettledHour`。全局每小时触发 `ProductionEngine.settle`：输入缺任一项->不扣料不产出不欠账；产出仓放不下->不扣输入不补发；成功才扣输入、加产出，余数精确到有理数分以下。
 
 ## 数据文件
@@ -50,15 +52,40 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 ## 配置（`src/main/resources/config.yml`）
 
 - `workshop.world-prefix` / `workshop.archive-prefix`：世界名前缀。
-- `workshop.flat.size`：工坊边界尺寸；`workshop.flat.floor-y`：平台草方块高度。
+- `config-version`：配置版本（当前 `2`）。
+- `workshop.flat.chunk-side`：**每边区块数**（正整数，默认 `4`，允许范围 `1..64`）。每边 N 区块 → `N×N` 个区块、`16N×16N` 格；`N=4` 即 `4×4=16` 区块、`64×64=4096` 格。计算全部由 `core.WorkshopGeometry` 统一推导：区块 `minChunkX = floorDiv(-N,2)`、`maxChunkX = minChunkX+N-1`；边界 `center = (minBlock + maxBlockExclusive)/2`、`size = 16N`，边界覆盖 `[center-size/2, center+size/2)`；`containsChunk` 按区块范围，`containsBlock` 按 `[minBlock,maxBlock]` 闭区间，`containsBorderPoint` 按 WorldBorder 的 `min <= x < maxExclusive` 半开语义。生成器门控、WorldBorder、确认前强制加载、验证票据、`WorkshopScanner`、`VerificationManager` 全部只使用这一套几何。
+- `workshop.flat.floor-y`：平台草方块高度。
+- **旧键 `workshop.flat.size` 已废弃**：旧版它是“半径”（旧默认 `128` 配旧 `border.setSize(radius*2)` 得到 256 格）。升级后新代码只读 `workshop.flat.chunk-side`；检测到旧配置没有新键时，无论旧 `size` 是多少（例如 `128`），一律忽略旧值并自动写回 `chunk-side: 4`、删除旧键；若新键存在但值非法（`0`、负数、`>64`、非整数），记录警告、回退默认 `4` 并写回。因此旧 config.yml 升上来不会保留旧大尺寸。
+- `workshop.flat.border-padding` 已不再使用。
 - `verify.min-hours`：验证最短小时数（默认 3）。
 - `call.default-input-capacity` / `default-output-capacity`：仓库总容量（默认 9216 件）。
+
+## 聊天栏可点击引导
+
+主要交互默认在聊天栏给出按钮（Paper Adventure `Component` + `ClickEvent`，兼容手工命令）：
+
+- `new` 成功后：`[确认完工并验证]`、`[离开工坊，保留设计]`、`[放弃设计…]`；
+- `confirm` 成功后：`[离开工坊，返回主服]`、`[查看验证状态]`；
+- 离开工坊/档案后：`[继续当前设计]`、`[开始新设计]`；
+- `abandon`（含 `/cloudmachine abandon` 或 GUI）：不再要求再次输入 `confirm`，聊天栏发出 `[确认删除工坊]` 与 `[取消]` 按钮。确认按钮是 Paper 的 `ClickEvent.callback`，一次性、5 分钟有效，回调携带 `workshopId`、不解析聊天文本；回调切回主线程后重新校验点击者身份、最新设计仍是同一 `workshopId` 且属于本人、状态仍为进行中，才调用与 `/cloudmachine abandon confirm` 相同的服务端删除逻辑。
+- 查看档案进入后：`[返回主服]`。
+
+旧的 `/cloudmachine new|confirm|leave|abandon confirm|verify|continue|view` 命令继续可用。
+
+## 旧版工坊兼容与残余处理
+
+- `Workshop.chunkSide` 记录该设计最近一次采用的每边区块数；旧版没有该字段时为 `0`。启动/加载/继续/确认时通过 `adoptGeometryOnLoad` 把进行中（`DESIGNING`/`VERIFYING`）的设计收敛为当前 `chunkSide`。**不会删除 Workshop 记录、世界目录或玩家建筑**。
+- 旧版 `DESIGNING` 工坊：下次加载世界时 `applyWorkshopRules` 把 WorldBorder 立即改为当前 64×64（`center=(0,0)`, `size=64`）；旧世界中位于新的 4×4 边界内（区块 `-2..1`、方块 `-32..31`）的原有平台与建筑完整保留可继续编辑。旧版曾在外围（旧 8×8 或更大范围）生成的平台/建筑不会迁移进新区域，也不会被静默清除；它们仍留在磁盘旧存档中，但新边界、插件票据、确认扫描、验证扫描和区块保护只覆盖新的 16 区块，外围无法再作为机器工作或计入速率。
+- 旧版 `VERIFYING` 工坊：旧基线是按旧边界（如 256×256）采集的，升级后不能与 16 区块口径混算。加载时把旧验证退回 `DESIGNING`、作废旧基线并提示所有者；工坊记录/世界/建筑都保留，需要检查后重新点击 `[确认完工并验证]`，重新按新的 4×4 几何采集基线并重新计时。
+- 新工坊的生成器只对 16 个区块生成平台；外围区块即使因玩家视距被客户端请求，生成的也是空气，不写平台、不计入票据/扫描/验证。
+- 专利档案 `cloudmachine_archive_*` 为历史只读快照，保留原边界规则，不随当前工坊尺寸重写。
 
 ## 已知限制与后续（当前 0.1.0 范围）
 
 - 当前只提供平坦 PLAINS 工坊。`Workshop.environment` 和 `Patent.environment` 已预留环境字段，后续可按群系/环境配置扩展；目前不会按环境收费。
+- 旧工坊界外已生成/已建造的残余无法自动回收：Minecraft 世界存档不能安全地按区块“反生成”旧平台而不动玩家数据，因此只从规则上收回（边界、票据、扫描、保护均只认 16 区块），不静默删存档；见上节。新工坊不再产生界外平台。若玩家旧建筑中心已在新区之外，需自行在界内重建或管理员备份后处理。
 - `WorkshopScanner` 不枚举区块中所有可能的方块状态变体，仅枚举 `Chunk.getTileEntities()` 的 InventoryHolder 和已加载区块实体；未加载区块的实体/物品不在快照内。验证世界由插件保持加载。
 - 真实红石、实体、矿车等非线性机制在 3 小时内可能波动；最低 3 小时只是最短窗口，不是所有机器稳定性的保证。稀有掉落或与玩家交互强相关的机器暂不建议提交。
 - 调用缺少输入或输出满时，下一个全局小时重新检查当前这一小时；不会补发中间错过的产出，也不保留输入欠账。离线/停服期间不生产。
-- 首个版本只有命令行 + 主界面入口；没有物品/时间费用、专利授权费、群系收费、跨服转移、经济系统联动。
+- 交互以聊天栏按钮和主界面入口为主，同时保留命令兼容入口；没有物品/时间费用、专利授权费、群系收费、跨服转移、经济系统联动。
 - 删除世界：Windows 下服务端正运行的世界被插件卸载后才会清理；启动时 `pendingDeletes` 对账继续未完成清理。

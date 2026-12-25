@@ -2,6 +2,7 @@ package com.xiyuan.plugmc.cloudmachine;
 
 import com.xiyuan.plugmc.cloudmachine.core.Rate;
 import com.xiyuan.plugmc.cloudmachine.core.VerificationLedger;
+import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import com.xiyuan.plugmc.cloudmachine.model.Workshop;
 import com.xiyuan.plugmc.cloudmachine.verify.WorkshopScanner;
 import org.bukkit.World;
@@ -19,12 +20,13 @@ public final class VerificationManager {
 	 * 采样窗口以服务器运行时钟为准（serverClockMillis），不是墙钟/时区，也不因玩家下线改变。
 	 * 这样三次采样正好覆盖三个服务器小时，速率不受墙钟钟表调整影响。
 	 */
-	public static Report compute(Workshop w, World world, int radius, long nowServerClockMillis, int minHours) {
+	public static Report compute(Workshop w, World world, WorkshopGeometry geometry, long nowServerClockMillis, int minHours) {
+		if (geometry == null) return new Report(false, Map.of(), Map.of(), "工坊几何未配置");
 		long elapsedMs = nowServerClockMillis - w.verificationStartClockMillis;
 		if (elapsedMs < minHours * 3_600_000L) {
 			return new Report(false, Map.of(), Map.of(), "采样未满 " + minHours + " 小时");
 		}
-		WorkshopScanner.Scan scan = WorkshopScanner.scan(world, 0, 0, radius);
+		WorkshopScanner.Scan scan = WorkshopScanner.scan(world, geometry);
 		if (scan.entitiesScanned() > 2000 || scan.containers() > 2000) {
 			return new Report(false, Map.of(), Map.of(), "实体或容器数量超过上限");
 		}

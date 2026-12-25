@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.cloudmachine.world;
 
+import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import io.papermc.paper.util.Tick;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
@@ -23,23 +24,24 @@ import java.util.stream.Stream;
 public final class WorkshopWorlds {
 	private static final Pattern SAFE_NAME = Pattern.compile("[a-z0-9_-]{4,64}");
 	private final JavaPlugin plugin;
-	private final int radius;
+	private final WorkshopGeometry geometry;
 	private final int floorY;
 
-	public WorkshopWorlds(JavaPlugin plugin, int radius, int floorY) {
+	public WorkshopWorlds(JavaPlugin plugin, WorkshopGeometry geometry, int floorY) {
+		if (geometry == null) throw new IllegalArgumentException("geometry 不能为空");
 		this.plugin = plugin;
-		this.radius = radius;
+		this.geometry = geometry;
 		this.floorY = floorY;
 	}
-	public int radius() { return radius; }
+	public WorkshopGeometry geometry() { return geometry; }
 	public int floorY() { return floorY; }
 
 	/** 新建（或取回已有）一个独立的平坦工坊维度，并锁定边界和基础规则。 */
 	public World create(String worldName) {
 		World existing = Bukkit.getWorld(worldName);
-		if (existing != null) return existing;
+		if (existing != null) { applyWorkshopRules(existing); return existing; }
 		World world = new WorldCreator(worldName)
-			.generator(new FlatWorkshopGenerator(floorY))
+			.generator(new FlatWorkshopGenerator(floorY, geometry))
 			.environment(World.Environment.NORMAL)
 			.type(WorldType.FLAT)
 			.generateStructures(false)
@@ -51,20 +53,25 @@ public final class WorkshopWorlds {
 	}
 
 	public World load(String worldName) {
-		World existing = Bukkit.getWorld(worldName);
-		if (existing != null) return existing;
 		if (!safeName(worldName)) return null;
+		boolean archive = worldName.startsWith("cloudmachine_archive_");
+		World existing = Bukkit.getWorld(worldName);
+		if (existing != null) {
+			// 已加载的进行中工坊也要在当前规则路径上收敛边界（旧世界升级回来时旧边界可能仍是 256 格）。档案保留历史边界。
+			if (!archive) applyWorkshopRules(existing);
+			return existing;
+		}
 		Path dir = worldDir(worldName);
 		if (!Files.isDirectory(dir)) return null;
 		World world = new WorldCreator(worldName)
-			.generator(new FlatWorkshopGenerator(floorY))
+			.generator(new FlatWorkshopGenerator(floorY, geometry))
 			.environment(World.Environment.NORMAL)
 			.type(WorldType.FLAT)
 			.generateStructures(false)
 			.keepSpawnLoaded(net.kyori.adventure.util.TriState.FALSE)
 			.createWorld();
 		if (world != null) {
-			if (worldName.startsWith("cloudmachine_archive_")) applyArchiveRules(world);
+			if (archive) applyArchiveRules(world);
 			else applyWorkshopRules(world);
 		}
 		return world;
@@ -81,12 +88,16 @@ public final class WorkshopWorlds {
 		world.setGameRule(GameRules.SPAWN_MOBS, false);
 		world.setGameRule(GameRules.MOB_GRIEFING, false);
 		world.setAutoSave(true);
-		world.setViewDistance(8);
-		world.setSimulationDistance(8);
-		world.getWorldBorder().setCenter(0.5, 0.5);
-		world.getWorldBorder().setSize(radius * 2.0);
-		world.getWorldBorder().setWarningDistance(8);
-		Location spawn = new Location(world, 0.5, floorY + 1.0, 0.5, 0f, 0f);
+		// 视距恰好覆盖边界内的区块；4×4 区块为 3（最小 2），避免无故把远处旧外围区块加载成活动区块。
+		int viewDistance = Math.min(32, Math.max(2, geometry.chunkSide() - 1));
+		world.setViewDistance(viewDistance);
+		world.setSimulationDistance(viewDistance);
+		// WorldBorder 的边界是 [center-size/2, center+size/2) 的半开区间：中心必须对齐区块边界。
+		// 4×4 区块：center=0、size=64 → [-32,32)，恰好覆盖 chunk -2..1、方块 -32..31；不能用 center=0.5 跨入第 5 个区块。
+		world.getWorldBorder().setCenter(geometry.borderCenterX(), geometry.borderCenterZ());
+		world.getWorldBorder().setSize(geometry.borderSize());
+		world.getWorldBorder().setWarningDistance(2);
+		Location spawn = spawn(world);
 		world.setSpawnLocation(spawn);
 	}
 
@@ -108,7 +119,7 @@ public final class WorkshopWorlds {
 	}
 
 	public Location spawn(World world) {
-		return new Location(world, 0.5, floorY + 1.0, 0.5, 0f, 0f);
+		return new Location(world, geometry.borderCenterX() + 0.5, floorY + 1.0, geometry.borderCenterZ() + 0.5, 0f, 0f);
 	}
 
 	public boolean unload(String worldName, boolean save) {
