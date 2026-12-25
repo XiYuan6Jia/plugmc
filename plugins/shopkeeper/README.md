@@ -72,7 +72,7 @@
 - 模型偶尔返回纯文本时不再只发「回复格式异常」：先自动追加一条纠正消息重试一次转成合法 JSON（max_tokens 至少 700）；仍失败就按纯文本回复展示，不丢回复。纯文本中若同时出现目录商品名、数量、明确单价（如「10个石头，单价1.62」），`Brain.plainFallback` 会保守解析为报价并照常 clamp/校验；没有明确数量价格则只聊天、不生成订单。
 - `api.max-tokens` 默认从 420 提到 900，每轮追加 JSON 格式提醒，减少输出被截断导致的解析失败。
 
-## 0.5.0：收购由 AI 每周决策，店主自负盈亏
+## 0.5.0–0.5.2：收购由 AI 每周决策，店主自负盈亏
 
 - **不再默认回收全部 776 种商品**：`sellable=true` 只是历史字段；现在唯一的收购依据是 `MerchantBook.Entry.buyback=true` + `buyLimit`。第一次加载 0.5.0 时 `migrateBuybacks()` 会关掉旧的“全员自动回收”、清空 `lastPriceReviewWeek`，让 weekly ticker 在几秒内重新请 AI 生成本周收购清单；在 AI 返回前收购关闭（不会沿用旧规则）。
 - 每周 AI 复盘的 prompt 增加了全部 776 种目录候选（id / 名称 / 原价 / 库存 / 是否上架 / 上周售出回收 / 全局成交），要求同一个 JSON 多返回 `buybacks`：`[{"item":"stone","sell":1.90,"buy":1.10,"max":16,"reason":"..."}]`。prompt 明确：**你自负盈亏，收货的钱立刻从现金账户扣除，卖不出去就是你的亏损，不能指望服务器兜底；只能收有把握按高于收购价卖出的货；开裂铁砧这类没销路/冷门/溢出的货哪怕玩家想卖也绝不收；不讨好顾客收垃圾**。
@@ -84,7 +84,9 @@
   - 成交后店主现金按 gross 扣、库存真实增加、`boughtQty` 增加；额度用完本周不能再收；下周复盘重新决策并归零计数。
 - `listed` 现在只表示“AI 愿意出售”，不再在库存归零时被清掉；购买页始终按 `stock>0 && listed` 过滤，零库存绝不显示。AI 批准收购但当前零库存的商品，等玩家卖给店主后库存为正就会出现在购买页，实现“收了就能卖”。
 - 说明：`items[].buy` 现在只是给在售商品标的参考价，不会让店主收购任何东西，真正收购只看 buybacks。
+- 零成交/零热度时，prompt 仍允许 AI 选择“少量、低价、易卖的日用品”做小额度试收（例如 2~5 种、每种最多 6~8 件）验证需求，而不是一律全拒；AI 仍可独立决定空 buybacks（`[]`）表示一件也不收。`/sk selftest` 新增收购清单不变量检查（buyback 必须有 1..64 额度、sellable+listed、buyPrice 为正且 ≤0.85×sellPrice；未批准的条目 sellable 必须为 false）。
 - 测试：`WeeklyReviewTest` 扩展到覆盖非库存商品被 AI 批准收购、盈利缓冲/丢弃、max 上限、占 max-listed 名额、空 buybacks 清空上周收购清单；`MerchantBookTest` 覆盖迁移关闭旧全员收购、applyPriceReview 写入/清空 buyback 与 buyLimit、额度/计数重置。shopkeeper 共 24 项测试全过。
+- 线上 2026-12-26 03:32 真实 AI 复盘结果：AI 选择小额度试收 3 种——铁锭（max 4 / 收购 14.00 / 转售 28.50）、火把（max 8 / 0.45 / 0.95）、面包（max 6 / 2.75 / 5.80）；`chipped_anvil`（开裂铁砧）、`cracked_*` 等 773 种未批准商品 `buyback=false`、`sellable=false`、收购页不出现，`/sk selftest` 收购清单不变量 0 异常。
 
 ## 聊天与记忆
 
