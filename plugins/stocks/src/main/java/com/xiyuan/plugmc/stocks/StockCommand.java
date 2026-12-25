@@ -52,8 +52,13 @@ final class StockCommand implements CommandExecutor, TabCompleter {
 			return true;
 		}
 		String sub = args[0].toLowerCase(Locale.ROOT);
+		if (sub.equals("kline")) {
+			kline(sender, args);
+			return true;
+		}
 		if (!sub.equals("admin")) {
 			sender.sendMessage(StockText.component("&e请直接输入 &f/stock &e打开交易所界面；所有买卖都在界面里点击完成。"));
+			sender.sendMessage(StockText.component("&7也可以输入 &f/stock kline <公司代码> [页码] &7在聊天栏查看日 K 线。"));
 			return true;
 		}
 		if (!sender.hasPermission("stock.admin")) {
@@ -147,6 +152,52 @@ final class StockCommand implements CommandExecutor, TabCompleter {
 		}
 	}
 
+	/**
+	 * 玩家兼容入口：/stock kline <公司代码> [页码]。
+	 * 页码对玩家是 1-based：不传=第 1 页（最近 8 个交易日），2=再往前 8 个交易日；内部转为 0-based 交给 {@link StockChat#sendKline(Player, String, int)}。
+	 * 聊天栏翻页按钮执行的就是这条命令，由点击的玩家自己执行。
+	 */
+	private void kline(CommandSender sender, String[] args) {
+		if (!(sender instanceof Player player)) {
+			sender.sendMessage(StockText.component("&c该命令仅限玩家在游戏内使用：/stock kline <公司代码> [页码]"));
+			sender.sendMessage(StockText.component("&7控制台请用 &f/stock admin kline <公司代码>&7；可选公司代码：&f" + String.join(" / ", engine.specs().keySet())));
+			return;
+		}
+		if (!player.hasPermission("stock.use")) {
+			sender.sendMessage(StockText.component("&c你没有权限使用虚拟公司交易所。"));
+			return;
+		}
+		if (args.length < 2 || args.length > 3) {
+			klineUsage(sender);
+			return;
+		}
+		CompanySpec spec = engine.spec(args[1]);
+		if (spec == null) {
+			sender.sendMessage(StockText.component("&c没有这家公司：" + args[1]));
+			klineUsage(sender);
+			return;
+		}
+		int page = 1;
+		if (args.length == 3) {
+			try {
+				page = Integer.parseInt(args[2].trim());
+			} catch (NumberFormatException exception) {
+				page = -1;
+			}
+			if (page < 1) {
+				sender.sendMessage(StockText.component("&c页码必须是大于等于 1 的整数（1=最新，2=再早 8 天，依次类推）。"));
+				klineUsage(sender);
+				return;
+			}
+		}
+		chat.sendKline(player, spec.code(), page - 1);
+	}
+
+	private void klineUsage(CommandSender sender) {
+		sender.sendMessage(StockText.component("&e用法：/stock kline <公司代码> [页码] &7（页码从 1 起：1=最新 8 天，2=再早 8 天，依次类推）"));
+		sender.sendMessage(StockText.component("&7可选公司代码：&f" + String.join(" / ", engine.specs().keySet())));
+	}
+
 	private void doctor(CommandSender sender) {
 		sender.sendMessage(StockText.component("&6—— 交易所对账 ——"));
 		boolean all = true;
@@ -162,10 +213,17 @@ final class StockCommand implements CommandExecutor, TabCompleter {
 		List<String> out = new ArrayList<>();
 		if (args.length == 1) {
 			out.add("admin");
+			out.add("kline");
 		} else if (args.length == 2 && args[0].equalsIgnoreCase("admin")) {
 			out.addAll(List.of("status", "doctor", "settle", "reload", "halt", "resume", "fund", "kline", "grant"));
 		} else if (args.length == 3 && args[0].equalsIgnoreCase("admin") && !args[1].equalsIgnoreCase("grant")) {
 			out.addAll(engine.specs().keySet());
+		} else if (args[0].equalsIgnoreCase("kline") && args.length == 2) {
+			out.addAll(engine.specs().keySet());
+		} else if (args[0].equalsIgnoreCase("kline") && args.length == 3) {
+			for (int page = 1; page <= 6; page++) {
+				out.add(String.valueOf(page));
+			}
 		}
 		return out.stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(args[args.length - 1].toLowerCase(Locale.ROOT))).toList();
 	}

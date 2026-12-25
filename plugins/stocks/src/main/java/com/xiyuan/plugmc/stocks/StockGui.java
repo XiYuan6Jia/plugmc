@@ -211,7 +211,12 @@ final class StockGui implements Listener {
 			holder.inventory.setItem(15, item(Material.RED_WOOL, "&c卖出", "&7按买一价逐股成交", "&7把手里的股份卖回给做市商", "&e点击选择卖出数量"));
 			holder.actions.put(15, () -> openTrade(player, spec.code(), false));
 		}
-		holder.inventory.setItem(13, item(Material.BOOKSHELF, "&b查看日 K 线（聊天栏）", "&7把这支股票最近 " + engine.config().klineMaxDays() + " 天的日 K 线", "&7用方块蜡烛图画在你的聊天栏里", "&7只发给你自己看", "&e点击后在聊天栏查看"));
+		holder.inventory.setItem(13, item(Material.BOOKSHELF, "&b查看日 K 线（聊天栏）",
+			"&7把这支股票最近 8 个交易日的日 K 线",
+			"&7用蜡烛图画在聊天栏，并附每天开高低收精确价格",
+			"&7可在聊天栏点击按钮翻看更早交易日",
+			"&7只发给你自己看",
+			"&e点击后在聊天栏查看"));
 		holder.actions.put(13, () -> chat.sendKline(player, spec.code()));
 		holder.inventory.setItem(10, item(Material.ARROW, "&e返回交易所首页"));
 		holder.actions.put(10, () -> openHome(player));
@@ -313,7 +318,12 @@ final class StockGui implements Listener {
 		}
 		holder.inventory.setItem(32, item(Material.GOLD_INGOT, "&6价格预览",
 			priceLines.isEmpty() ? new String[]{"&c" + (preview.error().isBlank() ? "请先选择数量" : preview.error())} : priceLines.toArray(String[]::new)));
-		holder.inventory.setItem(34, item(Material.BOOKSHELF, "&b看日 K 线（聊天栏）", "&7帮你决定买卖时机", "&e点击在聊天栏查看"));
+		holder.inventory.setItem(34, item(Material.BOOKSHELF, "&b看日 K 线（聊天栏）",
+			"&7把这支股票最近 8 个交易日的日 K 线",
+			"&7用蜡烛图画在聊天栏，并附每天开高低收精确价格",
+			"&7可在聊天栏点击按钮翻看更早交易日",
+			"&7只发给你自己看",
+			"&e点击在聊天栏查看"));
 		holder.actions.put(34, () -> chat.sendKline(player, code));
 
 		// 确认按钮
