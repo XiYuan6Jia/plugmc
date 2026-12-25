@@ -5,6 +5,7 @@ import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import com.xiyuan.plugmc.cloudmachine.model.*;
 import com.xiyuan.plugmc.cloudmachine.verify.WorkshopScanner;
 import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
+import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -112,7 +113,7 @@ public final class CloudListener implements Listener {
 
 	@EventHandler
 	public void onGameModeChange(PlayerGameModeChangeEvent e) {
-		if (plugin.isRestoringRole()) return; // 插件自身切换角色期间（apply 设模式后再传送）不做封存拦截
+		if (plugin.isSwitchingRole(e.getPlayer())) return; // 仅本玩家正在由插件切换角色时不做封存拦截（不是全局开关）
 		Player p = e.getPlayer();
 		Workshop w = workshopAt(p.getLocation(), true);
 		if (w == null) return;
@@ -144,16 +145,39 @@ public final class CloudListener implements Listener {
 
 	@EventHandler
 	public void onPlayerMove(PlayerMoveEvent e) {
-		if (plugin.isRestoringRole()) return;
+		if (plugin.isSwitchingRole(e.getPlayer())) return;
 		Player p = e.getPlayer();
 		Workshop w = workshopAt(p.getLocation(), true);
 		if (w != null && w.status == WorkshopStatus.APPROVED && p.getGameMode() != GameMode.SPECTATOR) p.setGameMode(GameMode.SPECTATOR);
 	}
 
+	/**
+	 * 入口守卫（早于其他插件的 MONITOR 处理）：
+	 * 目标世界是 cloudmachine_ws_* / cloudmachine_archive_* 时，只有本插件正在为该玩家、该目标世界执行同步 apply 的 frame 才放行；
+	 * 玩家当前是 MAIN、无 Entry、快照指向别世界、或 /hub back 指向旧工坊/档案 都拒绝，且不主动帮玩家换位置/清物品。
+	 * Hub 的 /hub back 已在 teleport 前先 take 返回点，这里取消后该旧返回点自然被消费；不反射改 hub 数据。
+	 */
+	@EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+	public void onPlayerTeleportGuard(PlayerTeleportEvent e) {
+		if (e.getFrom().getWorld() == null || e.getTo() == null || e.getTo().getWorld() == null) return;
+		Player p = e.getPlayer();
+		String targetWorld = e.getTo().getWorld().getName();
+		EntryGuard.Decision decision = plugin.entryGuard().checkTeleport(p.getUniqueId(), targetWorld);
+		if (decision != EntryGuard.Decision.DENY_UNAUTHORIZED) return;
+		e.setCancelled(true);
+		String fromWorld = e.getFrom().getWorld().getName();
+		if (plugin.entryGuard().isArchiveWorld(targetWorld)) {
+			p.sendMessage("§c不能直接进入他人的专利档案世界。查看档案请用 /cloudmachine view <专利ID>；当前位置不变。");
+		} else {
+			p.sendMessage("§c这个工坊入口已失效，未进行传送。请留在当前世界；需要继续设计请用 /cloudmachine continue，开始新设计用 /cloudmachine new。");
+		}
+		plugin.getLogger().info("拦截未授权传送：" + p.getName() + " " + fromWorld + " -> " + targetWorld);
+	}
+
 	/** 传送前（玩家仍在原世界）：离开工坊/档案世界时先保存工坊角色快照（含位置）；不改世界、不递归。 */
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void onPlayerTeleport(PlayerTeleportEvent e) {
-		if (e.getFrom().getWorld() == null || e.getTo().getWorld() == null) return;
+		if (e.getFrom().getWorld() == null || e.getTo() == null || e.getTo().getWorld() == null) return;
 		plugin.onPlayerPreLeaveWorkshop(e.getPlayer(), e.getFrom().getWorld(), e.getTo().getWorld());
 	}
 

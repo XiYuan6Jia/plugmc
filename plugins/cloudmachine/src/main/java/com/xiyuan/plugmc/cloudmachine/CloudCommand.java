@@ -1,6 +1,7 @@
 package com.xiyuan.plugmc.cloudmachine;
 
 import com.xiyuan.plugmc.cloudmachine.model.*;
+import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
 import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
 import org.bukkit.*;
 import org.bukkit.command.*;
@@ -111,11 +112,18 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 				ws.gameMode = GameMode.SPECTATOR;
 				plugin.roles().put(p.getUniqueId(), new RoleStateStore.Entry(main, ws));
 				plugin.roles().save();
-				PlayerRoleService.apply(p, ws, world);
+				if (!plugin.switchToWorkshop(p, EntryGuard.SwitchKind.ENTER_VERIFY, world, () -> PlayerRoleService.apply(p, ws, world))) {
+					p.sendMessage("工坊入口校验未通过，未传送。请返回主服后重试。");
+					return true;
+				}
 			} else {
 				PlayerRoleService.Snapshot ws = entry.workshopSnapshot;
+				if (ws == null) { p.sendMessage("没有找到工坊角色快照，未传送。请重新登录或联系管理员。"); return true; }
 				ws.gameMode = GameMode.SPECTATOR;
-				PlayerRoleService.apply(p, ws, world);
+				if (!plugin.switchToWorkshop(p, EntryGuard.SwitchKind.ENTER_VERIFY, world, () -> PlayerRoleService.apply(p, ws, world))) {
+					p.sendMessage("工坊入口校验未通过，未传送。请返回主服后重试。");
+					return true;
+				}
 			}
 			p.setGameMode(GameMode.SPECTATOR);
 			p.sendMessage("你正在验证阶段：强制旁观，不能修改机器；验证后台继续。退出用 /cloudmachine leave。");
@@ -311,7 +319,10 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 		archive.worldName = worldName;
 		entry.archiveSnapshot = archive;
 		plugin.roles().save();
-		plugin.switchRole(() -> PlayerRoleService.apply(p, archive, world));
+		if (!plugin.switchToArchive(p, world, () -> PlayerRoleService.apply(p, archive, world))) {
+			p.sendMessage("专利档案入口校验未通过，未传送。请返回主服后重试。");
+			return true;
+		}
 		p.setGameMode(GameMode.SPECTATOR);
 		p.sendMessage("已进入专利 " + pat.id + " 的只读档案，仅旁观查看；点击下方按钮或输入 /cloudmachine leave 返回主服。");
 		plugin.prompts().afterArchiveEnter(p);

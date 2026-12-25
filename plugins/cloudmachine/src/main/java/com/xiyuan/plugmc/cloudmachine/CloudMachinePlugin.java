@@ -3,6 +3,7 @@ package com.xiyuan.plugmc.cloudmachine;
 import com.xiyuan.plugmc.cloudmachine.core.WorkshopConfig;
 import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import com.xiyuan.plugmc.cloudmachine.model.*;
+import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
 import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
 import com.xiyuan.plugmc.cloudmachine.world.WorkshopWorlds;
 import org.bukkit.*;
@@ -31,9 +32,8 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	private String prefix = "cloudmachine_ws_";
 	private String archivePrefix = "cloudmachine_archive_";
 	private WorkshopGeometry geometry = WorkshopGeometry.defaults();
-	private boolean restoringRole;
-	/** 角色切换代次：延迟的跨世界恢复只在代次未变时执行，避免与 leave/restoreMain 重入竞争。 */
-	private long roleGeneration;
+	/** 逐玩家的同步角色切换授权与代次：只有正在 apply 的玩家/目标世界被放行，其他玩家与后续传送一律拦截。 */
+	private EntryGuard entryGuard;
 	private int floorY = 64;
 	private int minHours = 3;
 
@@ -42,6 +42,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			saveDefaultConfig();
 			prefix = getConfig().getString("workshop.world-prefix", prefix);
 			archivePrefix = getConfig().getString("workshop.archive-prefix", archivePrefix);
+			entryGuard = new EntryGuard(prefix, archivePrefix);
 			geometry = loadGeometry();
 			floorY = getConfig().getInt("workshop.flat.floor-y", floorY);
 			minHours = Math.max(1, getConfig().getInt("verify.min-hours", minHours));
@@ -165,6 +166,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	String worldPrefix() { return prefix; }
 	String archivePrefix() { return archivePrefix; }
 	CloudStore store() { return store; }
+	EntryGuard entryGuard() { return entryGuard; }
 
 	void saveState() { if (store != null && service != null) { store.save(service.state()); service.takeDirty(); } }
 
@@ -219,12 +221,15 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			PlayerRoleService.Snapshot main = PlayerRoleService.capture(player);
 			PlayerRoleService.Snapshot ws = existing != null && existing.workshopSnapshot != null && w.worldName.equals(existing.workshopSnapshot.worldName)
 				? existing.workshopSnapshot : PlayerRoleService.fresh(worlds.spawn(world));
-			existing = new RoleStateStore.Entry(main, ws);
-			roles.put(player.getUniqueId(), existing);
-			roles.save();
-			RoleStateStore.Entry fresh = existing;
-			switchRole(() -> PlayerRoleService.apply(player, fresh.workshopSnapshot, world));
-			player.sendMessage("已进入云端工坊 " + w.id + "（独立创造角色，主服状态已保存）");
+		existing = new RoleStateStore.Entry(main, ws);
+		roles.put(player.getUniqueId(), existing);
+		roles.save();
+		RoleStateStore.Entry fresh = existing;
+		if (!switchToWorkshop(player, EntryGuard.SwitchKind.ENTER_DESIGN, world, () -> PlayerRoleService.apply(player, fresh.workshopSnapshot, world))) {
+			player.sendMessage("工坊入口校验未通过，未传送。请返回主服后重试。");
+			return false;
+		}
+		player.sendMessage("已进入云端工坊 " + w.id + "（独立创造角色，主服状态已保存）");
 			return true;
 		}
 		// 玩家当前在主服角色（包括 /hub 跨世界恢复后的状态）：只刷新权威 mainSnapshot。
@@ -235,7 +240,10 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		}
 		roles.save();
 		RoleStateStore.Entry target = existing;
-		switchRole(() -> PlayerRoleService.apply(player, target.workshopSnapshot, world));
+		if (!switchToWorkshop(player, EntryGuard.SwitchKind.ENTER_DESIGN, world, () -> PlayerRoleService.apply(player, target.workshopSnapshot, world))) {
+			player.sendMessage("工坊入口校验未通过，未传送。请返回主服后重试。");
+			return false;
+		}
 		player.setGameMode(GameMode.CREATIVE);
 		player.sendMessage("已继续设计 " + w.id);
 		return true;
@@ -243,26 +251,64 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 
 	/**
 	 * 角色切换（apply 会 teleport 触发 PlayerTeleportEvent/PlayerChangedWorldEvent）：
-	 * 期间置 restoringRole 让跨世界/模式监听忽略本次由插件自身发起的切换，避免递归和误判。
+	 * 守卫是逐玩家的 frame：只给这一名玩家、这一个目标世界在本段同步 apply 内放行；
+	 * 不会因为别的玩家/别的世界正在切换而误放行，退出 finally 即失效（/hub back 随后一律拒绝）。
 	 */
-	void switchRole(Runnable action) {
-		boolean previous = restoringRole;
-		restoringRole = true;
-		roleGeneration++;
-		try { action.run(); } finally { restoringRole = previous; }
+	boolean switchToWorkshop(Player player, EntryGuard.SwitchKind kind, World world, Runnable action) {
+		if (player == null || world == null) return false;
+		RoleStateStore.Entry entry = roles.get(player.getUniqueId());
+		String snapshotWorld = entry == null || entry.workshopSnapshot == null ? null : entry.workshopSnapshot.worldName;
+		EntryGuard.Frame frame = entryGuard.beginWorkshopSwitch(player.getUniqueId(), kind, world.getName(), snapshotWorld);
+		if (frame == null) return false;
+		try { action.run(); } finally { entryGuard.endSwitch(frame); }
+		return true;
 	}
 
-	boolean isRestoringRole() { return restoringRole; }
+	boolean switchToArchive(Player player, World world, Runnable action) {
+		if (player == null || world == null) return false;
+		RoleStateStore.Entry entry = roles.get(player.getUniqueId());
+		String snapshotWorld = entry == null || entry.archiveSnapshot == null ? null : entry.archiveSnapshot.worldName;
+		EntryGuard.Frame frame = entryGuard.beginArchiveSwitch(player.getUniqueId(), world.getName(), snapshotWorld);
+		if (frame == null) return false;
+		try { action.run(); } finally { entryGuard.endSwitch(frame); }
+		return true;
+	}
+
+	/** 只对正在切换的这个玩家成立；其他玩家的开关/恢复不会影响本玩家的保护或延迟恢复。 */
+	boolean isSwitchingRole(Player player) { return player != null && entryGuard.isSwitching(player.getUniqueId()); }
+
+	/**
+	 * 恢复目标必须是未受管的主服世界。正常主服记录原样使用；若旧版本污染把主服快照记在
+	 * 工坊/档案世界，不能借恢复再次进入受管世界，改为第一个非受管世界（而不是丢弃玩家快照）。
+	 */
+	private World restoreTargetWorld(Player player, String recordedWorldName) {
+		World recorded = recordedWorldName == null ? null : Bukkit.getWorld(recordedWorldName);
+		if (recorded == null) return nonManagedFallback();
+		if (!entryGuard.isManagedWorld(recorded.getName())) return recorded;
+		World fallback = nonManagedFallback();
+		getLogger().warning("主服恢复目标 " + recorded.getName() + " 是受管世界，改用 " + fallback.getName() + " 恢复角色 " + player.getName());
+		return fallback;
+	}
+
+	private World nonManagedFallback() {
+		for (World candidate : Bukkit.getWorlds()) {
+			if (candidate != null && !entryGuard.isManagedWorld(candidate.getName())) return candidate;
+		}
+		return Bukkit.getWorlds().get(0);
+	}
 
 	void restoreMain(Player player, RoleStateStore.Entry entry) {
-		if (restoringRole) return;
-		restoringRole = true;
-		roleGeneration++;
+		if (player == null || entry == null || isSwitchingRole(player)) return;
+		PlayerRoleService.Snapshot main = entry.mainSnapshot;
+		if (main == null) { roles.remove(player.getUniqueId()); roles.save(); return; }
+		World world = restoreTargetWorld(player, main.worldName);
+		EntryGuard.Frame frame = entryGuard.beginRestoreSwitch(player.getUniqueId(), EntryGuard.SwitchKind.RESTORE_MAIN, world.getName());
+		if (frame == null) {
+			getLogger().warning("拒绝把 " + player.getName() + " 恢复到受管工坊/档案世界 " + world.getName());
+			player.sendMessage("§c无法恢复主服角色：记录的目标世界属于云端工坊/档案，未传送。请联系管理员处理角色记录。");
+			return;
+		}
 		try {
-			PlayerRoleService.Snapshot main = entry.mainSnapshot;
-			if (main == null) { roles.remove(player.getUniqueId()); roles.save(); return; }
-			World world = Bukkit.getWorld(main.worldName == null ? "" : main.worldName);
-			if (world == null) world = Bukkit.getWorlds().get(0);
 			PlayerRoleService.apply(player, main, world);
 			// 保留 Entry（和 workshopSnapshot），这样断线/退出后再 continue 仍能回到同一台设计。
 			// 同时刷新主服快照为恢复后的实际状态，玩家在主服继续活动后下一次进入工坊会保存最新主服状态。
@@ -271,20 +317,23 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			player.sendMessage("已退出工坊，主服角色状态已恢复");
 			if (prompts != null) prompts.afterLeave(player);
 		} finally {
-			restoringRole = false;
+			entryGuard.endSwitch(frame);
 		}
 	}
 
 	/** 从档案只读查看返回主服：使用独立档案返回快照，绝不覆盖或删除玩家的工坊角色 Entry。 */
 	void restoreFromArchive(Player player, RoleStateStore.Entry entry) {
-		if (restoringRole) return;
+		if (player == null || entry == null || isSwitchingRole(player)) return;
 		PlayerRoleService.Snapshot back = entry.archiveMainSnapshot != null ? entry.archiveMainSnapshot : entry.mainSnapshot;
 		if (back == null) return;
-		restoringRole = true;
-		roleGeneration++;
+		World world = restoreTargetWorld(player, back.worldName);
+		EntryGuard.Frame frame = entryGuard.beginRestoreSwitch(player.getUniqueId(), EntryGuard.SwitchKind.RESTORE_ARCHIVE, world.getName());
+		if (frame == null) {
+			getLogger().warning("拒绝把 " + player.getName() + " 从档案恢复到受管工坊/档案世界 " + world.getName());
+			player.sendMessage("§c无法恢复主服角色：记录的目标世界属于云端工坊/档案，未传送。请联系管理员处理角色记录。");
+			return;
+		}
 		try {
-			World world = Bukkit.getWorld(back.worldName == null ? "" : back.worldName);
-			if (world == null) world = Bukkit.getWorlds().get(0);
 			PlayerRoleService.apply(player, back, world);
 			// 回到主服后，把档案返回快照刷新为玩家当前主服状态；若已经没有工坊快照（纯旁观者），直接清理临时 Entry。
 			if (entry.workshopSnapshot == null) {
@@ -298,7 +347,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			player.sendMessage("已退出专利档案，主服角色状态已恢复");
 			if (prompts != null) prompts.afterLeave(player);
 		} finally {
-			restoringRole = false;
+			entryGuard.endSwitch(frame);
 		}
 	}
 
@@ -307,7 +356,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	 * 这样被 /hub 等外部传送带走后，continue 仍能回到同一设计；真正的恢复在 PlayerChangedWorldEvent。
 	 */
 	void onPlayerPreLeaveWorkshop(Player player, World from, World to) {
-		if (restoringRole || player == null || from == null || to == null) return;
+		if (player == null || from == null || to == null || isSwitchingRole(player)) return;
 		String fromName = from.getName(), toName = to.getName();
 		boolean fromWorkshop = fromName.startsWith(prefix), fromArchive = fromName.startsWith(archivePrefix);
 		if (!fromWorkshop && !fromArchive) return;
@@ -324,7 +373,9 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 
 	/** 跨世界传送（/hub、传送门等）离开插件维度后，在落地的那一 tick 立即恢复主服角色，不依赖 /cloudmachine leave。 */
 	void onPlayerChangedWorld(Player player, String fromName) {
-		if (restoringRole || player == null || fromName == null) return;
+		if (player == null || fromName == null) return;
+		UUID playerId = player.getUniqueId();
+		if (entryGuard.isSwitching(playerId)) return; // 插件自身进入/恢复的同步切换：由 switchToWorkshop/restoreMain 处理
 		boolean fromWorkshop = fromName.startsWith(prefix), fromArchive = fromName.startsWith(archivePrefix);
 		if (!fromWorkshop && !fromArchive) return;
 		String toName = player.getWorld() == null ? "" : player.getWorld().getName();
@@ -333,13 +384,13 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		if (entry == null) return;
 		if (fromWorkshop && entry.mainSnapshot == null) return;
 		if (fromArchive && entry.archiveMainSnapshot == null && entry.mainSnapshot == null) return;
-		// 不在事件回调里同步传送递归：延迟到下一 tick 并核对代次/最新世界/Entry 仍一致。
-		UUID playerId = player.getUniqueId();
-		long generation = roleGeneration;
+		// 不在事件回调里同步传送递归：延迟到下一 tick 并核对玩家自己的代次/最新世界/Entry 仍一致。
+		// 代次逐玩家独立：别的玩家 switchRole/restoreMain 不会让本玩家的离开恢复被漏掉。
+		long generation = entryGuard.generation(playerId);
 		Bukkit.getScheduler().runTask(this, () -> {
 			Player online = Bukkit.getPlayer(playerId);
 			if (online == null || !online.isOnline()) return;
-			if (restoringRole || generation != roleGeneration) return;
+			if (entryGuard.isSwitching(playerId) || generation != entryGuard.generation(playerId)) return;
 			if (roles.get(playerId) != entry) return;
 			World current = online.getWorld();
 			if (current == null) return;
