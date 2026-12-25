@@ -111,6 +111,7 @@ final class WeeklyReviewer {
 		sb.append("- 收购候选来自“全部目录候选”区（含当前 0 库存 / 未上架 / 未收购的商品）。只能选目录中真实存在的；优先选有销路、能加价卖掉的；收购清单里每项必须同时给 sell(转售价) 和 buy(你的收购价)、max(本周最多收几件，1..64)。buy 不得高于 sell 的85%（要留税/利润）；卖价/收购价还受原价倍率区间限制：sell ∈ [").append(w.minSellFactor()).append("×原价, ").append(w.maxSellFactor()).append("×原价]，buy ∈ [").append(w.minBuybackFactor()).append("×原价, ").append(w.maxBuybackFactor()).append("×原价]；若 buy 被压到最低收购价以下，该项会被服务器丢弃。\n");
 		sb.append("- buybacks 中每项都会自动加入上架集合（以后玩家卖给它、库存为正时就在购买页可见），并占用 max-listed 名额：items 上架与 buybacks 合计最多 ").append(w.maxListed()).append(" 种，超出的 buyback 会被跳过。\n");
 		sb.append("- 不要为了凑数或讨顾客开心而收购；像开裂的铁砧这类没有需求、卖不掉的货，宁可不收。\n");
+		sb.append("- 如果暂无历史成交数据，也不要因为零数据就一刀切全拒：可以选择少量常见、单价低、容易按目录价卖出的日用品小额度试收（例如总共 2~5 种、每种 max 不超过 8 件），用小库存验证需求；但只选你有销路把握的，仍绝不收冷门、开裂或明显卖不掉的货，亏损由你自己承担。\n");
 		sb.append("只输出合法 JSON（示例数值仅示意格式）：{\"summary\":\"本周一句经营总结\",\"items\":[{\"item\":\"商品id\",\"listed\":true,\"sell\":1.00,\"buy\":0.50,\"reason\":\"简短理由\"}],\"buybacks\":[{\"item\":\"商品id\",\"sell\":1.05,\"buy\":0.85,\"max\":8,\"reason\":\"有销路，转卖可赚\"}]}\n");
 		sb.append("【本周】").append(week).append("\n");
 		sb.append("【有库存商品：id | 名称 | 库存 | 当前售价 | 当前收购价 | 本周店主卖出sold | 本周店主回收bought】\n");

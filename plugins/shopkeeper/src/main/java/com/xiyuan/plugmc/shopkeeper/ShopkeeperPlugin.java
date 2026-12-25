@@ -759,6 +759,17 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 		boolean ok = clampedLow.compareTo(floor) == 0 && clampedHigh.compareTo(list) == 0;
 		sender.sendMessage("店主自检: 底价=" + floor + " 低价收敛=" + clampedLow + " 高价收敛=" + clampedHigh + " => " + (ok ? "通过" : "失败"));
 		sender.sendMessage("目录=" + catalog.catalog().size() + " 商品 | 记忆=" + store.memory().userCount() + " 顾客 | 待确认报价=" + store.offers().openCount());
+		// 收购清单不变量：只有 AI 批准(buyback=true)的条目可收；数量/额度必须合理；未批准绝不收（如开裂铁砧）。
+		int approved = 0, bad = 0; String sampleBad = "";
+		for (MerchantBook.Entry e : store.merchant().snapshotEntries()) {
+			if (e.buyback) {
+				approved++;
+				boolean okEntry = e.buyLimit >= 1 && e.buyLimit <= 64 && e.sellable && e.listed;
+				try { BigDecimal sp = new BigDecimal(e.sellPrice), bp = new BigDecimal(e.buyPrice); okEntry &= sp.signum() > 0 && bp.signum() > 0 && bp.compareTo(sp.multiply(new BigDecimal("0.85"))) <= 0; } catch (RuntimeException ex) { okEntry = false; }
+				if (!okEntry) { bad++; if (sampleBad.isBlank()) sampleBad = e.itemId; }
+			} else if (e.sellable) { bad++; if (sampleBad.isBlank()) sampleBad = e.itemId + "(未批准却sellable)"; }
+		}
+		sender.sendMessage("收购清单自检: 本周批准=" + approved + " 种 | 不变量异常=" + bad + (bad > 0 ? " 例:" + sampleBad : " => 通过") + " | 未批准默认不可收（含开裂铁砧等）");
 	}
 
 	private void ask(Player player, String rawText) {
