@@ -29,10 +29,10 @@ public final class MenuManager {
 		"balance", "toggle_hud", "message", "player_command", "console_command", "plugin_list",
 		"economy_admin", "hub_panel", "mega_panel", "cosmetic_panel", "prompt_command", "daily",
 		"vault_panel", "train_panel", "news_panel", "none", "close",
-		"hub_economy", "hub_community", "hub_world", "shopkeeper_panel", "stocks_panel"
+		"hub_economy", "hub_community", "hub_world", "shopkeeper_panel", "stocks_panel", "cloudmachine_panel"
 	);
 	private static final int PLUGIN_PAGE_CAPACITY = 45;
-	private static final int CONFIG_VERSION = 16;
+	private static final int CONFIG_VERSION = 17;
 	private static final int PREVIOUS_PAGE_SLOT = 45;
 	private static final int MAIN_PAGE_SLOT = 49;
 	private static final int NEXT_PAGE_SLOT = 53;
@@ -139,6 +139,7 @@ public final class MenuManager {
 		// v16 起主菜单改成「分类子页」布局，旧主菜单逐项合并的 ensure* 不再适用；
 		// 配置版本升级时 migrateConfigVersion 会备份旧文件并用新默认布局替换。
 		migrateConfigVersion(defaults);
+		ensureCloudMachineButton(defaults);
 		plugin.saveConfig();
 	}
 
@@ -405,6 +406,61 @@ public final class MenuManager {
 	}
 
 	/**
+	 * 把「云端机器」按钮增量合并进已有配置。
+	 *
+	 * <p>与旧版 ensure* 相同的保守策略：已有 cloudmachine_panel 就跳过；
+	 * 默认槽位被占就找第一个空格，最多扩到 6 行；仍排满才打一条 warning。
+	 * 绝不整体重置 menu.items。</p>
+	 */
+	private void ensureCloudMachineButton(YamlConfiguration defaults) {
+		ConfigurationSection configuredButtons = plugin.getConfig().getConfigurationSection("menu.items");
+		if (configuredButtons == null) {
+			return;
+		}
+		boolean hasCloudMachine = configuredButtons.getKeys(false).stream()
+			.anyMatch(key -> "cloudmachine_panel".equalsIgnoreCase(
+				plugin.getConfig().getString("menu.items." + key + ".action", "")
+			));
+		if (hasCloudMachine) {
+			return;
+		}
+		ConfigurationSection defaultButtons = defaults.getConfigurationSection("menu.items");
+		if (defaultButtons == null) {
+			return;
+		}
+		Map.Entry<String, ConfigurationSection> defaultEntry = defaultButtons.getKeys(false).stream()
+			.map(key -> Map.entry(key, defaultButtons.getConfigurationSection(key)))
+			.filter(entry -> entry.getValue() != null
+				&& "cloudmachine_panel".equalsIgnoreCase(entry.getValue().getString("action", "")))
+			.findFirst()
+			.orElse(null);
+		if (defaultEntry == null) {
+			return;
+		}
+		int rows = plugin.getConfig().getInt("menu.rows", 3);
+		int slot = -1;
+		int defaultSlot = Integer.parseInt(defaultEntry.getKey());
+		if (!configuredButtons.getKeys(false).contains(Integer.toString(defaultSlot)) && defaultSlot < rows * 9) {
+			slot = defaultSlot;
+		}
+		for (int candidate = 0; candidate < rows * 9 && slot < 0; candidate++) {
+			if (configuredButtons.getConfigurationSection(Integer.toString(candidate)) == null) {
+				slot = candidate;
+			}
+		}
+		if (slot < 0 && rows < 6) {
+			slot = rows * 9;
+			plugin.getConfig().set("menu.rows", rows + 1);
+		}
+		if (slot < 0) {
+			plugin.getLogger().warning("菜单已满，未能自动加入「云端机器」按钮；请手动在 menu.items 留出空位");
+			return;
+		}
+		plugin.getConfig().set("menu.items." + slot, defaultEntry.getValue().getValues(false));
+		plugin.getLogger().info("已将「云端机器」按钮合并到菜单位置 " + slot);
+	}
+
+	/**
 	 * 「服务器新闻」入口：同样只增量合并（优先默认槽位，冲突就找空位），
 	 * 不重置线上已有的菜单布局。
 	 */
@@ -515,6 +571,15 @@ public final class MenuManager {
 	private void migrateConfigVersion(YamlConfiguration defaults) {
 		int currentVersion = plugin.getConfig().getInt("config-version", 1);
 		if (currentVersion >= CONFIG_VERSION) {
+			return;
+		}
+		if (currentVersion >= 16) {
+			// v17 只新增「云端机器」入口：保留当前分类布局与线上自定义的 menu.items，
+			// 仅备份旧文件、推进版本号，按钮由 ensureCloudMachineButton 增量合并。
+			backupConfig(currentVersion);
+			plugin.getConfig().set("config-version", CONFIG_VERSION);
+			plugin.getLogger().info("菜单配置已从 v" + currentVersion + " 升级到 v" + CONFIG_VERSION
+				+ "，已保留现有按钮并补充新入口，原配置已备份");
 			return;
 		}
 		backupConfig(currentVersion);
@@ -781,6 +846,16 @@ public final class MenuManager {
 			}
 			return;
 		}
+		if (holder.getPage() == MenuHolder.Page.CLOUD_MACHINE) {
+			switch (slot) {
+				case 45 -> open(player);
+				case 49 -> player.closeInventory();
+				case 53 -> openCloudMachinePanel(player);
+				default -> {
+				}
+			}
+			return;
+		}
 		if (holder.getPage() == MenuHolder.Page.COSMETIC) {
 			switch (slot) {
 				case 45 -> open(player);
@@ -879,6 +954,7 @@ public final class MenuManager {
 			case "news_panel" -> openNewsPanel(player);
 			case "shopkeeper_panel" -> openShopkeeperPanel(player);
 			case "stocks_panel" -> openStocksPanel(player);
+			case "cloudmachine_panel" -> openCloudMachinePanel(player);
 			case "hub_economy" -> openSubmenu(player, "economy");
 			case "hub_community" -> openSubmenu(player, "community");
 			case "hub_world" -> openSubmenu(player, "world");
@@ -1369,10 +1445,11 @@ public final class MenuManager {
 				list.add(b(Material.MINECART, "&6我的列车", "&7配置你的矿车列车", "train_panel", "", "train.use"));
 				list.add(b(Material.LEATHER_CHESTPLATE, "&d装备外观", "&7把物品挂到头顶、肩侧或背后", "cosmetic_panel", "", ""));
 			}
-			default -> {
-				list.add(b(Material.PAPER, "&6服务器新闻", "&7每周矿物、农作物周报与财经新闻", "news_panel", "", ""));
-				list.add(b(Material.END_CRYSTAL, "&6星际巨构", "&7轨道环 / 戴森球 / 太空电梯", "mega_panel", "", ""));
-				list.add(b(Material.BOOKSHELF, "&b插件列表", "&7查看已启用插件的功能和用法", "plugin_list", "", ""));
+				default -> {
+					list.add(b(Material.PAPER, "&6服务器新闻", "&7每周矿物、农作物周报与财经新闻", "news_panel", "", ""));
+					list.add(b(Material.END_CRYSTAL, "&6星际巨构", "&7轨道环 / 戴森球 / 太空电梯", "mega_panel", "", ""));
+					list.add(b(Material.QUARTZ_BLOCK, "&b云端机器", "&7设计机器、验证专利、调用生产", "cloudmachine_panel", "", ""));
+					list.add(b(Material.BOOKSHELF, "&b插件列表", "&7查看已启用插件的功能和用法", "plugin_list", "", ""));
 				list.add(b(Material.BOOK, "&b服务器帮助", "&7常用命令与玩法提示", "message", "&e/shop &7系统商店  &e/sk &7阿福的铺子  &e/news &7服务器新闻  &e/menu &7主菜单", ""));
 			}
 		}
@@ -1446,6 +1523,36 @@ public final class MenuManager {
 		plugin.getServer().getScheduler().runTask(plugin, () -> {
 			if (player.isOnline()) {
 				registration.getProvider().openMarket(player);
+			}
+		});
+	}
+
+	/**
+	 * 云端机器入口：通过 ServicesManager 取 cloudmachine 的公开服务，由它打开自己的主界面。
+	 * cloudmachine 未加载或服务未注册时打开占位页，玩家可返回、关闭或重新检测。
+	 */
+	public void openCloudMachinePanel(Player player) {
+		org.bukkit.plugin.RegisteredServiceProvider<com.xiyuan.plugmc.cloudmachine.CloudMenuService> registration =
+			Bukkit.getServicesManager().getRegistration(com.xiyuan.plugmc.cloudmachine.CloudMenuService.class);
+		if (registration == null || registration.getProvider() == null) {
+			MenuHolder holder = new MenuHolder(54, "&8云端机器", Map.of(), MenuHolder.Page.CLOUD_MACHINE, 0);
+			if (filler != null) {
+				for (int slot = 0; slot < 54; slot++) {
+					holder.setButtonItem(slot, filler.clone());
+				}
+			}
+			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c云端机器暂时不可用",
+				"&7云端机器服务尚未就绪，请稍后再试"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回菜单"));
+			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
+			holder.setButtonItem(53, navigationItem(Material.COMPASS, "&b重新检测"));
+			player.openInventory(holder.getInventory());
+			return;
+		}
+		// 延后 1 tick，避开 InventoryClickEvent 内部的重入，让云端机器界面自然替换菜单界面。
+		plugin.getServer().getScheduler().runTask(plugin, () -> {
+			if (player.isOnline()) {
+				registration.getProvider().openMain(player);
 			}
 		});
 	}

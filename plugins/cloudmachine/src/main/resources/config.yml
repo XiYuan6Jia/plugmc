@@ -1,0 +1,21 @@
+﻿# cloudmachine 配置
+workshop:
+  world-prefix: "cloudmachine_ws_"
+  archive-prefix: "cloudmachine_archive_"
+  flat:
+    size: 128
+    floor-y: 64
+    border-padding: 4
+verify:
+  min-hours: 3
+  sample: true
+  auto-pass: true
+  max-entities: 2000
+  max-tile-entities: 2000
+  max-run-hours: 6
+call:
+  default-input-capacity: 9216
+  default-output-capacity: 9216
+  max-calls-per-player: 4
+clock:
+  hours-per-tick: 0.0

@@ -20,7 +20,7 @@
 
 - 交易与经济子页包含：系统商店、**阿福的铺子**（`action: shopkeeper_panel`，调用 shopkeeper 的 `ShopkeeperMenuService` 直接打开它的 GUI，不需输入命令）、玩家市场、拍卖行、收购订单、建材银行、回收箱、直接交易、邮箱、我的余额、余额排行、每日签到、经济管理。
 - 玩法与社区：小游戏、主城大厅、申请传送、玩家骑乘、我的列车、装备外观。
-- 探索与资讯：服务器新闻、星际巨构、插件列表、服务器帮助。
+- 探索与资讯：服务器新闻、星际巨构、云端机器、插件列表、服务器帮助。
 - 主菜单直接保留：金币 HUD 开关、我的余额、每日签到、关闭菜单。
 - `plugin.yml` 新增 `softdepend: [shopkeeper]`，`build.gradle.kts` compileOnly shopkeeper 仅用于调用公开服务，不打包它。
 
@@ -48,6 +48,7 @@
 | 星际巨构 | 打开巨构观景子页：轨道环、核心尖塔、戴森球、太空电梯基座/顶端、星际之门六处传送点，与 `/mega menu` 的传送列表联动 |
 | 装备外观 | 直接打开 `cosmetic` 插件的外观界面（任意物品挂到头顶/肩侧/背后/腰间/环绕），权限由 `cosmetic.use` 判定 |
 | 服务器新闻 | 打开 `news` 插件的新闻首页：每周一结算上一周的矿物开采与农作物产量，可看本周实时预览和往期；`news 0.2.0+` 首页还含「财经新闻」板块（行情综述/公司新闻/分红公告）；`news` 没加载时显示占位页 |
+| 云端机器 | 打开 `cloudmachine` 插件的主界面（`action: cloudmachine_panel`）；`cloudmachine` 未加载或服务未注册时显示占位页 |
 
 ### 服务器新闻入口
 
@@ -56,6 +57,20 @@
 `news` 没有加载或服务没注册时，这一格会打开一个「服务器新闻暂时不可用」的占位页（页面有「返回菜单」和「重新检测」），不会影响菜单其他功能。
 升级时由 `ensureNewsButton` 保守合并：已有 `news_panel` 就不动；槽位 47 被占就找第一个空格，6 行排满只打一条 warning，**不会**重置 `menu.items`。
 `news` 是 `softdepend`，`server-menu` 0.5.0 起在编译期用 `compileOnly(project(":plugins:news"))` 引用本插件的公开 API。
+
+### 云端机器入口
+
+「探索与资讯」子页固定清单里有一个「云端机器」按钮（`action: cloudmachine_panel`，`material: QUARTZ_BLOCK`），
+主菜单默认也在槽位 27 提供了一个同名按钮（`server-menu 0.6.3` 起）。
+`server-menu` 只通过 `ServicesManager` 查找 `com.xiyuan.plugmc.cloudmachine.CloudMenuService`，
+再延后 1 tick 调用它的 `openMain(player)`，界面全部留在 `cloudmachine` 内部；
+`cloudmachine` 没有加载或服务没注册时，会打开一个「云端机器暂时不可用」的占位页（带「返回菜单」「关闭」「重新检测」），不会影响菜单其他功能。
+权限由 `cloudmachine` 的 `openMain` 自行判定，按钮配置不写 `permission:`。
+
+`config-version: 16` 的线上配置升级到 17 时只备份旧文件并推进版本号，**保留现有 `menu.items`**，
+然后由 `ensureCloudMachineButton` 幂等合并按钮：已有 `cloudmachine_panel` 就跳过；槽位 27 被占就找第一个空格，
+当前行数没有空格且不足 6 行时自动加一行；6 行排满只打一条 warning，不重置线上已有按钮。
+`cloudmachine` 是 `softdepend`，`server-menu` 只在编译期 `compileOnly(project(":plugins:cloudmachine"))` 引用它的公开接口，不打包它。
 
 ### 主城大厅子页
 
@@ -131,6 +146,7 @@
 
 `config.yml` 顶部带 `config-version`。升级插件时如果版本落后，插件会把旧配置备份为
 `config-v<旧版本>.backup.yml`，然后把菜单布局更新为当前默认值；`hud` 段的自定义设置保留。
+v16 → v17 例外：只备份、推进版本号并增量合并「云端机器」按钮，保留现有 `menu.items`、服主自定义布局与其他段。
 
 金币 HUD 默认开启，在屏幕右侧记分板侧栏显示余额；玩家的开关状态写入 Minecraft 玩家数据，重连后仍保留。HUD 使用玩家专属记分板侧栏，关闭时会恢复进入 HUD 前的记分板；如果同时使用其他会修改记分板的插件，需要协调侧栏显示。
 
@@ -174,6 +190,7 @@ menu:
 | `economy_admin` | 打开经济管理面板 |
 | `hub_panel` | 打开主城大厅子页 |
 | `cosmetic_panel` | 打开 `cosmetic` 的装备外观界面（未加载时显示占位页） |
+| `cloudmachine_panel` | 打开 `cloudmachine` 的云端机器主界面（未加载时显示占位页） |
 | `none` | 无操作（用于标题、装饰） |
 | `close` | 关闭菜单 |
 

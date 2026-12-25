@@ -1,4 +1,4 @@
-config-version: 16
+config-version: 17
 menu:
   title: "&8服务器菜单"
   rows: 6
@@ -36,7 +36,7 @@ menu:
       material: COMPASS
       name: "&e探索与资讯"
       lore:
-        - "&7服务器新闻、星际巨构"
+        - "&7服务器新闻、星际巨构、云端机器"
         - "&7服务器帮助与插件列表"
         - "&8点击进入子页"
       action: hub_world
@@ -71,6 +71,13 @@ menu:
         - "&8点击签到"
       action: daily
       permission: economy.reward.daily
+    "27":
+      material: QUARTZ_BLOCK
+      name: "&b云端机器"
+      lore:
+        - "&7设计机器、验证专利、调用生产"
+        - "&8点击打开云端机器"
+      action: cloudmachine_panel
     "40":
       material: BARRIER
       name: "&c关闭菜单"

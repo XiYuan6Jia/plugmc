@@ -22,6 +22,8 @@ public final class MenuHolder implements InventoryHolder {
 		TRAIN_ROUTE,
 		/** 服务器新闻加载失败时的占位页。 */
 		NEWS,
+		/** 云端机器服务不可用时的占位页。 */
+		CLOUD_MACHINE,
 		/** 主菜单分类子页（交易/玩法/世界），subject 为分类 id。 */
 		SUBPAGE
 	}

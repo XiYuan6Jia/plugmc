@@ -11,6 +11,8 @@ dependencies {
 	compileOnly(project(":plugins:shopkeeper"))
 	// 虚拟公司交易所入口：只在有 stocks 服务时委托它打开界面，没有时显示「暂时不可用」
 	compileOnly(project(":plugins:stocks"))
+	// 云端机器入口：只在有 cloudmachine 服务时委托它打开主界面，没有时显示「暂时不可用」
+	compileOnly(project(":plugins:cloudmachine"))
 }
 
-version = "0.6.2"
+version = "0.6.3"
