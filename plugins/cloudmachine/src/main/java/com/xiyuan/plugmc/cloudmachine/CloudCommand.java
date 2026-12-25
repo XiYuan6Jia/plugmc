@@ -30,6 +30,7 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 			case "new" -> { return newDesign(p); }
 			case "continue" -> { return continueDesign(p); }
 			case "confirm" -> { return confirm(p); }
+			case "verify" -> { return verifyStatus(p); }
 			case "leave" -> { plugin.leaveToMain(p); return true; }
 			case "abandon", "delete" -> { return abandon(p, args); }
 			case "calls", "call" -> { return calls(p, args); }
@@ -45,6 +46,7 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 		p.sendMessage("§e/cloudmachine new §7- 开始新的设计（分配独立工坊维度）");
 		p.sendMessage("§e/cloudmachine continue §7- 继续当前设计（同一维度）");
 		p.sendMessage("§e/cloudmachine confirm §7- 确认完工并封存，强制旁观并开始验证");
+		p.sendMessage("§e/cloudmachine verify §7- 查看当前验证已运行时长、剩余时间和最近测量");
 		p.sendMessage("§e/cloudmachine leave §7- 退出工坊回到主服");
 		p.sendMessage("§e/cloudmachine abandon §7- 放弃并删除当前设计");
 		p.sendMessage("§e/cloudmachine patents §7- 查看已结案的专利");
@@ -126,6 +128,18 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 		RoleStateStore.Entry entry = plugin.roles().get(p.getUniqueId());
 		if (entry == null || !p.getWorld().getName().equals(w.worldName)) { p.sendMessage("请先在你自己的工坊维度内。"); return true; }
 		return plugin.listener().confirmDesign(p, w);
+	}
+
+	/** 查看当前设计/验证的计时与失败原因；不打断后台验证。 */
+	private boolean verifyStatus(Player p) {
+		Workshop w = service.activeWorkshop(p.getUniqueId());
+		if (w == null) { p.sendMessage("你没有进行中的设计或验证。"); return true; }
+		long elapsed = service.state().serverClockMillis - w.verificationStartClockMillis;
+		long remain = Math.max(0L, plugin.minHours() * 3_600_000L - elapsed);
+		p.sendMessage("设计 " + w.id + " 状态=" + w.status + " 已运行=" + (elapsed / 60_000L) + "分钟 最短剩余=" + (remain / 60_000L) + "分钟");
+		if (w.failReason != null && !w.failReason.isEmpty()) p.sendMessage("最近核算未通过原因：" + w.failReason);
+		if (w.measuredMillis > 0) p.sendMessage("最近采样毫秒=" + w.measuredMillis + " 净变化=" + w.measuredNet);
+		return true;
 	}
 
 	private boolean abandon(Player p, String[] args) {
@@ -300,7 +314,7 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 	}
 
 	@Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-		if (args.length == 1) return Arrays.asList("help", "new", "continue", "confirm", "leave", "abandon", "calls", "patents", "view", "admin");
+		if (args.length == 1) return Arrays.asList("help", "new", "continue", "confirm", "verify", "leave", "abandon", "calls", "patents", "view", "admin");
 		if (args.length == 2 && args[0].equalsIgnoreCase("admin")) return Collections.singletonList("status");
 		return Collections.emptyList();
 	}

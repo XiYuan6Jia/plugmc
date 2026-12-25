@@ -131,6 +131,13 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		World world = worlds.load(w.worldName);
 		if (world == null) { player.sendMessage("工坊维度不存在：" + w.id); return false; }
 		RoleStateStore.Entry existing = roles.get(player.getUniqueId());
+		if (existing != null && existing.mainSnapshot != null && player.getWorld() != null
+			&& !player.getWorld().getName().startsWith(prefix) && !player.getWorld().getName().startsWith(archivePrefix)) {
+			// 玩家此时在主服角色。丢弃旧设计的工坊快照，只用当前主服状态作为新快照，
+			// 否则 abandon 后再 new 会被旧 workshopSnapshot 卡住。
+			existing = null;
+			roles.remove(player.getUniqueId());
+		}
 		if (existing == null) {
 			PlayerRoleService.Snapshot main = PlayerRoleService.capture(player);
 			PlayerRoleService.Snapshot ws = PlayerRoleService.fresh(worlds.spawn(world));
@@ -148,7 +155,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			player.sendMessage("已继续设计 " + w.id);
 			return true;
 		}
-		player.sendMessage("你还有其他工坊角色快照未恢复，请先使用 /cloudmachine continue");
+		player.sendMessage("现在的角色状态与这个工坊不匹配，请联系管理员检查角色快照。");
 		return false;
 	}
 

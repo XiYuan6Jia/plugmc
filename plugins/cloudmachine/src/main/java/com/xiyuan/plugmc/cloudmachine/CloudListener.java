@@ -154,6 +154,10 @@ public final class CloudListener implements Listener {
 		if (w.status != WorkshopStatus.DESIGNING) { player.sendMessage("只有设计中的机器可以确认完工。"); return false; }
 		World world = plugin.worlds().load(w.worldName);
 		if (world == null) { player.sendMessage("工坊维度丢失。"); return false; }
+		// 确认时把所有区块（工坊边界内）加载，保证扫描覆盖之前未加载区块的容器与实体。
+		int minCx = Math.floorDiv(-plugin.radius(), 16), maxCx = Math.floorDiv(plugin.radius(), 16);
+		int minCz = Math.floorDiv(-plugin.radius(), 16), maxCz = Math.floorDiv(plugin.radius(), 16);
+		for (int cx = minCx; cx <= maxCx; cx++) for (int cz = minCz; cz <= maxCz; cz++) world.getChunkAt(cx, cz);
 		WorkshopScanner.Scan scan = WorkshopScanner.scan(world, 0, 0, plugin.radius());
 		if (scan.entitiesScanned() > 2000 || scan.containers() > 2000) { player.sendMessage("机器内实体/容器数量超过验证上限（2000）。"); return false; }
 		if (scan.items().isEmpty() && scan.entities().isEmpty()) { player.sendMessage("工坊是空的，没有可验证的机器。你仍可继续编辑或放弃设计。"); return false; }
@@ -233,6 +237,7 @@ public final class CloudListener implements Listener {
 			if (owner.getWorld() != null && owner.getWorld().getName().equals(w.worldName)) plugin.leaveToMain(owner);
 			owner.sendMessage("云端机器专利已结案：" + p.id + "。档案只读保存、不再运行；调用请 /cloudmachine calls create " + p.id);
 		}
+		// 结案后旧的工坊角色快照失效：玩家下次进入新建设计时会丢弃旧快照并重新保存主服状态。
 		plugin.deleteWorkshop(w, true);
 	}
 }
