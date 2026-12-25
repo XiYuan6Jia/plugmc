@@ -480,9 +480,17 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		saveState();
 		Player online = w.owner == null ? null : Bukkit.getPlayer(w.owner);
 		if (online != null) {
+			// 角色切换只发生在进出工坊维度时。玩家此时若在工坊维度内，先恢复进工坊前的主服快照再清 Entry；
+			// 若人已经在主服/其他世界（例如已正常生存很久后回来点删除），绝不能把旧 mainSnapshot 套回当前人物，
+			// 只清掉这个已废弃设计的旧 Entry，保留当前模式、背包和主世界进度。
+			boolean inside = online.getWorld() != null && w.worldName != null && w.worldName.equals(online.getWorld().getName());
 			RoleStateStore.Entry entry = roles.get(online.getUniqueId());
-			if (entry != null) { restoreMain(online, entry); dropRole(online); }
-			else if (online.getWorld() != null && online.getWorld().getName().equals(w.worldName)) online.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+			if (inside) {
+				if (entry != null) { restoreMain(online, entry); dropRole(online); }
+				else online.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+			} else if (entry != null) {
+				dropRole(online);
+			}
 		}
 		if (w.worldName != null) {
 			removeVerificationTickets(Bukkit.getWorld(w.worldName));

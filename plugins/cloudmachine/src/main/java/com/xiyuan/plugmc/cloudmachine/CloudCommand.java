@@ -119,8 +119,7 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 			} else {
 				PlayerRoleService.Snapshot ws = entry.workshopSnapshot;
 				if (ws == null) { p.sendMessage("没有找到工坊角色快照，未传送。请重新登录或联系管理员。"); return true; }
-				ws.gameMode = GameMode.SPECTATOR;
-				if (!plugin.switchToWorkshop(p, EntryGuard.SwitchKind.ENTER_VERIFY, world, () -> PlayerRoleService.apply(p, ws, world))) {
+				if (!plugin.switchToWorkshop(p, EntryGuard.SwitchKind.ENTER_VERIFY, world, () -> { ws.gameMode = GameMode.SPECTATOR; PlayerRoleService.apply(p, ws, world); })) {
 					p.sendMessage("工坊入口校验未通过，未传送。请返回主服后重试。");
 					return true;
 				}
