@@ -5,6 +5,7 @@ import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import com.xiyuan.plugmc.cloudmachine.model.*;
 import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
 import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
+import com.xiyuan.plugmc.cloudmachine.world.WorkshopDeletionPolicy;
 import com.xiyuan.plugmc.cloudmachine.world.WorkshopWorlds;
 import org.bukkit.*;
 import org.bukkit.command.*;
@@ -483,13 +484,14 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			// 角色切换只发生在进出工坊维度时。玩家此时若在工坊维度内，先恢复进工坊前的主服快照再清 Entry；
 			// 若人已经在主服/其他世界（例如已正常生存很久后回来点删除），绝不能把旧 mainSnapshot 套回当前人物，
 			// 只清掉这个已废弃设计的旧 Entry，保留当前模式、背包和主世界进度。
-			boolean inside = online.getWorld() != null && w.worldName != null && w.worldName.equals(online.getWorld().getName());
 			RoleStateStore.Entry entry = roles.get(online.getUniqueId());
-			if (inside) {
-				if (entry != null) { restoreMain(online, entry); dropRole(online); }
-				else online.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
-			} else if (entry != null) {
-				dropRole(online);
+			WorkshopDeletionPolicy.Action action = WorkshopDeletionPolicy.decide(
+				online.getWorld() == null ? null : online.getWorld().getName(), w.worldName, entry != null);
+			switch (action) {
+				case RESTORE_MAIN_THEN_DROP -> { restoreMain(online, entry); dropRole(online); }
+				case TELEPORT_FALLBACK_TO_MAIN -> online.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+				case DROP_STALE_ENTRY_ONLY -> dropRole(online);
+				case NONE -> { }
 			}
 		}
 		if (w.worldName != null) {
