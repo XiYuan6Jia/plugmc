@@ -501,6 +501,11 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 		return merchantEntries().stream().filter(e -> e.listed && e.stock > 0).toList();
 	}
 	int merchantListedCount() { return merchantShopEntries().size(); }
+	/** 收购页只展示：AI 本周决定收购（buyback=true）且本周收购额度尚未用完的项。 */
+	List<MerchantBook.Entry> merchantBuybackEntries() {
+		return merchantEntries().stream().filter(e -> e.buyback && e.buyLimit > e.boughtQty).toList();
+	}
+	int merchantBuybackCount() { return merchantBuybackEntries().size(); }
 	MerchantBook.Entry merchantEntry(String id) { return merchantService == null ? null : merchantService.entry(id); }
 	BigDecimal merchantPrice(MerchantBook.Entry e, boolean buy) { return merchantService == null || e == null ? null : merchantService.price(e, buy); }
 	BigDecimal taxFor(BigDecimal goods) { return merchantService == null ? BigDecimal.ZERO.setScale(2) : merchantService.taxFor(goods); }
@@ -654,7 +659,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 			+ " | 商品 " + (catalog == null ? 0 : catalog.catalog().size()));
 		sender.sendMessage("折扣上限 " + Math.round(config.bargain().maxDiscount() * 100) + "% | maxTicket=" + config.bargain().maxTicket() + " | 单件每日还价 " + config.bargain().offersPerItemPerDay() + " 次");
 		sender.sendMessage("店主账户: " + config.shop().accountKey() + " | 现金 " + formatMoneyText(merchantBalance())
-			+ " | 库存 " + merchantStockKinds() + " 种 / " + merchantStockUnits() + " 件 | 已上架 " + merchantListedCount() + " 种");
+			+ " | 库存 " + merchantStockKinds() + " 种 / " + merchantStockUnits() + " 件 | 已上架 " + merchantListedCount() + " 种 | 本周收购意愿 " + merchantBuybackCount() + " 种");
 		sender.sendMessage("每周复盘: " + (store.merchant().lastPriceReviewWeek().isBlank() ? "尚未进行" : store.merchant().lastPriceReviewWeek() + " · " + store.merchant().lastPriceReviewSummary()));
 	}
 
@@ -912,8 +917,8 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 			if (item == null) continue;
 			BigDecimal sell = new BigDecimal(e.sellPrice), buy = new BigDecimal(e.buyPrice);
 			sb.append(PromptBuilder.stockCatalogLine(item.id(), item.displayName(), e.stock, sell,
-				config.bargain().floorFor(sell), e.sellable ? buy : null,
-				e.sellable ? config.bargain().floorFor(buy) : null, e.sellable, item.aliases())).append("\n");
+				config.bargain().floorFor(sell), e.buyback ? buy : null,
+				e.buyback ? config.bargain().floorFor(buy) : null, e.buyback, item.aliases())).append("\n");
 			if (++count >= MAX_CATALOG_LINES) { sb.append("… 还有更多商品，请用 /sk 商店界面查看。\n"); break; }
 		}
 		return sb.toString().strip();
@@ -949,7 +954,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 		if (e == null) return null;
 		ShopkeeperConfig.Bargain b = store.config().bargain();
 		if (wanted.playerSells()) {
-			if (!e.sellable) return null;
+			if (!e.buyback) return null;
 			BigDecimal high = merchantPrice(e, false);
 			if (high == null) return null;
 			return new BigDecimal[]{b.floorFor(high), high};
@@ -983,7 +988,13 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 		if (stockEntry == null) return;
 		if (!playerSells && (!stockEntry.listed || stockEntry.stock <= 0)) { player.sendMessage(legacy("&7这件商品暂时没有上架。")); return; }
 		if (playerSells) {
-			if (!stockEntry.sellable) { player.sendMessage(legacy("&7店主不收购这项物品。")); return; }
+			if (!stockEntry.buyback) { player.sendMessage(legacy("&7店主不收购这项物品。")); return; }
+			if (stockEntry.buyLimit <= 0 || stockEntry.boughtQty + quantity > stockEntry.buyLimit) {
+				long bought = Math.max(0, stockEntry.boughtQty);
+				long limit = Math.max(0, stockEntry.buyLimit);
+				player.sendMessage(legacy("&e阿福本周只愿收这项最多 " + limit + " 件，已收 " + bought + " 件" + (limit - bought > 0 ? "，最多还能收 " + (limit - bought) + " 件。" : "，本周名额已用完。")));
+				return;
+			}
 			if (stockEntry.stock + quantity > stockEntry.maxStock) { player.sendMessage(legacy("&7店主仓库放不下这么多。")); return; }
 		} else if (stockEntry.stock < quantity) {
 			player.sendMessage(legacy("&c店主库存只剩 " + stockEntry.stock + " 个" + stockEntry.displayName + "，卖不了 " + quantity + " 个。"));

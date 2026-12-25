@@ -27,6 +27,8 @@ final class MerchantBook {
 		LinkedHashMap<String, Entry> items = new LinkedHashMap<>();
 		List<String> recentLedger = new ArrayList<>();
 		boolean listingsInitialized;
+		/** 是否已完成收购策略迁移：旧版全员自动回收只迁移一次，迁移后由 AI 每周复盘决定收购清单。 */
+		boolean buybackPolicyInitialized;
 		java.util.LinkedHashMap<String, Long> globalTradeEventsThisWeek = new java.util.LinkedHashMap<>();
 		String lastPriceReviewWeek = "";
 		String lastPriceReviewSummary = "";
@@ -40,8 +42,12 @@ final class MerchantBook {
 		String sellPrice = "0.00";
 		String buyPrice = "0.00";
 		boolean sellable;
+		/** AI 本周是否愿意收购此商品——收购的唯一权威标志。 */
+		boolean buyback;
+		/** 本周最多收购多少件（AI 给出的收购额度，服务层按 boughtQty + qty 校验）。 */
+		int buyLimit;
 		int maxStock;
-		/** 是否在购买页上架。只有 stock > 0 才允许为 true；由店主 AI 每周复盘决定。 */
+		/** AI 是否愿意出售并在购买页上架；购买页只展示 stock > 0 的条目，收购补回的库存可恢复上架。 */
 		boolean listed;
 		/** 自上次调价以来，玩家从店主买入的数量（实际交付）。 */
 		long soldQty;
@@ -164,8 +170,10 @@ final class MerchantBook {
 					entry.sellPrice = item.buyPrice().setScale(2, RoundingMode.HALF_UP).toPlainString();
 					// 收购默认价：允许店主按原价 50% 回收；实际只在有足够钱包余额时成交。
 					entry.buyPrice = item.buyPrice().multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP).toPlainString();
-					// 默认收购价为正即表示可收购；店主实际是否有现金由每笔交易再校验。
-					entry.sellable = true;
+					// 新版不再默认收购：只有每周 AI 复盘给出 buyback 的商品才收；旧 sellable 保留兼容但不再是依据。
+					entry.sellable = false;
+					entry.buyback = false;
+					entry.buyLimit = 0;
 					entry.maxStock = 2304;
 					data.items.put(item.id(), entry);
 					changed = true;
@@ -183,6 +191,7 @@ final class MerchantBook {
 		c.itemId = e.itemId; c.displayName = e.displayName; c.material = e.material; c.stock = e.stock;
 		c.sellPrice = e.sellPrice; c.buyPrice = e.buyPrice; c.sellable = e.sellable; c.maxStock = e.maxStock;
 		c.listed = e.listed; c.soldQty = e.soldQty; c.boughtQty = e.boughtQty;
+		c.buyback = e.buyback; c.buyLimit = e.buyLimit;
 		return c;
 	}
 
@@ -196,14 +205,23 @@ final class MerchantBook {
 		}
 	}
 
-	/** 每次改库存后调用：库存归零的商品必须立刻下架，AI 复盘时不会把零库存重新上架。 */
+	/** 旧版维护钩子：库存变动不再清 listed（listed 是 AI 愿意出售的意图，购买页自己按 stock > 0 过滤）。 */
 	void enforceListings() {
+		// 保留方法签名兼容旧调用方；不再修改 listed。
+	}
+
+	/** 旧数据升级：关闭旧版全员自动回收，清空上周复盘标记以促使 AI 尽快重新输出本周收购清单。只执行一次。 */
+	void migrateBuybacks() {
 		synchronized (lock) {
-			boolean changed = false;
+			if (data.buybackPolicyInitialized) return;
 			for (Entry e : data.items.values()) {
-				if (e.stock <= 0 && e.listed) { e.listed = false; changed = true; }
+				e.sellable = false;
+				e.buyback = false;
+				e.buyLimit = 0;
 			}
-			if (changed) saveLocked();
+			data.lastPriceReviewWeek = "";
+			data.buybackPolicyInitialized = true;
+			saveLocked();
 		}
 	}
 
@@ -218,17 +236,44 @@ final class MerchantBook {
 	}
 	String lastPriceReviewSummary() { synchronized (lock) { return data.lastPriceReviewSummary == null ? "" : data.lastPriceReviewSummary; } }
 
-	/** AI 每周复盘应用：只设置 listed=true 且 stock>0 的项，价格由调用方校验范围。 */
+	/** 兼容旧测试的 4 参入口：不收购任何商品。 */
 	boolean applyPriceReview(String week, Map<String, java.math.BigDecimal[]> prices, java.util.Set<String> listedIds, String summary) {
+		return applyPriceReview(week, prices, listedIds, java.util.Collections.emptyMap(), summary);
+	}
+
+	/**
+	 * AI 每周复盘应用：listed 表示 AI 愿意出售（与库存无关，购买页按 stock>0 过滤）；
+	 * buybacks 是本周收购清单，只有清单内的商品才 buyback=true 并带 buyLimit/sell/buy。
+	 * 价格由调用方校验范围；本周成交计数与全局成交事件清零。
+	 */
+	boolean applyPriceReview(String week, Map<String, java.math.BigDecimal[]> prices, java.util.Set<String> listedIds, Map<String, WeeklyReview.Buyback> buybacks, String summary) {
 		synchronized (lock) {
-			for (Entry e : data.items.values()) e.listed = listedIds != null && listedIds.contains(e.itemId) && e.stock > 0;
+			for (Entry e : data.items.values()) {
+				e.listed = listedIds != null && listedIds.contains(e.itemId);
+				e.buyback = false;
+				e.buyLimit = 0;
+				e.sellable = false;
+			}
 			if (prices != null) {
 				for (Map.Entry<String, java.math.BigDecimal[]> p : prices.entrySet()) {
 					Entry e = data.items.get(p.getKey());
-					if (e == null || e.stock <= 0 || !e.listed) continue;
+					if (e == null) continue;
 					java.math.BigDecimal[] v = p.getValue();
 					if (v != null && v.length >= 2 && v[0] != null && v[0].signum() > 0) e.sellPrice = v[0].setScale(2, RoundingMode.HALF_UP).toPlainString();
 					if (v != null && v.length >= 2 && v[1] != null && v[1].signum() > 0) e.buyPrice = v[1].setScale(2, RoundingMode.HALF_UP).toPlainString();
+				}
+			}
+			if (buybacks != null) {
+				for (Map.Entry<String, WeeklyReview.Buyback> b : buybacks.entrySet()) {
+					Entry e = data.items.get(b.getKey());
+					WeeklyReview.Buyback v = b.getValue();
+					if (e == null || v == null) continue;
+					e.buyback = true;
+					e.buyLimit = Math.max(1, Math.min(64, v.limit()));
+					if (v.buy() != null && v.buy().signum() > 0) e.buyPrice = v.buy().setScale(2, RoundingMode.HALF_UP).toPlainString();
+					if (v.sell() != null && v.sell().signum() > 0) e.sellPrice = v.sell().setScale(2, RoundingMode.HALF_UP).toPlainString();
+					e.sellable = true;
+					e.listed = true;
 				}
 			}
 			for (Entry e : data.items.values()) { e.soldQty = 0; e.boughtQty = 0; }
@@ -322,7 +367,6 @@ final class MerchantBook {
 			Entry e = data.items.get(id);
 			if (e == null || amount <= 0 || e.stock < amount) return false;
 			e.stock -= amount;
-			if (e.stock <= 0) e.listed = false;
 			saveLocked();
 			return true;
 		}
@@ -345,7 +389,6 @@ final class MerchantBook {
 			if (e == null) return;
 			if (sellPrice != null && sellPrice.signum() > 0) e.sellPrice = sellPrice.setScale(2, RoundingMode.HALF_UP).toPlainString();
 			if (buyPrice != null && buyPrice.signum() > 0) e.buyPrice = buyPrice.setScale(2, RoundingMode.HALF_UP).toPlainString();
-			if (buyPrice != null) e.sellable = buyPrice.signum() > 0;
 			saveLocked();
 		}
 	}

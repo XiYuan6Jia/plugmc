@@ -2,7 +2,7 @@ plugins {
 	java
 }
 
-version = "0.4.1"
+version = "0.5.0"
 
 dependencies {
 	compileOnly(project(":plugins:economy"))

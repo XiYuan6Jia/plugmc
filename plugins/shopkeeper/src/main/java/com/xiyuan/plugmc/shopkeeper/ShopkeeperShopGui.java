@@ -47,7 +47,7 @@ final class ShopkeeperShopGui implements Listener {
 			"&7店主现金：&e" + plugin.formatMoney(plugin.merchantBalance()),
 			"&7店主库存：&f" + plugin.merchantStockKinds() + " 种 / " + plugin.merchantStockUnits() + " 件")));
 		set(h, 10, Material.EMERALD, "&a我要买", List.of("&7按默认价直接购买", "&8点击浏览出售品"), (p,c) -> openBuy(p, 0));
-		set(h, 12, Material.HOPPER, "&6我要卖", List.of("&7按默认价把物品卖给店主", "&8店主只会收他买得起的"), (p,c) -> openSell(p, 0));
+		set(h, 12, Material.HOPPER, "&6我要卖", List.of("&7只展示阿福本周愿意收购的、有销路的货物", "&8按商定收购价直接卖，每周收购件数有限"), (p,c) -> openSell(p, 0));
 		set(h, 14, Material.BOOK, "&e讨价还价", List.of("&7先浏览商品，或直接聊天：", "&f/sk 我要买 8 个火把，每件0.85金币", "&7店主会在库存和底线内还价", "&7确认前不会扣款"), (p,c) -> { p.closeInventory(); p.sendMessage(LEGACY.deserialize("&e直接输入 /sk 我想买 <数量> 个 <商品>，每件 <价格> 金币，行吗？")); });
 		set(h, 16, Material.CHEST, "&b我的背包", List.of("&7查看余额和可卖物品"), (p,c) -> { p.closeInventory(); p.performCommand("sk sell"); });
 		set(h, 22, Material.BARRIER, "&c关闭", List.of(), (p,c) -> p.closeInventory());
@@ -58,7 +58,7 @@ final class ShopkeeperShopGui implements Listener {
 	void openSell(Player player, int page) { openList(player, "sell", page); }
 
 	private void openList(Player player, String mode, int page) {
-		List<MerchantBook.Entry> entries = mode.equals("buy") ? plugin.merchantShopEntries() : plugin.merchantEntries();
+		List<MerchantBook.Entry> entries = mode.equals("buy") ? plugin.merchantShopEntries() : plugin.merchantBuybackEntries();
 		int pageCount = Math.max(1, (entries.size() + PAGE_SIZE - 1) / PAGE_SIZE);
 		int current = Math.max(0, Math.min(page, pageCount - 1));
 		Holder h = new Holder("&8" + (mode.equals("buy") ? "阿福卖场" : "阿福收购") + " &7" + (current + 1) + "/" + pageCount, 6);
@@ -76,10 +76,11 @@ final class ShopkeeperShopGui implements Listener {
 				lore.add("&7店主库存：&f" + e.stock + " &7个");
 				lore.add("&8店主本周推荐上架 · 点击查看");
 			} else {
-				lore.add("&7店主默认回收：&e" + plugin.formatMoney(per) + " &7/ 个");
+				long remaining = Math.max(0, e.buyLimit - e.boughtQty);
+				lore.add("&7商定收购价：&e" + plugin.formatMoney(per) + " &7/ 个");
+				lore.add("&7本周还可收：&e" + remaining + " &7件 &8(上限 " + Math.max(0, e.buyLimit) + " / 已收 " + Math.max(0, e.boughtQty) + ")");
 				lore.add("&7店主现金：&e" + plugin.formatMoney(plugin.merchantBalance()));
 				lore.add("&7背包中：&f" + plugin.countPlayerItem(player, e.itemId) + " 个");
-				lore.add("&7店主收购后库存上限：" + e.maxStock);
 				lore.add("&8点击查看详情");
 			}
 			set(h, i, materialOf(e), "&f" + e.displayName + " &8(" + e.itemId + ")", lore, (p,c) -> openItem(p, e.itemId, mode, current));
@@ -90,6 +91,9 @@ final class ShopkeeperShopGui implements Listener {
 		if (current + 1 < pageCount) set(h, 53, Material.ARROW, "&e下一页", List.of(), (p,c) -> openList(p, mode, current + 1));
 		else clear(h, 53);
 		set(h, 48, Material.GOLD_INGOT, "&6店主钱包：&e" + plugin.formatMoney(plugin.merchantBalance()), List.of("&7和店主交易会真实扣款/入账"), null);
+		if (mode.equals("sell") && entries.isEmpty()) {
+			set(h, 22, Material.BARRIER, "&c阿福本周不收购", List.of("&7他只收有把握转卖赚钱的货，不好卖的货不收"), null);
+		}
 		player.openInventory(h.inventory);
 	}
 
@@ -114,11 +118,15 @@ final class ShopkeeperShopGui implements Listener {
 				if (e.stock >= 64) set(h, 22, Material.LIME_STAINED_GLASS_PANE, "&a买 64 个", buyLore(player, e, 64), (p,c) -> directBuy(p, itemId, 64)); else clear(h, 22);
 			}
 		} else {
-			if (!e.sellable) set(h, 20, Material.BARRIER, "&8店主不收购这项", List.of("&7这项没有默认收购价"), null);
-			else {
+			long remaining = Math.max(0, e.buyLimit - e.boughtQty);
+			if (!e.buyback) {
+				set(h, 20, Material.BARRIER, "&c阿福本周不收购", List.of("&7他只收有把握转卖赚钱的货", "&8不好卖、没有销路的货不收"), null);
+			} else if (remaining <= 0) {
+				set(h, 20, Material.BARRIER, "&c本周收购名额已用完", List.of("&7这项本周最多收 " + Math.max(0, e.buyLimit) + " 件，已收 " + Math.max(0, e.boughtQty) + " 件", "&8等下周复盘后额度会重置"), null);
+			} else {
 				set(h, 20, Material.RED_STAINED_GLASS_PANE, "&6卖 1 个", sellLore(player, e, 1), (p,c) -> directSell(p, itemId, 1));
-				set(h, 21, Material.RED_STAINED_GLASS_PANE, "&6卖 16 个", sellLore(player, e, 16), (p,c) -> directSell(p, itemId, 16));
-				set(h, 22, Material.RED_STAINED_GLASS_PANE, "&6卖 64 个", sellLore(player, e, 64), (p,c) -> directSell(p, itemId, 64));
+				if (remaining >= 16) set(h, 21, Material.RED_STAINED_GLASS_PANE, "&6卖 16 个", sellLore(player, e, 16), (p,c) -> directSell(p, itemId, 16)); else clear(h, 21);
+				if (remaining >= 64) set(h, 22, Material.RED_STAINED_GLASS_PANE, "&6卖 64 个", sellLore(player, e, 64), (p,c) -> directSell(p, itemId, 64)); else clear(h, 22);
 			}
 		}
 		set(h, 30, Material.BOOK, "&e讨价还价", List.of("&7在聊天栏提出你的价格", "&7店主会在底线和库存内还价", "&7点击后输入数量/价"), (p,c) -> startBargain(p, e, buy));
@@ -185,8 +193,11 @@ final class ShopkeeperShopGui implements Listener {
 	private List<String> sellLore(Player p, MerchantBook.Entry e, int qty) {
 		BigDecimal gross = plugin.merchantPrice(e, false).multiply(BigDecimal.valueOf(qty));
 		BigDecimal tax = plugin.taxFor(gross);
-		return List.of("&7货款 &e" + plugin.formatMoney(gross) + " &7- 税 " + plugin.formatMoney(tax),
-			"&7到手 &e" + plugin.formatMoney(gross.subtract(tax)), "&7背包 &f" + plugin.countPlayerItem(p, e.itemId) + " 个", "&8默认价，点击直接成交");
+		long remaining = Math.max(0, e.buyLimit - e.boughtQty);
+		return List.of("&7商定收购价：&e" + plugin.formatMoney(plugin.merchantPrice(e, false)) + " &7/ 个",
+			"&7货款 &e" + plugin.formatMoney(gross) + " &7- 税 " + plugin.formatMoney(tax),
+			"&7到手 &e" + plugin.formatMoney(gross.subtract(tax)), "&7背包 &f" + plugin.countPlayerItem(p, e.itemId) + " 个",
+			"&7本周还可收 &e" + remaining + " &7件", "&8按商定收购价，点击直接成交");
 	}
 
 	private static Material materialOf(MerchantBook.Entry e) {

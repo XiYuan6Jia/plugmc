@@ -59,6 +59,8 @@ final class MerchantService {
 				plugin.getLogger().info("店主首次配给库存 " + granted + " 件（仅此一次，不会凭空补货）");
 			}
 			book.migrateListings();
+			// 迁移后旧版全员自动回收立即关闭；在 AI 重新给出本周收购清单前 buyback 均为 false。
+			book.migrateBuybacks();
 		} catch (RuntimeException exception) {
 			plugin.getLogger().warning("店主账户/初始库存初始化失败: " + exception.getClass().getSimpleName() + ": " + exception.getMessage());
 		}
@@ -162,13 +164,15 @@ final class MerchantService {
 		return new ShopkeeperPlugin.TradeOutcome(true, msg, itemId, delivered, unit);
 	}
 
-	/** 玩家把物品卖给店主：必须背包真的有这些普通物品，店主钱包真的有 gross（含税从货款扣）。 */
+	/** 玩家把物品卖给店主：仅当本周 AI 收购清单包含该商品且未超本周收购额度，且背包确有这些普通物品、店主钱包确有 gross（含税从货款扣）。 */
 	ShopkeeperPlugin.TradeOutcome sell(Player player, String itemId, int wantedQty, BigDecimal unitPrice, String ledgerReason) {
 		if (!ready() || player == null) return fail("店铺暂未开放");
 		MerchantBook.Entry e = entry(itemId); if (e == null) return fail("没有这件商品");
-		if (!e.sellable || e.buyPrice == null || new BigDecimal(e.buyPrice).signum() <= 0) return fail("店主不收购 " + e.displayName);
+		if (!e.buyback) return fail("阿福本周没有决定收购「" + e.displayName + "」。他只收有把握转卖赚钱的货。");
 		if (unitPrice == null || unitPrice.signum() <= 0) return fail("价格无效");
 		int qty = Math.max(1, Math.min(wantedQty, 2304)); if (wantedQty > qty) return fail("单次数量过多");
+		if (e.buyLimit <= 0 || e.boughtQty + qty > e.buyLimit) return fail("阿福本周愿意收购「" + e.displayName + "」最多 " + e.buyLimit + " 件，已收 " + e.boughtQty + " 件。");
+		if (e.buyPrice == null || new BigDecimal(e.buyPrice).signum() <= 0) return fail("价格无效");
 		if (e.stock + qty > e.maxStock) return fail("店主仓库放不下这么多 " + e.displayName);
 		int owned = countPlayerItem(player, itemId);
 		if (owned < qty) return fail("你背包里只有 " + owned + " 个 " + e.displayName);
