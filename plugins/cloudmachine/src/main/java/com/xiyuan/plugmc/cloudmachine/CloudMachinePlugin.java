@@ -63,6 +63,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 					try {
 						World wd = worlds.load(w.worldName);
 						if (wd == null) { w.failReason = "启动时验证世界缺失"; getLogger().warning("验证世界缺失：" + w.worldName); }
+						else if (wd.getName().startsWith(prefix)) addVerificationTickets(wd);
 					} catch (RuntimeException ex) { getLogger().warning("恢复验证世界失败 " + w.worldName + "：" + ex.getMessage()); }
 				}
 			}
@@ -140,6 +141,8 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			return true;
 		}
 		if (existing.workshopSnapshot != null && w.worldName.equals(existing.workshopSnapshot.worldName)) {
+			existing.mainSnapshot = PlayerRoleService.capture(player);
+			roles.save();
 			PlayerRoleService.apply(player, existing.workshopSnapshot, world);
 			player.setGameMode(GameMode.CREATIVE);
 			player.sendMessage("已继续设计 " + w.id);
@@ -154,18 +157,43 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		if (main == null) { roles.remove(player.getUniqueId()); roles.save(); return; }
 		World world = Bukkit.getWorld(main.worldName == null ? "" : main.worldName);
 		if (world == null) world = Bukkit.getWorlds().get(0);
+		PlayerRoleService.apply(player, main, world);
+		// 保留 Entry（和 workshopSnapshot），这样断线/退出后再 continue 仍能回到同一台设计。
+		// 同时刷新主服快照为恢复后的实际状态，玩家在主服继续活动后下一次进入工坊会保存最新主服状态。
+		entry.mainSnapshot = PlayerRoleService.capture(player);
+		roles.save();
+		player.sendMessage("已退出工坊，主服角色状态已恢复");
+	}
+
+	void dropRole(Player player) {
 		roles.remove(player.getUniqueId());
 		roles.save();
-		PlayerRoleService.apply(player, main, world);
-		player.sendMessage("已退出工坊，主服角色状态已恢复");
+	}
+
+	/** 加载验证世界周围的插件区块票据，保证玩家下线后机器仍被服务器 tick；注销时移除。 */
+	void addVerificationTickets(World world) {
+		if (world == null) return;
+		int minCx = Math.floorDiv(-radius, 16), maxCx = Math.floorDiv(radius, 16);
+		int minCz = Math.floorDiv(-radius, 16), maxCz = Math.floorDiv(radius, 16);
+		for (int cx = minCx; cx <= maxCx; cx++) for (int cz = minCz; cz <= maxCz; cz++) world.addPluginChunkTicket(cx, cz, this);
+	}
+
+	void removeVerificationTickets(World world) {
+		if (world == null) return;
+		int minCx = Math.floorDiv(-radius, 16), maxCx = Math.floorDiv(radius, 16);
+		int minCz = Math.floorDiv(-radius, 16), maxCz = Math.floorDiv(radius, 16);
+		for (int cx = minCx; cx <= maxCx; cx++) for (int cz = minCz; cz <= maxCz; cz++) world.removePluginChunkTicket(cx, cz, this);
 	}
 
 	void leaveToMain(Player player) {
 		String leftWorld = player.getWorld() == null ? null : player.getWorld().getName();
 		RoleStateStore.Entry entry = roles.get(player.getUniqueId());
 		if (entry == null) { player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation()); return; }
+		saveWorkshopRole(player);
 		restoreMain(player, entry);
 		if (leftWorld != null && leftWorld.startsWith(archivePrefix)) {
+			// 专利档案只是临时只读查看，清掉临时工坊快照，避免占用玩家下一次设计名额。
+			dropRole(player);
 			boolean anyLeft = false;
 			for (Player online : Bukkit.getOnlinePlayers()) if (online.getWorld() != null && leftWorld.equals(online.getWorld().getName())) { anyLeft = true; break; }
 			if (!anyLeft) worlds.unload(leftWorld, false);
@@ -204,6 +232,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 
 	boolean deleteWorkshop(Workshop w, boolean archive) {
 		if (archive) {
+			removeVerificationTickets(Bukkit.getWorld(w.worldName));
 			// 档案已复制到独立的 cloudmachine_archive_<id> 世界；专利档案不删除。
 			// 原工坊世界在通过验证前已卸载，删除它使旧机器不再运行，也不会作为普通存档残留。
 			if (w.worldName != null && Bukkit.getWorld(w.worldName) != null) worlds.unload(w.worldName, true);
@@ -218,10 +247,11 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		Player online = w.owner == null ? null : Bukkit.getPlayer(w.owner);
 		if (online != null) {
 			RoleStateStore.Entry entry = roles.get(online.getUniqueId());
-			if (entry != null) restoreMain(online, entry);
+			if (entry != null) { restoreMain(online, entry); dropRole(online); }
 			else if (online.getWorld() != null && online.getWorld().getName().equals(w.worldName)) online.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
 		}
 		if (w.worldName != null) {
+			removeVerificationTickets(Bukkit.getWorld(w.worldName));
 			worlds.unload(w.worldName, true);
 			worlds.delete(w.worldName, prefix);
 		}
@@ -230,19 +260,29 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	}
 
 	void onPlayerQuit(Player player) {
-		// 断线只是退出工坊：保留主服快照和工坊快照，等下次上线先恢复主服；玩家重新 continue 时再回工坊。
+		// 断线只是退出工坊：保留主服与工坊两份快照；在退出事件里立即把主服角色写回玩家对象，防止服务器保存创造模式/工坊物品到主服。
+		String leftWorld = player.getWorld() == null ? null : player.getWorld().getName();
 		saveWorkshopRole(player);
+		RoleStateStore.Entry entry = roles.get(player.getUniqueId());
+		if (entry != null && entry.mainSnapshot != null) restoreMain(player, entry);
+		if (leftWorld != null && leftWorld.startsWith(archivePrefix)) {
+			dropRole(player);
+			Bukkit.getScheduler().runTask(this, () -> unloadArchiveIfEmpty(leftWorld));
+		}
+	}
+
+	void unloadArchiveIfEmpty(String worldName) {
+		if (worldName == null || !worldName.startsWith(archivePrefix)) return;
+		for (Player online : Bukkit.getOnlinePlayers()) if (online.getWorld() != null && worldName.equals(online.getWorld().getName())) return;
+		World w = Bukkit.getWorld(worldName);
+		if (w != null) worlds.unload(worldName, false);
 	}
 
 	void onPlayerJoin(Player player) {
 		RoleStateStore.Entry entry = roles.get(player.getUniqueId());
 		if (entry == null) return;
-		// 断线后服务器可能把角色留在工坊世界；重连先恢复主服，不让工坊创造角色直接回主服。
-		// 延迟 2 tick，确保 PlayerJoinEvent 后 Paper 的世界同步已结束。
-		Bukkit.getScheduler().runTaskLater(this, () -> {
-			RoleStateStore.Entry current = roles.get(player.getUniqueId());
-			if (current != null && current.mainSnapshot != null && player.isOnline()) restoreMain(player, current);
-		}, 2L);
+		// 断线/崩溃/重启后 Bukkit 可能从世界存档把角色加载为工坊创造角色；上线事件立即恢复主服，避免主服被盗刷。
+		if (entry.mainSnapshot != null) restoreMain(player, entry);
 	}
 
 	public List<Patent> patentsOf(UUID owner) {

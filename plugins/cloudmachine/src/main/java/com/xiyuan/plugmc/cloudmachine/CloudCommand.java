@@ -278,7 +278,10 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 			plugin.roles().put(p.getUniqueId(), new RoleStateStore.Entry(main, ws));
 			plugin.roles().save();
 		} else if (entry.workshopSnapshot != null) entry.workshopSnapshot.worldName = worldName;
-		PlayerRoleService.apply(p, PlayerRoleService.fresh(plugin.worlds().spawn(world)), world);
+		PlayerRoleService.Snapshot archive = PlayerRoleService.fresh(plugin.worlds().spawn(world));
+		archive.gameMode = GameMode.SPECTATOR;
+		archive.worldName = worldName;
+		PlayerRoleService.apply(p, archive, world);
 		p.setGameMode(GameMode.SPECTATOR);
 		p.sendMessage("已进入专利 " + pat.id + " 的只读档案，仅旁观查看；/cloudmachine leave 返回主服。");
 		return true;

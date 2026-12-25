@@ -172,6 +172,7 @@ public final class CloudListener implements Listener {
 		w.baselineEntityCount = scan.entitiesScanned();
 		w.externalInput = new LinkedHashMap<>();
 		w.externalOutput = new LinkedHashMap<>();
+		plugin.addVerificationTickets(world);
 		plugin.service().markDirty();
 		plugin.saveState();
 		RoleStateStore.Entry entry = plugin.roles().get(player.getUniqueId());

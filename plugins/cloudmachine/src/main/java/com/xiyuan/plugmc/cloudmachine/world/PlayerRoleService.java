@@ -87,13 +87,17 @@ public final class PlayerRoleService {
 
 	public static void apply(Player player, Snapshot s, World world) {
 		if (player == null || s == null || world == null) throw new IllegalArgumentException("角色快照/世界为空");
-		// 先解码完整，保证不会出现恢复途中半套背包。
-		ItemStack[] storage = decode(s.storage, 41);
-		ItemStack[] armor = decode(s.armor, 4);
-		ItemStack[] extra = decode(s.extra, 1);
+		// setStorageContents 的契约是数组长度不得超过底层 storage 槽数（不能无条件扩成 41）。
+		// 先让 Bukkit 给出当前角色允许的长度（一般 storage=41、armor=4、extra=1、末影=27），
+		// 超出目标槽数的旧快照才会截断，不足的补 null。
+		ItemStack[] storage = decode(s.storage, player.getInventory().getStorageContents().length);
+		ItemStack[] armor = decode(s.armor, player.getInventory().getArmorContents().length);
+		ItemStack[] extra = decode(s.extra, Math.max(1, player.getInventory().getExtraContents().length));
 		ItemStack[] ender = decode(s.enderChest, 27);
 		player.setGameMode(s.gameMode == null ? GameMode.SURVIVAL : s.gameMode);
 		player.teleport(s.location(world));
+		// 清空工坊角色全部槽位，防止上一个角色残留。
+		player.getInventory().clear();
 		player.getInventory().setStorageContents(storage);
 		player.getInventory().setArmorContents(armor);
 		player.getInventory().setExtraContents(extra);
