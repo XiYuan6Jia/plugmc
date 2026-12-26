@@ -107,11 +107,11 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 
 	/** 读取验证排程配置；旧 verify.min-hours 自动迁移为 60 分钟 / 20 分钟并写回。 */
 	private VerificationSchedule loadSchedule() {
-		// 必须用 contains(key, false) 只看磁盘配置（忽略 saveDefaultConfig 合并进来的内置默认值），
+		// 必须用 contains(key, true) 只看磁盘配置（ignoreDefault=true 才会忽略 saveDefaultConfig 合并进来的内置默认值），
 		// 否则旧 config.yml 会被误判为已经写了新键，永远不触发迁移写回。
-		Object total = getConfig().contains(WorkshopConfig.VERIFY_TOTAL_KEY, false) ? getConfig().get(WorkshopConfig.VERIFY_TOTAL_KEY) : null;
-		Object interval = getConfig().contains(WorkshopConfig.VERIFY_INTERVAL_KEY, false) ? getConfig().get(WorkshopConfig.VERIFY_INTERVAL_KEY) : null;
-		Object legacy = getConfig().contains(WorkshopConfig.LEGACY_MIN_HOURS_KEY, false) ? getConfig().get(WorkshopConfig.LEGACY_MIN_HOURS_KEY) : null;
+		Object total = getConfig().contains(WorkshopConfig.VERIFY_TOTAL_KEY, true) ? getConfig().get(WorkshopConfig.VERIFY_TOTAL_KEY) : null;
+		Object interval = getConfig().contains(WorkshopConfig.VERIFY_INTERVAL_KEY, true) ? getConfig().get(WorkshopConfig.VERIFY_INTERVAL_KEY) : null;
+		Object legacy = getConfig().contains(WorkshopConfig.LEGACY_MIN_HOURS_KEY, true) ? getConfig().get(WorkshopConfig.LEGACY_MIN_HOURS_KEY) : null;
 		WorkshopConfig.ScheduleResolution resolution = WorkshopConfig.resolveSchedule(total, interval, legacy);
 		if (resolution.warning() != null) getLogger().warning(resolution.warning());
 		if (resolution.rewriteConfig()) {
@@ -132,9 +132,9 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	 * 统一迁移写回 chunk-side=4 并移除旧键，避免旧 128 继续制造 256 格边界。
 	 */
 	private WorkshopGeometry loadGeometry() {
-		boolean has = getConfig().contains(WorkshopConfig.CHUNK_SIDE_KEY, false);
+		boolean has = getConfig().contains(WorkshopConfig.CHUNK_SIDE_KEY, true);
 		Object raw = has ? getConfig().get(WorkshopConfig.CHUNK_SIDE_KEY) : null;
-		Object legacy = getConfig().contains(WorkshopConfig.LEGACY_SIZE_KEY, false) ? getConfig().get(WorkshopConfig.LEGACY_SIZE_KEY) : null;
+		Object legacy = getConfig().contains(WorkshopConfig.LEGACY_SIZE_KEY, true) ? getConfig().get(WorkshopConfig.LEGACY_SIZE_KEY) : null;
 		WorkshopConfig.Resolution resolution = WorkshopConfig.resolve(has, raw, legacy);
 		if (resolution.warning() != null) getLogger().warning(resolution.warning());
 		if (resolution.rewriteConfig()) {
