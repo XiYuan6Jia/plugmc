@@ -2,7 +2,9 @@ package com.xiyuan.plugmc.cloudmachine;
 
 import com.xiyuan.plugmc.cloudmachine.core.WorkshopConfig;
 import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
+import com.xiyuan.plugmc.cloudmachine.core.VerificationSchedule;
 import com.xiyuan.plugmc.cloudmachine.model.*;
+import com.xiyuan.plugmc.cloudmachine.verify.WorkshopScanner;
 import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
 import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
 import com.xiyuan.plugmc.cloudmachine.world.WorkshopDeletionPolicy;
@@ -36,8 +38,10 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	/** 逐玩家的同步角色切换授权与代次：只有正在 apply 的玩家/目标世界被放行，其他玩家与后续传送一律拦截。 */
 	private EntryGuard entryGuard;
 	private int floorY = 64;
-	private int minHours = 3;
+	private VerificationSchedule schedule = VerificationSchedule.defaults();
 	private double maxCv = 0.35;
+	/** 当前是否允许 Paper 空服自动暂停；null 表示尚未向服务器登记。 */
+	private Boolean pausingAllowed;
 
 	@Override public void onEnable() {
 		try {
@@ -47,7 +51,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			entryGuard = new EntryGuard(prefix, archivePrefix);
 			geometry = loadGeometry();
 			floorY = getConfig().getInt("workshop.flat.floor-y", floorY);
-			minHours = Math.max(1, getConfig().getInt("verify.min-hours", minHours));
+			schedule = loadSchedule();
 			maxCv = Math.max(0.0, getConfig().getDouble("verify.max-cv", maxCv));
 			this.store = new CloudStore(this);
 			this.service = new CloudService(store, store.load());
@@ -72,7 +76,6 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			// 启动恢复：先统一收敛进行中/验证中工坊的几何口径，再重载仍有效的验证世界（只按服务器时钟续测）。
 			for (Workshop w : service.state().workshops.values()) {
 				if (w.status == WorkshopStatus.DESIGNING || w.status == WorkshopStatus.VERIFYING) adoptGeometryOnLoad(w);
-				migrateHourlyVerification(w);
 				// 启动诊断：Paper 26.3 的工坊维度在 <level>/dimensions/minecraft/<world>，
 				// 不再位于旧 world-container 直接子目录；明确记录找到的存档目录，避免重启后静默丢机器。
 				if ((w.status == WorkshopStatus.DESIGNING || w.status == WorkshopStatus.VERIFYING) && w.worldName != null) {
@@ -80,43 +83,45 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 					if (dir.isPresent()) getLogger().info("工坊 " + w.id + " 存档目录：" + dir.get());
 					else getLogger().warning("工坊 " + w.id + " 的存档目录不存在：" + worlds.folders().targetDir(w.worldName));
 				}
-				if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) continue;
 				try {
-					World wd = worlds.load(w.worldName);
-					if (wd == null) { w.failReason = "启动时验证世界缺失"; getLogger().warning("验证世界缺失：" + w.worldName); }
-					else if (wd.getName().startsWith(prefix)) addVerificationTickets(wd);
+					if (w.status == WorkshopStatus.VERIFYING && w.verificationActive) {
+						World wd = worlds.load(w.worldName);
+						if (wd == null) { w.failReason = "启动时验证世界缺失"; getLogger().warning("验证世界缺失：" + w.worldName); }
+						else if (!schedule.matches(w.verifyTotalMinutes, w.verifyIntervalMinutes)) {
+							// 采样排程升级（旧：3 小时每整点；新：默认 60 分钟每 20 分钟）后不能沿用旧基线；
+							// 保留记录/建筑/世界，自动在当前服务器时钟重新采集基线并提交，无需玩家在线确认。
+							resubmitVerification(w, wd, "验证排程升级为总 " + schedule.totalMinutes() + " 分钟、每 " + schedule.intervalMinutes() + " 分钟采样一次");
+						} else if (wd.getName().startsWith(prefix)) addVerificationTickets(wd);
+					}
 				} catch (RuntimeException ex) { getLogger().warning("恢复验证世界失败 " + w.worldName + "：" + ex.getMessage()); }
 			}
 			saveState();
+			syncPausePolicy();
 			clockTask = getServer().getScheduler().runTaskTimer(this, this::tickClock, 20L, 20L);
-			getLogger().info("云端机器 已启用（工坊世界前缀 " + prefix + "，采样最小 " + minHours + " 小时）");
+			getLogger().info("云端机器 已启用（工坊世界前缀 " + prefix + "，验证 " + schedule.totalMinutes() + " 分钟、每 " + schedule.intervalMinutes() + " 分钟采样一次，共 " + schedule.sampleCount() + " 次）");
 		} catch (RuntimeException e) {
 			getLogger().severe("云端机器启动失败：" + e.getMessage());
 			throw e;
 		}
 	}
 
-	/**
-	 * 验证采样规则升级（整点每小时快照 + 逐小时均值）时，旧版没有 hourlySnapshots 的 VERIFYING 设计
-	 * 不能用旧总差混进新算法。保留记录/世界/建筑，退回 DESIGNING 并提示重新确认；新数据有逐小时快照则不动。
-	 */
-	boolean migrateHourlyVerification(Workshop w) {
-		if (w == null || w.status != WorkshopStatus.VERIFYING || !w.verificationActive) return false;
-		if (w.hourlySnapshots != null && !w.hourlySnapshots.isEmpty()) return false;
-		w.status = WorkshopStatus.DESIGNING;
-		w.verificationActive = false;
-		w.sealedAt = 0;
-		w.verificationStartMs = 0;
-		w.verificationStartClockMillis = 0;
-		w.lastVerifiedHour = -1;
-		w.hourlySnapshots = new ArrayList<>();
-		w.hourlyDeltas = new ArrayList<>();
-		w.failReason = "验证采样规则已升级为服务器每小时采样取平均，请检查机器后重新确认验证（旧记录与建筑保留）。";
-		Player owner = w.owner == null ? null : Bukkit.getPlayer(w.owner);
-		if (owner != null) owner.sendMessage("§e验证采样方式已升级为每小时采样并取平均；原验证需重新确认，设计与建筑完整保留。请检查后点确认完工。");
-		service.markDirty();
-		getLogger().info("工坊 " + w.id + " 的旧版验证退回 DESIGNING（逐小时采样升级）；记录与建筑保留");
-		return true;
+	/** 读取验证排程配置；旧 verify.min-hours 自动迁移为 60 分钟 / 20 分钟并写回。 */
+	private VerificationSchedule loadSchedule() {
+		Object total = getConfig().get(WorkshopConfig.VERIFY_TOTAL_KEY);
+		Object interval = getConfig().get(WorkshopConfig.VERIFY_INTERVAL_KEY);
+		Object legacy = getConfig().get(WorkshopConfig.LEGACY_MIN_HOURS_KEY);
+		WorkshopConfig.ScheduleResolution resolution = WorkshopConfig.resolveSchedule(total, interval, legacy);
+		if (resolution.warning() != null) getLogger().warning(resolution.warning());
+		if (resolution.rewriteConfig()) {
+			getConfig().set(WorkshopConfig.VERIFY_TOTAL_KEY, resolution.schedule().totalMinutes());
+			getConfig().set(WorkshopConfig.VERIFY_INTERVAL_KEY, resolution.schedule().intervalMinutes());
+			getConfig().set(WorkshopConfig.LEGACY_MIN_HOURS_KEY, null);
+			if (!getConfig().contains("verify.max-cv")) getConfig().set("verify.max-cv", maxCv);
+			getConfig().set("config-version", WorkshopConfig.CONFIG_VERSION);
+			saveConfig();
+			if (resolution.legacyIgnored()) getLogger().info("旧配置 verify.min-hours=" + legacy + " 已迁移为验证总 " + resolution.schedule().totalMinutes() + " 分钟、每 " + resolution.schedule().intervalMinutes() + " 分钟采样");
+		}
+		return resolution.schedule();
 	}
 
 	/**
@@ -198,7 +203,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	CloudCommand commands() { return commands; }
 	CloudPrompts prompts() { return prompts; }
 	WorkshopGeometry geometry() { return geometry; }
-	int minHours() { return minHours; }
+	VerificationSchedule schedule() { return schedule; }
 	double maxCv() { return maxCv; }
 	String worldPrefix() { return prefix; }
 	String archivePrefix() { return archivePrefix; }
@@ -219,49 +224,113 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			st.serverHour++;
 			int settled = service.settleAllCalls(st.serverHour);
 			if (settled > 0) getLogger().info("全局小时 " + st.serverHour + " 已结算 " + settled + " 个云端调用");
-			// 先在整点边界采样每小时快照，再按需尝试结案。
-			sampleVerifyingWorkshops(st.serverHour);
-			for (Workshop w : new ArrayList<>(st.workshops.values())) {
-				if (w.status == WorkshopStatus.VERIFYING && w.verificationActive) {
-					try { listener.verifyHour(w); } catch (RuntimeException ex) { getLogger().warning("验证小时核算异常 " + w.id + "：" + ex.getMessage()); }
-				}
-			}
 			saveState();
 		}
+		// 验证采样不走全局整点：每个工坊从自己的提交时刻起，每 20 分钟到点采一次，60 分钟满窗结案。
+		tickVerifications(st);
 		if (st.serverClockMillis - lastPeriodicSave >= 30_000L) { lastPeriodicSave = st.serverClockMillis; saveState(); }
 	}
 
 	void saveIfDirty() { if (service.takeDirty()) saveState(); }
 
-	/** 每个服务器整点结束为全部验证中的工坊采集一次物品总量快照（不靠墙钟/西历小时）。 */
-	void sampleVerifyingWorkshops(long completedServerHour) {
-		PluginState st = service.state();
+	/**
+	 * 从提交时刻起按排程采样：默认第 20/40/60 分钟各一次，满 60 分钟且 3 个样本齐全才尝试结案。
+	 * 每次到点只采一次，不补采、不跳采；服务器空服时由 syncPausePolicy 阻止 Paper 自动暂停。
+	 */
+	void tickVerifications(PluginState st) {
 		for (Workshop w : new ArrayList<>(st.workshops.values())) {
 			if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) continue;
-			if (completedServerHour < w.verificationStartHour) continue;
-			World world = Bukkit.getWorld(w.worldName);
-			if (world == null) { w.failReason = "验证世界未加载"; continue; }
-			try {
-				Map<String, Long> sample = VerificationManager.takeHourlySnapshot(world, geometry);
-				if (completedServerHour == w.verificationStartHour) {
-					// 对齐窗口起点：把确认后到整点之间的库存变化吸收为新的初始基线，不计入产量。
-					w.initialItems = new LinkedHashMap<>(sample);
-					w.lastVerifiedHour = completedServerHour;
-					service.markDirty();
-					getLogger().info("验证整点起点基线 " + w.id + "（全局小时 " + completedServerHour + "）");
-				} else {
-					if (w.lastVerifiedHour == completedServerHour) continue;
-					if (w.hourlySnapshots == null) w.hourlySnapshots = new ArrayList<>();
-					w.hourlySnapshots.add(sample);
-					w.lastVerifiedHour = completedServerHour;
-					service.markDirty();
-					getLogger().info("验证小时采样 " + w.id + " 第 " + w.hourlySnapshots.size() + " 次（全局小时 " + completedServerHour + "）");
-				}
-			} catch (RuntimeException ex) {
-				w.failReason = "小时采样失败：" + ex.getMessage();
-				getLogger().warning("验证小时采样异常 " + w.id + "：" + ex.getMessage());
+			VerificationSchedule s = VerificationSchedule.of(validTotal(w), validInterval(w));
+			if (w.hourlySnapshots == null) w.hourlySnapshots = new ArrayList<>();
+			VerificationSchedule.Progress p = s.progress(w.verificationStartClockMillis, st.serverClockMillis, w.hourlySnapshots.size());
+			if (p.sampleDue()) {
+				sampleVerification(w);
+				if (w.status != WorkshopStatus.VERIFYING) continue;
+				p = s.progress(w.verificationStartClockMillis, st.serverClockMillis, w.hourlySnapshots.size());
+			}
+			if (p.complete()) {
+				try { listener.verifyHour(w); } catch (RuntimeException ex) { getLogger().warning("验证核算异常 " + w.id + "：" + ex.getMessage()); }
 			}
 		}
+		syncPausePolicy();
+	}
+	private int validTotal(Workshop w) { return w.verifyTotalMinutes > 0 ? w.verifyTotalMinutes : schedule.totalMinutes(); }
+	private int validInterval(Workshop w) { return w.verifyIntervalMinutes > 0 ? w.verifyIntervalMinutes : schedule.intervalMinutes(); }
+	/** 取当前应采采样点的完整物品总量快照；失败只记原因，下个 tick 重试当前点。 */
+	private void sampleVerification(Workshop w) {
+		World world = Bukkit.getWorld(w.worldName);
+		if (world == null) { w.failReason = "验证世界未加载"; return; }
+		try {
+			Map<String, Long> sample = VerificationManager.takeHourlySnapshot(world, geometry);
+			if (w.hourlySnapshots == null) w.hourlySnapshots = new ArrayList<>();
+			if (w.hourlySnapshots.size() >= schedule.sampleCount()) return;
+			w.hourlySnapshots.add(sample);
+			w.lastVerifiedHour = w.hourlySnapshots.size();
+			w.lastSampleClockMillis = service.state().serverClockMillis;
+			w.failReason = "";
+			service.markDirty();
+			int interval = validInterval(w);
+			getLogger().info("验证采样 " + w.id + " 第 " + w.hourlySnapshots.size() + "/" + schedule.sampleCount() + " 次（提交后 " + Math.round((w.lastSampleClockMillis - w.verificationStartClockMillis) / 60000.0) + " 分钟，计划每 " + interval + " 分钟）");
+		} catch (RuntimeException ex) {
+			w.failReason = "定时采样失败：" + ex.getMessage();
+			getLogger().warning("验证定时采样异常 " + w.id + "：" + ex.getMessage());
+		}
+	}
+	/**
+	 * 让验证可以按真实时间推进：有 VERIFYING/verificationActive 的工坊时向 Paper 登记不允许空服暂停；
+	 * 全部结案/无验证时恢复允许暂停。只在状态变化时调用，避免每 tick 打服务器配置。
+	 */
+	void syncPausePolicy() {
+		boolean hasActive = false;
+		for (Workshop w : service.state().workshops.values()) {
+			if (w.status == WorkshopStatus.VERIFYING && w.verificationActive) { hasActive = true; break; }
+		}
+		boolean allow = !hasActive;
+		if (pausingAllowed != null && pausingAllowed == allow) return;
+		try {
+			getServer().allowPausing(this, allow);
+			pausingAllowed = allow;
+			getLogger().info(allow ? "当前无验证中的工坊，恢复允许 Paper 空服自动暂停" : "存在验证中的工坊：已向 Paper 登记验证期间不允许空服自动暂停");
+		} catch (RuntimeException ex) {
+			pausingAllowed = allow; // 记下本次尝试，避免每 tick 重复刷警告
+			getLogger().warning("同步 Paper 空服暂停策略失败：" + ex.getMessage());
+		}
+	}
+	/**
+	 * 排程升级/重新提交：保留设计记录、世界和建筑，按当前服务器时钟重新采集初始基线，清空旧样本并立即进入新排程。
+	 * 只允许由启动恢复或工坊所有人确认提交时调用，不采信玩家传入的时间。
+	 */
+	void resubmitVerification(Workshop w, World world, String reason) {
+		if (w == null || world == null) return;
+		WorkshopScanner.Scan scan = WorkshopScanner.scan(world, geometry);
+		w.status = WorkshopStatus.VERIFYING;
+		w.verificationActive = true;
+		w.approved = false;
+		w.initialItems = new LinkedHashMap<>(scan.items());
+		w.initialEntities = new LinkedHashMap<>(scan.entities());
+		w.baselineContainers = scan.containers();
+		w.baselineEntityCount = scan.entitiesScanned();
+		w.externalInput = new LinkedHashMap<>();
+		w.externalOutput = new LinkedHashMap<>();
+		w.hourlySnapshots = new ArrayList<>();
+		w.hourlyDeltas = new ArrayList<>();
+		w.measuredNet = new LinkedHashMap<>();
+		w.measuredMillis = 0;
+		w.verifiedAtMs = 0;
+		w.failReason = "";
+		w.sealedAt = System.currentTimeMillis();
+		w.verificationStartMs = w.sealedAt;
+		w.verificationStartClockMillis = service.state().serverClockMillis;
+		w.verificationStartHour = service.state().serverHour;
+		w.lastVerifiedHour = 0;
+		w.lastSampleClockMillis = 0;
+		w.verifyTotalMinutes = schedule.totalMinutes();
+		w.verifyIntervalMinutes = schedule.intervalMinutes();
+		addVerificationTickets(world);
+		service.markDirty();
+		getLogger().info("工坊 " + w.id + " 自动重新提交验证（" + reason + "）：基线 " + w.initialItems + "，从服务器时钟 " + w.verificationStartClockMillis + " 起算，总 " + schedule.totalMinutes() + " 分钟 / 每 " + schedule.intervalMinutes() + " 分钟采样");
+		Player owner = w.owner == null ? null : Bukkit.getPlayer(w.owner);
+		if (owner != null) owner.sendMessage("§e" + reason + "；已自动重新提交验证，保留你的机器与建筑，重新计时 " + schedule.totalMinutes() + " 分钟（每 " + schedule.intervalMinutes() + " 分钟采样一次）。");
 	}
 
 	void unloadWorkshop(String worldName) {

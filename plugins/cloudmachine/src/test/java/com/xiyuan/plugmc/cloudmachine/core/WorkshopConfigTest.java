@@ -60,4 +60,46 @@ class WorkshopConfigTest {
 			assertNotNull(r.warning());
 		}
 	}
+
+	@Test
+	void legacyMinHoursMigratesToSixtyMinutesWithTwentyMinuteInterval() {
+		WorkshopConfig.ScheduleResolution r = WorkshopConfig.resolveSchedule(null, null, 3);
+		assertTrue(r.rewriteConfig());
+		assertTrue(r.legacyIgnored());
+		assertNotNull(r.warning());
+		assertEquals(60, r.schedule().totalMinutes());
+		assertEquals(20, r.schedule().intervalMinutes());
+		assertEquals(3, r.schedule().sampleCount());
+	}
+
+	@Test
+	void missingScheduleKeysUseDefaultsWithoutWarning() {
+		WorkshopConfig.ScheduleResolution r = WorkshopConfig.resolveSchedule(null, null, null);
+		assertTrue(r.rewriteConfig());
+		assertFalse(r.legacyIgnored());
+		assertNull(r.warning());
+		assertEquals(VerificationSchedule.defaults().totalMinutes(), r.schedule().totalMinutes());
+		assertEquals(VerificationSchedule.defaults().intervalMinutes(), r.schedule().intervalMinutes());
+	}
+
+	@Test
+	void explicitValidScheduleIsPreserved() {
+		WorkshopConfig.ScheduleResolution r = WorkshopConfig.resolveSchedule(90, 30, 3);
+		assertFalse(r.rewriteConfig());
+		assertEquals(90, r.schedule().totalMinutes());
+		assertEquals(30, r.schedule().intervalMinutes());
+		assertEquals(3, r.schedule().sampleCount());
+	}
+
+	@Test
+	void invalidScheduleFallsBackToDefaultWithWarning() {
+		Object[][] invalid = { {0, 20}, {60, 0}, {60, 25}, {20, 30}, {"abc", 20}, {60, "bad"}, {true, 20}, {null, 20}, {60, null}, {-5, 20} };
+		for (Object[] pair : invalid) {
+			WorkshopConfig.ScheduleResolution r = WorkshopConfig.resolveSchedule(pair[0], pair[1], null);
+			assertTrue(r.rewriteConfig(), pair[0] + "/" + pair[1]);
+			assertNotNull(r.warning(), pair[0] + "/" + pair[1]);
+			assertEquals(60, r.schedule().totalMinutes());
+			assertEquals(20, r.schedule().intervalMinutes());
+		}
+	}
 }

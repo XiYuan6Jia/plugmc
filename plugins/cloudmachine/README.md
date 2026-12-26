@@ -17,7 +17,7 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 | `/cloudmachine new` | 注册开始设计，创建独立平坦工坊维度并分配创造角色 |
 | `/cloudmachine leave` | 本次工坊角色退出，恢复主服角色；维度与设计仍保留 |
 | `/cloudmachine continue` | 回到自己当前正在设计/验证的工坊；只能继续这一份 |
-| `/cloudmachine confirm` | 确认完工：扫描初始容器/实体，封存并强制旁观，不低于 3 小时后台验证（也可点聊天栏按钮） |
+| `/cloudmachine confirm` | 确认完工：扫描初始容器/实体，封存并强制旁观，提交后总 60 分钟后台验证、每 20 分钟采样一次（也可点聊天栏按钮） |
 | `/cloudmachine leave` | 离开工坊/档案并恢复主服角色；跨世界传送（如 `/hub`）也会自动恢复 |
 | `/cloudmachine abandon` | 放弃设计：聊天栏给出“确认删除工坊 / 取消”按钮，点击一次即由服务端确认并删除，无需手输 `confirm` |
 | `/cloudmachine abandon confirm` | 兼容入口：效果与点“确认删除工坊”按钮相同 |
@@ -31,7 +31,7 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 | `/cloudmachine calls stop <调用ID>` | 永久停止调用 |
 | `/cloudmachine calls delete <调用ID>` | 两个仓库都清空后删除调用 |
 | `/cloudmachine admin status` | 管理状态查看（op，含待人工审核数量） |
-| `/cloudmachine admin review [专利ID]` | 查看待人工审核/指定专利的逐小时平均、方差、变异系数、逐小时原始变化 |
+| `/cloudmachine admin review [专利ID]` | 查看待人工审核/指定专利的每个 20 分钟间隔平均、折合每小时平均、间隔方差、变异系数和逐次原始变化 |
 | `/cloudmachine admin approve <专利ID>` | 人工审核确认无问题（状态 `APPROVED`），合约不变 |
 | `/cloudmachine admin adjust <专利ID> <物品:每小时> ...` | 人工调整产量合约（如 `diamond:7/2`，只允许非负整数或分数，拒绝非法值不改旧合约）；状态 `ADJUSTED` |
 | `/cloudmachine admin revoke <专利ID>` | 撤销专利并停掉所有相关调用（状态 `REVOKED`，不删除历史记录） |
@@ -46,25 +46,27 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 
 > **Paper 26.3 世界目录**：`WorldCreator` 新建的维度实际保存在 `<level>/dimensions/minecraft/<world>/`（不是旧 Bukkit 的 world container 直接子目录）。`WorkshopWorldFolders` 统一解析：加载先找当前维度目录，再兼容旧直接子目录；结案复制到当前维度布局，之后新进程重启能重新加载；删除覆盖两种布局。启动日志会打印进行中工坊实际解析到的存档目录。
 4. **确认完工**：`confirm` 对工坊区域做一次 `WorkshopScanner.scan`：所有 InventoryHolder 容器槽位（双箱去重）、地面 Item、容器实体、掉落实体、展示框、生物装备/手持和实体类型数量。初始物品/实体/容器数写入 Workshop。记录初始快照后立即把玩家设为 `SPECTATOR`，之后事件取消任何方块、容器、实体、命令或模式改动。
-5. **验证**：确认封存时扫描初始快照；验证窗口从下一个服务器整点开始（若当时已在整点边界则从该边界正式计数）；整点业务在 `serverClockMillis / 3_600_000` 到达时触发，若在小时中途确认，先在该下一整点重新采集初始基线（前一段库存变化不计为产量）。之后每个服务器整点结束采集一次当前工坊完整物品总量（`Workshop.hourlySnapshots`），逐小时相邻累计值相减得到每小时净变化（`Workshop.hourlyDeltas`），`净变化/小时数`换算精确平均每小时速率（总累计净增量 ÷ 小时数），并按每个有正向产出的物品计算逐小时总体方差、标准差/平均绝对值（变异系数）。最短满 `verify.min-hours` 小时（默认 3，至少 3 个逐小时样本）才允许结案；玩家可下线，验证世界对几何内 16 区块保持插件区块票据加载，后台按服务器全局时钟继续。验证期间强制旁观。若任一产出物的变异系数超过 `verify.max-cv`（默认 0.35），专利照常生成并上线、调用照常结算，同时打 `PENDING` 待人工审核标签并通知在线管理员；管理员 `review/approve/adjust/revoke` 再决定确认、改产量或撤销。旧版没有逐小时快照的验证中设计升级时退回 `DESIGNING` 保留记录与建筑并提示重新确认。
+5. **验证（2026-12-26 改为按分钟排程）**：确认封存时扫描初始快照，并**从提交这一刻的服务器时钟开始计时**（不再对齐下一个整点，因此 `verify` 的“已运行”永远不为负）。默认 `verify.total-minutes: 60`、`verify.sample-interval-minutes: 20`：提交后第 20/40/60 分钟各采集一次当前工坊完整物品总量（`Workshop.hourlySnapshots`，默认共 3 个样本），相邻样本累计值相减得到每个 20 分钟间隔的净变化（`Workshop.hourlyDeltas`）。各间隔净变化相加 ÷ 验证总小时数得到精确每小时平均（如 60 分钟总净增 90 → 90/小时；分数用 `Rate` 精确有理数）；同时按每个有正向产出的物品计算间隔均值、折合每小时均值、间隔总体方差和变异系数（标准差/平均绝对值，以每间隔数量为单位，不再按整点小时分组）。必须满 60 分钟且 3 个采样点齐全才允许结案；采样只在到点时采一次，不补采/不跳采。玩家下线后验证世界仍保持 16 区块插件票据加载；**只要有验证中的工坊，插件就通过 Paper `Server.allowPausing(this, false)` 登记验证期间不允许空服自动暂停**（否则 Paper 会在空服 60 秒后冻结 tick，服务器时钟停走）；全部结案后恢复允许暂停。验证期间强制旁观。若任一产出物的变异系数超过 `verify.max-cv`（默认 0.35），专利照常生成并上线、调用照常结算，同时打 `PENDING` 待人工审核标签并通知在线管理员；管理员 `review/approve/adjust/revoke` 再决定确认、改产量或撤销。旧配置 `verify.min-hours` 自动迁移为 60/20；已在 `VERIFYING` 且排程不是 60/20 的工坊在启动时**自动重新提交**：保留记录、世界和建筑，按当前服务器时钟重采初始基线并从零起算 60 分钟，无需玩家在线确认。
 6. **结案**：达标后卸载原工坊世界并复制成独立只读档案世界 `cloudmachine_archive_<id>`，生成 `Patent`；原工坊世界删除，专利档案只保存（档案保留当时的历史边界规则，不按当前工坊尺寸重写）。访客 `view` 时用独立临时档案角色进入档案，离开或跨世界传送离开时只恢复进入前的主服角色，不覆盖活跃工坊的工坊快照，也不删除玩家已有的工坊 Entry。
 7. **调用**：专利只提供速率文本 `Rate`（如 `100/3`）；每个调用有自己的 `inputStock`、`outputStock`、`remainders`、`lastSettledHour`。全局每小时触发 `ProductionEngine.settle`：输入缺任一项->不扣料不产出不欠账；产出仓放不下->不扣输入不补发；成功才扣输入、加产出，余数精确到有理数分以下。
 
 ## 数据文件
 
-- `plugins/cloudmachine/state.json`：设计（含逐小时累计快照/逐小时净变化）、专利（含审核状态与统计）、调用、全局时钟；每次变更临时文件+原子替换，并写 `state.json.bak`。
+- `plugins/cloudmachine/state.json`：设计（含按 20 分钟排程采集的累计快照 `hourlySnapshots` 与间隔净变化 `hourlyDeltas`，字段名保留兼容旧数据）、专利（含审核状态、间隔方差/变异系数、折合每小时均值）、调用、全局时钟；每次变更临时文件+原子替换，并写 `state.json.bak`。
 - `plugins/cloudmachine/roles.json`：按 UUID 分开存主服快照和工坊角色快照（ItemStack 用 Paper 的 `serializeItemsAsBytes` Base64）；同样原子替换。
 
 ## 配置（`src/main/resources/config.yml`）
 
 - `workshop.world-prefix` / `workshop.archive-prefix`：世界名前缀。
-- `config-version`：配置版本（当前 `2`）。
+- `config-version`：配置版本（当前 `3`）。
 - `workshop.flat.chunk-side`：**每边区块数**（正整数，默认 `4`，允许范围 `1..64`）。每边 N 区块 → `N×N` 个区块、`16N×16N` 格；`N=4` 即 `4×4=16` 区块、`64×64=4096` 格。计算全部由 `core.WorkshopGeometry` 统一推导：区块 `minChunkX = floorDiv(-N,2)`、`maxChunkX = minChunkX+N-1`；边界 `center = (minBlock + maxBlockExclusive)/2`、`size = 16N`，边界覆盖 `[center-size/2, center+size/2)`；`containsChunk` 按区块范围，`containsBlock` 按 `[minBlock,maxBlock]` 闭区间，`containsBorderPoint` 按 WorldBorder 的 `min <= x < maxExclusive` 半开语义。生成器门控、WorldBorder、确认前强制加载、验证票据、`WorkshopScanner`、`VerificationManager` 全部只使用这一套几何。
 - `workshop.flat.floor-y`：平台草方块高度。
 - **旧键 `workshop.flat.size` 已废弃**：旧版它是“半径”（旧默认 `128` 配旧 `border.setSize(radius*2)` 得到 256 格）。升级后新代码只读 `workshop.flat.chunk-side`；检测到旧配置没有新键时，无论旧 `size` 是多少（例如 `128`），一律忽略旧值并自动写回 `chunk-side: 4`、删除旧键；若新键存在但值非法（`0`、负数、`>64`、非整数），记录警告、回退默认 `4` 并写回。因此旧 config.yml 升上来不会保留旧大尺寸。
 - `workshop.flat.border-padding` 已不再使用。
-- `verify.min-hours`：验证最短小时数（默认 3）。
-- `verify.max-cv`：逐小时产量波动告警阈值（物品每小时净增量的变异系数=标准差/平均绝对值；默认 `0.35`）。超过只给专利打 `PENDING` 待人工审核，不阻止上线和调用。
+- `verify.total-minutes`：验证总时长（分钟，默认 `60`）；满窗口且所有采样点齐全才允许结案。
+- `verify.sample-interval-minutes`：采样间隔（分钟，默认 `20`）；总时长必须能被间隔整除，默认 60/20 = 3 次采样（20/40/60 分钟）。非法值回退默认并记录警告。
+- 旧 `verify.min-hours` 已废弃，加载时删除并迁移为 `verify.total-minutes: 60` / `verify.sample-interval-minutes: 20`。
+- `verify.max-cv`：每间隔产量波动告警阈值（物品在每个采样间隔净变化量的变异系数=标准差/平均绝对值；默认 `0.35`）。超过只给专利打 `PENDING` 待人工审核，不阻止上线和调用。
 - `call.default-input-capacity` / `default-output-capacity`：仓库总容量（默认 9216 件）。
 
 ## 聊天栏可点击引导
@@ -92,7 +94,7 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 - 当前只提供平坦 PLAINS 工坊。`Workshop.environment` 和 `Patent.environment` 已预留环境字段，后续可按群系/环境配置扩展；目前不会按环境收费。
 - 旧工坊界外已生成/已建造的残余无法自动回收：Minecraft 世界存档不能安全地按区块“反生成”旧平台而不动玩家数据，因此只从规则上收回（边界、票据、扫描、保护均只认 16 区块），不静默删存档；见上节。新工坊不再产生界外平台。若玩家旧建筑中心已在新区之外，需自行在界内重建或管理员备份后处理。
 - `WorkshopScanner` 不枚举区块中所有可能的方块状态变体，仅枚举 `Chunk.getTileEntities()` 的 InventoryHolder 和已加载区块实体；未加载区块的实体/物品不在快照内。验证世界由插件保持加载。
-- 真实红石、实体、矿车等非线性机制在 3 小时内可能波动；最低 3 小时只是最短窗口，不是所有机器稳定性的保证。稀有掉落或与玩家交互强相关的机器暂不建议提交。
+- 默认只观察 60 分钟（每 20 分钟采一次，共 3 个间隔）；真实红石、实体、矿车等非线性机制在这 1 小时内可能波动，3 个间隔的方差告警只是提醒，不是所有机器稳定性的保证。稀有掉落或与玩家交互强相关的机器建议人工复核后再上线。
 - 调用缺少输入或输出满时，下一个全局小时重新检查当前这一小时；不会补发中间错过的产出，也不保留输入欠账。离线/停服期间不生产。
 - 交互以聊天栏按钮和主界面入口为主，同时保留命令兼容入口；没有物品/时间费用、专利授权费、群系收费、跨服转移、经济系统联动。
 - 删除世界：Windows 下服务端正运行的世界被插件卸载后才会清理；启动时 `pendingDeletes` 对账继续未完成清理。

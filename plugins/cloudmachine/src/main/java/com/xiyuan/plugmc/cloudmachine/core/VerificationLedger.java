@@ -73,6 +73,33 @@ public final class VerificationLedger {
 		}
 		return new HourlyRates(inputs, outputs);
 	}
+	/**
+	 * 将一段任意长度测量窗口（分钟）内的净变化换算为精确的每小时速率。
+	 * 例如 60 分钟净产出 90 -> 90/小时；20 分钟净产出 30 -> 90/小时。
+	 */
+	public static HourlyRates perHourFromMinutes(Map<String, Long> netChange, long measuredMinutes) {
+		if (measuredMinutes <= 0) throw new IllegalArgumentException("测量分钟数必须为正");
+		if (netChange == null) throw new IllegalArgumentException("净变化不能为空");
+		Map<String, Rate> inputs = new LinkedHashMap<>();
+		Map<String, Rate> outputs = new LinkedHashMap<>();
+		for (Map.Entry<String, Long> entry : netChange.entrySet()) {
+			Long value = entry.getValue();
+			if (value == null) throw new IllegalArgumentException("净变化不能为空: " + entry.getKey());
+			long net = value;
+			if (net == 0) continue;
+			long amount = net > 0 ? net : Math.negateExact(net);
+			Rate rate = ratePerHourFromMinutes(amount, measuredMinutes);
+			if (net > 0) outputs.put(entry.getKey(), rate);
+			else inputs.put(entry.getKey(), rate);
+		}
+		return new HourlyRates(inputs, outputs);
+	}
+	private static Rate ratePerHourFromMinutes(long amount, long minutes) {
+		if (amount <= 0) throw new IllegalArgumentException("数量必须为正");
+		// amount/minutes 每小时 -> amount*60/minutes；先约分避免不必要的大数溢出。
+		long g = java.math.BigInteger.valueOf(minutes).gcd(java.math.BigInteger.valueOf(60)).longValue();
+		return new Rate(Math.multiplyExact(amount, 60L / g), minutes / g);
+	}
 
 	/** 用本账本的最终库存完成净变化计算，再换算为精确的每小时输入/产出速率。 */
 	public HourlyRates hourlyRates(Map<String, Long> finalInventory, long measuredHours) {

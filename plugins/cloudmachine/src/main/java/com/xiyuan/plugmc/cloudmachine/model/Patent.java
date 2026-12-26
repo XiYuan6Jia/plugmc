@@ -35,4 +35,13 @@ public final class Patent {
 	public int hourlySampleCount;
 	/** 逐小时物品净变化快照（按小时顺序），方便人工审核还原每个小时产量。 */
 	public java.util.List<java.util.Map<String, Long>> hourlyDeltas = new java.util.ArrayList<>();
+	/** 本次验证排程：总分钟数、每个间隔的分钟数、实际样本数。 */
+	public int verifyTotalMinutes;
+	public int verifyIntervalMinutes;
+	/** 每个采样间隔的净变化（按间隔顺序）；模板化的 hourlyDeltas 保留原字段名以兼容已有数据。 */
+	public java.util.List<java.util.Map<String, Long>> intervalDeltas = new java.util.ArrayList<>();
+	/** 各间隔中每个物品的净变化序列（原 hourlyMean 等字段名保留，语义为“每个采样间隔”）。 */
+	public Map<String, java.util.List<Long>> hourlySeries = new LinkedHashMap<>();
+	/** 每个采样间隔的平均净变化（如 20 分钟平均）；hourlyMean 为折合每小时的平均。 */
+	public Map<String, String> intervalMean = new LinkedHashMap<>();
 }

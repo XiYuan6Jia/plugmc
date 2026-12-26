@@ -66,7 +66,7 @@ public final class CloudPrompts {
 		if (p == null || w == null) return;
 		p.sendMessage(join(
 			commandButton("离开工坊，返回主服", NamedTextColor.YELLOW, "恢复主服角色；验证仍在后台进行（/cloudmachine leave）", "/cloudmachine leave"),
-			commandButton("查看验证状态", NamedTextColor.AQUA, "查看已运行时间与最短剩余时间（/cloudmachine verify）", "/cloudmachine verify")));
+			commandButton("查看验证状态", NamedTextColor.AQUA, "查看已运行时间、剩余时间与采样进度（/cloudmachine verify）", "/cloudmachine verify")));
 	}
 
 	/** 进入专利档案后的引导：一键返回主服。 */

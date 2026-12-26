@@ -1,6 +1,7 @@
 package com.xiyuan.plugmc.cloudmachine;
 
 import com.xiyuan.plugmc.cloudmachine.core.Rate;
+import com.xiyuan.plugmc.cloudmachine.core.VerificationSchedule;
 import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import com.xiyuan.plugmc.cloudmachine.model.*;
 import com.xiyuan.plugmc.cloudmachine.verify.WorkshopScanner;
@@ -214,14 +215,15 @@ public final class CloudListener implements Listener {
 		w.status = WorkshopStatus.VERIFYING;
 		w.sealedAt = System.currentTimeMillis();
 		w.verificationStartMs = w.sealedAt;
-		// 验证按完整服务器整点小时采样：确认时刻若在某个小时中途，验证窗口从下一个整点开始，
-		// 并在那个整点重新采集初始基线，避免首个小时只含一段残分钟。
-		long nowClock = plugin.service().state().serverClockMillis;
-		long nowHour = plugin.service().state().serverHour;
-		long firstBoundaryHour = nowHour + 1;
-		w.verificationStartHour = firstBoundaryHour;
-		w.verificationStartClockMillis = firstBoundaryHour * 3_600_000L;
-		w.lastVerifiedHour = firstBoundaryHour - 1;
+		// 从提交这一刻开始计时：总时长与采样间隔都取自配置（默认 60 分钟 / 20 分钟），
+		// 不把起点设为尚未到达的下一个整点，否则已运行时间会是负数。
+		VerificationSchedule schedule = plugin.schedule();
+		w.verificationStartClockMillis = plugin.service().state().serverClockMillis;
+		w.verificationStartHour = plugin.service().state().serverHour;
+		w.verifyTotalMinutes = schedule.totalMinutes();
+		w.verifyIntervalMinutes = schedule.intervalMinutes();
+		w.lastVerifiedHour = 0;
+		w.lastSampleClockMillis = 0;
 		w.verificationActive = true;
 		w.approved = false;
 		w.failReason = "";
@@ -233,10 +235,10 @@ public final class CloudListener implements Listener {
 		w.externalOutput = new LinkedHashMap<>();
 		w.hourlySnapshots = new java.util.ArrayList<>();
 		w.hourlyDeltas = new java.util.ArrayList<>();
-		w.lastVerifiedHour = plugin.service().state().serverHour;
 		plugin.addVerificationTickets(world);
 		plugin.service().markDirty();
 		plugin.saveState();
+		plugin.syncPausePolicy();
 		RoleStateStore.Entry entry = plugin.roles().get(player.getUniqueId());
 		if (entry != null && entry.workshopSnapshot != null) {
 			entry.workshopSnapshot = PlayerRoleService.capture(player);
@@ -244,24 +246,29 @@ public final class CloudListener implements Listener {
 			plugin.roles().save();
 		}
 		player.setGameMode(GameMode.SPECTATOR);
-		player.sendMessage("已封存并强制旁观。验证程序会在每个服务器整点结束采集一次工坊物品总量，至少 " + plugin.minHours() + " 小时后按逐小时差值取平均；你可以下线，验证继续。");
+		player.sendMessage("已封存并强制旁观。验证总时长 " + schedule.totalMinutes() + " 分钟，每 " + schedule.intervalMinutes() + " 分钟采集一次工坊物品总量（共 " + schedule.sampleCount() + " 次），按各间隔差值平均折算每小时速率；你可以下线，验证继续。");
 		plugin.prompts().afterConfirm(player, w);
 		return true;
 	}
 
-	/** 到全局整点时由主插件先采样，再在这里判断是否满足最短窗口后核算；方差大标记人工审核并照常上线。 */
+	/** 完整验证窗口结束且所有采样点齐全后核算；波动大只标记人工审核并照常上线。 */
 	public void verifyHour(Workshop w) {
 		if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) return;
 		World world = Bukkit.getWorld(w.worldName);
 		if (world == null) { w.failReason = "验证世界未加载"; return; }
 		long now = System.currentTimeMillis();
 		long clock = plugin.service().state().serverClockMillis;
-		long elapsed = clock - w.verificationStartClockMillis;
-		if (elapsed < plugin.minHours() * 3_600_000L) return;
-		// 必须每个已过整点都有快照；至少 minHours 个逐小时样本才可结案。
-		if (w.hourlySnapshots == null || w.hourlySnapshots.size() < plugin.minHours()) return;
-		VerificationManager.Report report = VerificationManager.compute(w, world, plugin.geometry(), clock, plugin.minHours(),
-			BigDecimal.valueOf(plugin.maxCv()), false);
+		int totalMinutes = w.verifyTotalMinutes > 0 ? w.verifyTotalMinutes : plugin.schedule().totalMinutes();
+		int intervalMinutes = w.verifyIntervalMinutes > 0 ? w.verifyIntervalMinutes : plugin.schedule().intervalMinutes();
+		VerificationSchedule schedule = VerificationSchedule.of(totalMinutes, intervalMinutes);
+		VerificationSchedule.Progress progress = schedule.progress(w.verificationStartClockMillis, clock,
+			w.hourlySnapshots == null ? 0 : w.hourlySnapshots.size());
+		if (!progress.complete()) {
+			w.failReason = "验证未满 " + totalMinutes + " 分钟或采样未齐全（已有 " + progress.samplesTaken() + "/" + schedule.sampleCount() + " 次）";
+			return;
+		}
+		VerificationManager.Report report = VerificationManager.compute(w, world, plugin.geometry(), clock, schedule,
+			BigDecimal.valueOf(plugin.maxCv()));
 		if (!report.ready()) { w.failReason = report.reason(); return; }
 		if (report.outputs().isEmpty()) { w.failReason = "未测得净产出"; return; }
 		String archiveWorld = plugin.archivePrefix() + w.id;
@@ -281,15 +288,20 @@ public final class CloudListener implements Listener {
 		p.environment = w.environment;
 		p.archiveWorld = archiveWorld;
 		p.verifiedHours = w.hourlySnapshots.size();
+		p.verifyTotalMinutes = totalMinutes;
+		p.verifyIntervalMinutes = intervalMinutes;
 		p.createdAt = now;
 		p.fingerprint = w.fingerprint;
 		p.hourlySampleCount = w.hourlySnapshots.size();
 		p.hourlyDeltas = new java.util.ArrayList<>(w.hourlyDeltas == null ? java.util.List.of() : w.hourlyDeltas);
+		p.intervalDeltas = new java.util.ArrayList<>(w.hourlyDeltas == null ? java.util.List.of() : w.hourlyDeltas);
 		for (var e : report.inputs().entrySet()) p.inputsPerHour.put(e.getKey(), e.getValue().toString());
 		for (var e : report.outputs().entrySet()) p.outputsPerHour.put(e.getKey(), e.getValue().toString());
 		for (var e : report.meanPerHour().entrySet()) p.hourlyMean.put(e.getKey(), e.getValue().toPlainString());
 		for (var e : report.variance().entrySet()) p.hourlyVariance.put(e.getKey(), e.getValue().toPlainString());
 		for (var e : report.cv().entrySet()) p.hourlyCv.put(e.getKey(), e.getValue().toPlainString());
+		for (var e : report.series().entrySet()) p.hourlySeries.put(e.getKey(), new java.util.ArrayList<>(e.getValue()));
+		for (var e : report.intervalMean().entrySet()) p.intervalMean.put(e.getKey(), e.getValue().toPlainString());
 		p.manualReviewRequired = report.manualReviewRequired();
 		p.manualReviewReason = report.reviewReason();
 		p.reviewStatus = p.manualReviewRequired ? "PENDING" : "NONE";
@@ -305,14 +317,15 @@ public final class CloudListener implements Listener {
 		Player owner = w.owner == null ? null : Bukkit.getPlayer(w.owner);
 		if (owner != null) {
 			if (owner.getWorld() != null && owner.getWorld().getName().equals(w.worldName)) plugin.leaveToMain(owner);
-			if (p.manualReviewRequired) owner.sendMessage("§e云端机器专利已结案：" + p.id + "（已上线，待人工审核：" + p.manualReviewReason + "）。档案只读保存、不再运行；调用请 /cloudmachine calls create " + p.id);
-			else owner.sendMessage("云端机器专利已结案：" + p.id + "。档案只读保存、不再运行；调用请 /cloudmachine calls create " + p.id);
+			if (p.manualReviewRequired) owner.sendMessage("§e云端机器专利已结案：" + p.id + "（已上线，待人工审核：" + p.manualReviewReason + "）。档案只读保存、不再运行；点下方按钮或 /cloudmachine calls create " + p.id);
+			else owner.sendMessage("云端机器专利已结案：" + p.id + "。档案只读保存、不再运行；点下方按钮或 /cloudmachine calls create " + p.id);
 		}
 		if (p.manualReviewRequired) {
 			plugin.getLogger().warning("待人工审核专利 " + p.id + "（" + p.name + "）：" + p.manualReviewReason + "；已上线，请管理员 /cloudmachine admin review " + p.id + " 处理");
 			for (Player admin : Bukkit.getOnlinePlayers()) if (admin.hasPermission("cloudmachine.admin")) admin.sendMessage("§c[云端机器] 待人工审核专利 " + p.id + "（" + p.name + "）：" + p.manualReviewReason + "。已照常上线；请用 /cloudmachine admin review " + p.id + " 查看，并 approve/adjust/revoke。");
 		}
 		plugin.deleteWorkshop(w, true);
+		plugin.syncPausePolicy();
 	}
 
 }

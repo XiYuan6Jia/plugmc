@@ -1,6 +1,7 @@
 package com.xiyuan.plugmc.cloudmachine;
 
 import com.xiyuan.plugmc.cloudmachine.model.*;
+import com.xiyuan.plugmc.cloudmachine.core.VerificationSchedule;
 import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
 import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
 import org.bukkit.*;
@@ -142,9 +143,18 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 	private boolean verifyStatus(Player p) {
 		Workshop w = service.activeWorkshop(p.getUniqueId());
 		if (w == null) { p.sendMessage("你没有进行中的设计或验证。"); return true; }
-		long elapsed = service.state().serverClockMillis - w.verificationStartClockMillis;
-		long remain = Math.max(0L, plugin.minHours() * 3_600_000L - elapsed);
-		p.sendMessage("设计 " + w.id + " 状态=" + w.status + " 已运行=" + (elapsed / 60_000L) + "分钟 最短剩余=" + (remain / 60_000L) + "分钟");
+		if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) {
+			p.sendMessage("设计 " + w.id + " 状态=" + w.status + "，尚未提交验证。");
+			return true;
+		}
+		int total = w.verifyTotalMinutes > 0 ? w.verifyTotalMinutes : plugin.schedule().totalMinutes();
+		int interval = w.verifyIntervalMinutes > 0 ? w.verifyIntervalMinutes : plugin.schedule().intervalMinutes();
+		VerificationSchedule schedule = VerificationSchedule.of(total, interval);
+		int taken = w.hourlySnapshots == null ? 0 : w.hourlySnapshots.size();
+		VerificationSchedule.Progress progress = schedule.progress(w.verificationStartClockMillis, service.state().serverClockMillis, taken);
+		long elapsed = progress.elapsedMillis(), remain = progress.remainingMillis();
+		p.sendMessage("设计 " + w.id + " 状态=" + w.status + " 已运行=" + (elapsed / 60_000L) + "分钟 剩余=" + (remain / 60_000L) + "分钟 进度 " + (elapsed * 100 / schedule.totalMillis()) + "%（总 " + total + " 分钟，每 " + interval + " 分钟采样）");
+		p.sendMessage("§7采样进度：" + progress.samplesTaken() + "/" + schedule.sampleCount() + " 次" + (taken > 0 ? "；最近一次采样后净变化等待样本齐全后计算" : "；首次采样将在提交后 " + interval + " 分钟"));
 		if (w.failReason != null && !w.failReason.isEmpty()) p.sendMessage("最近核算未通过原因：" + w.failReason);
 		if (w.measuredMillis > 0) p.sendMessage("最近采样毫秒=" + w.measuredMillis + " 净变化=" + w.measuredNet);
 		return true;
@@ -355,11 +365,14 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 	private boolean adminReview(Player p, String patentId) {
 		Patent pat = service.patent(patentId);
 		if (pat == null) { p.sendMessage("专利不存在：" + patentId); return true; }
-		p.sendMessage("§e" + pat.id + " §f" + pat.name + " §7所有者=" + pat.owner + " 状态=" + pat.reviewStatus + " 小时样本=" + pat.hourlySampleCount);
+		int interval = pat.verifyIntervalMinutes > 0 ? pat.verifyIntervalMinutes : 20;
+		p.sendMessage("§e" + pat.id + " §f" + pat.name + " §7所有者=" + pat.owner + " 审核=" + pat.reviewStatus + " 采样=" + pat.hourlySampleCount + " 次（每 " + interval + " 分钟一次，总 " + (pat.verifyTotalMinutes > 0 ? pat.verifyTotalMinutes : 60) + " 分钟）");
 		p.sendMessage("§7输入/小时=" + pat.inputsPerHour + " 产出/小时=" + pat.outputsPerHour);
 		if (pat.manualReviewRequired) p.sendMessage("§c波动告警：" + pat.manualReviewReason);
-		if (pat.hourlyMean != null && !pat.hourlyMean.isEmpty()) p.sendMessage("§7逐小时平均=" + pat.hourlyMean + " 方差=" + pat.hourlyVariance + " 变异系数=" + pat.hourlyCv);
-		if (pat.hourlyDeltas != null && !pat.hourlyDeltas.isEmpty()) p.sendMessage("§7逐小时净变化=" + pat.hourlyDeltas);
+		if (pat.intervalMean != null && !pat.intervalMean.isEmpty()) p.sendMessage("§7每间隔平均=" + pat.intervalMean + "（间隔 " + interval + " 分钟） 间隔方差=" + pat.hourlyVariance + " 每间隔变异系数=" + pat.hourlyCv);
+		if (pat.hourlyMean != null && !pat.hourlyMean.isEmpty()) p.sendMessage("§7折合每小时平均=" + pat.hourlyMean);
+		if (pat.intervalDeltas != null && !pat.intervalDeltas.isEmpty()) p.sendMessage("§7各间隔净变化=" + pat.intervalDeltas);
+		else if (pat.hourlyDeltas != null && !pat.hourlyDeltas.isEmpty()) p.sendMessage("§7逐小时净变化=" + pat.hourlyDeltas);
 		p.sendMessage("§7审核：/cloudmachine admin approve " + pat.id + " | adjust " + pat.id + " <输入/产出每小时 物品:速率...> | revoke " + pat.id);
 		return true;
 	}
