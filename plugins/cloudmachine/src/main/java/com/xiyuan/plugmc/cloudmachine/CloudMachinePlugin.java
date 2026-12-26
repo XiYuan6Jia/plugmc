@@ -73,6 +73,13 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			for (Workshop w : service.state().workshops.values()) {
 				if (w.status == WorkshopStatus.DESIGNING || w.status == WorkshopStatus.VERIFYING) adoptGeometryOnLoad(w);
 				migrateHourlyVerification(w);
+				// 启动诊断：Paper 26.3 的工坊维度在 <level>/dimensions/minecraft/<world>，
+				// 不再位于旧 world-container 直接子目录；明确记录找到的存档目录，避免重启后静默丢机器。
+				if ((w.status == WorkshopStatus.DESIGNING || w.status == WorkshopStatus.VERIFYING) && w.worldName != null) {
+					var dir = worlds.folders().existing(w.worldName);
+					if (dir.isPresent()) getLogger().info("工坊 " + w.id + " 存档目录：" + dir.get());
+					else getLogger().warning("工坊 " + w.id + " 的存档目录不存在：" + worlds.folders().targetDir(w.worldName));
+				}
 				if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) continue;
 				try {
 					World wd = worlds.load(w.worldName);

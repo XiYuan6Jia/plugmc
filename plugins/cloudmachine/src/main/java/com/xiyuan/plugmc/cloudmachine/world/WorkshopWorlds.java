@@ -33,6 +33,10 @@ public final class WorkshopWorlds {
 		this.geometry = geometry;
 		this.floorY = floorY;
 	}
+	/** Paper 26.3 的维度目录解析：<level>/dimensions/minecraft/<world>，并兼容旧版 world-container 直接子目录。 */
+	public WorkshopWorldFolders folders() {
+		return new WorkshopWorldFolders(Bukkit.getWorldContainer().toPath(), Bukkit.getServer().getLevelDirectory());
+	}
 	public WorkshopGeometry geometry() { return geometry; }
 	public int floorY() { return floorY; }
 
@@ -61,8 +65,9 @@ public final class WorkshopWorlds {
 			if (!archive) applyWorkshopRules(existing);
 			return existing;
 		}
-		Path dir = worldDir(worldName);
-		if (!Files.isDirectory(dir)) return null;
+		// Paper 26.3 把新维度保存在 <level>/dimensions/minecraft/<world>；旧版本在 world-container 直接子目录。
+		// 只认 getWorldContainer()/worldName 会漏掉真实存档，重启后 continue 报“工坊维度不存在”。
+		if (folders().existing(worldName).isEmpty()) return null;
 		World world = new WorldCreator(worldName)
 			.generator(new FlatWorkshopGenerator(floorY, geometry))
 			.environment(World.Environment.NORMAL)
@@ -134,20 +139,23 @@ public final class WorkshopWorlds {
 	public boolean hasPrefix(String name, String prefix) { return safeName(name) && name.startsWith(prefix); }
 
 	public Path worldDir(String worldName) {
-		Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
-		return container.resolve(worldName).normalize();
+		return folders().dimensionDir(worldName);
 	}
 
-	/** 复制已卸载的世界到档案目录；源和目标必须都是直接位于服务端世界容器下的安全名称。 */
+	/** 复制已卸载的世界到 Paper 26.3 的档案维度目录；源兼容新旧布局，目标必须是当前维度目录。 */
 	public boolean copyDirectory(String sourceWorldName, String targetWorldName) {
 		if (!safeName(sourceWorldName) || !safeName(targetWorldName) || sourceWorldName.equals(targetWorldName)) return false;
 		if (Bukkit.getWorld(sourceWorldName) != null || Bukkit.getWorld(targetWorldName) != null) return false;
-		Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
-		Path source = worldDir(sourceWorldName);
-		Path target = worldDir(targetWorldName);
-		if (!source.startsWith(container) || !target.startsWith(container) || source.equals(target)) return false;
+		WorkshopWorldFolders f = folders();
+		Path source = f.existing(sourceWorldName).orElse(null);
+		Path target = f.targetDir(targetWorldName);
+		if (source == null || source.equals(target)) return false;
+		Path sourceParent = source.getParent();
+		if (sourceParent == null || (!sourceParent.equals(f.dimensionsRoot().resolve(WorkshopWorldFolders.DEFAULT_NAMESPACE).normalize()) && !sourceParent.equals(f.worldContainer()))) return false;
+		if (!target.equals(f.targetDir(targetWorldName)) || !f.dimensionsRoot().resolve(WorkshopWorldFolders.DEFAULT_NAMESPACE).normalize().equals(target.getParent())) return false;
 		if (!Files.isDirectory(source) || Files.exists(target)) return false;
 		try {
+			Files.createDirectories(target.getParent());
 			copyTree(source, target);
 			return true;
 		} catch (IOException e) {
@@ -169,24 +177,34 @@ public final class WorkshopWorlds {
 		}
 	}
 
-	/** 只删除已卸载、位于 world container 直接子目录、名字以 allowedPrefix 开头的世界。 */
+	/** 只删除已卸载、位于 Paper 当前维度目录或旧 world-container 直接子目录、名字以 allowedPrefix 开头的世界。 */
 	public boolean delete(String worldName, String allowedPrefix) {
 		if (!hasPrefix(worldName, allowedPrefix)) return false;
 		if (Bukkit.getWorld(worldName) != null) return false;
-		Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
-		Path target = worldDir(worldName);
-		if (!container.equals(target.getParent())) return false;
-		if (!Files.exists(target)) return true;
-		try {
-			try (Stream<Path> walk = Files.walk(target)) {
-				walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-					try { Files.deleteIfExists(p); } catch (IOException e) { plugin.getLogger().warning("删除工坊文件失败 " + p + "：" + e.getMessage()); }
-				});
+		WorkshopWorldFolders f = folders();
+		if (!f.isSafeName(worldName)) return false;
+		boolean allDeleted = true;
+		for (Path target : f.candidates(worldName)) {
+			Path parent = target.getParent();
+			Path expectedParent = target.equals(f.dimensionDir(worldName)) ? f.dimensionsRoot().resolve(WorkshopWorldFolders.DEFAULT_NAMESPACE).normalize() : f.worldContainer();
+			if (parent == null || !expectedParent.equals(parent) || !containerMatches(f, target)) { allDeleted = false; continue; }
+			if (!Files.exists(target)) continue;
+			try {
+				try (Stream<Path> walk = Files.walk(target)) {
+					walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+						try { Files.deleteIfExists(p); } catch (IOException e) { plugin.getLogger().warning("删除工坊文件失败 " + p + "：" + e.getMessage()); }
+					});
+				}
+				if (Files.exists(target)) allDeleted = false;
+			} catch (IOException e) {
+				plugin.getLogger().warning("删除工坊世界失败 " + target + "：" + e.getMessage());
+				allDeleted = false;
 			}
-			return !Files.exists(target);
-		} catch (IOException e) {
-			plugin.getLogger().warning("删除工坊世界失败 " + target + "：" + e.getMessage());
-			return false;
 		}
+		return allDeleted;
+	}
+	private static boolean containerMatches(WorkshopWorldFolders f, Path target) {
+		// getWorldContainer() 在 Paper 26.3 是 level 目录的父目录；只允许两处固定父目录。
+		return target.startsWith(f.worldContainer()) || target.startsWith(f.levelRoot());
 	}
 }
