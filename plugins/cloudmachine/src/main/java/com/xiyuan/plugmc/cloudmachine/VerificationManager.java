@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 验证阶段：按 {@link VerificationSchedule}（默认总时长 60 分钟、每 20 分钟一次）
+ * 验证阶段：按 {@link VerificationSchedule}（默认总时长 30 分钟、每 10 分钟一次）
  * 到点采集完整物品总量快照；相邻间隔差分得到每个采样间隔的净变化，
  * 按验证窗口折算每小时平均速率；每间隔方差过大（变异系数超阈值）只标记人工审核，不阻断上线。
  */
@@ -38,7 +38,7 @@ public final class VerificationManager {
 		return new LinkedHashMap<>(scan.items());
 	}
 
-	/** 旧签名入口：默认排程（60 分钟 / 20 分钟）与默认阈值。 */
+	/** 旧签名入口：默认排程（30 分钟 / 10 分钟）与默认阈值。 */
 	public static Report compute(Workshop w, World world, WorkshopGeometry geometry, long nowServerClockMillis, int ignoredLegacyHours) {
 		return compute(w, world, geometry, nowServerClockMillis, VerificationSchedule.defaults(), new BigDecimal("0.35"));
 	}

@@ -42,6 +42,6 @@ public final class Patent {
 	public java.util.List<java.util.Map<String, Long>> intervalDeltas = new java.util.ArrayList<>();
 	/** 各间隔中每个物品的净变化序列（原 hourlyMean 等字段名保留，语义为“每个采样间隔”）。 */
 	public Map<String, java.util.List<Long>> hourlySeries = new LinkedHashMap<>();
-	/** 每个采样间隔的平均净变化（如 20 分钟平均）；hourlyMean 为折合每小时的平均。 */
+	/** 每个采样间隔的平均净变化（如 10 分钟平均）；hourlyMean 为折合每小时的平均。 */
 	public Map<String, String> intervalMean = new LinkedHashMap<>();
 }

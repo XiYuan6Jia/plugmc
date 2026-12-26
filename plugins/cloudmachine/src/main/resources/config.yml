@@ -1,7 +1,9 @@
 # cloudmachine 配置
-# 配置版本 2：工坊尺寸改用 workshop.flat.chunk-side（每边区块数，默认 4 → 4×4=16 区块 / 64×64 格）。
-# 旧键 workshop.flat.size 是旧半径语义，已废弃；旧配置会自动忽略它并写回 chunk-side: 4。
-config-version: 3
+# 配置版本 4：验证排程默认改为总 30 分钟、每 10 分钟采样一次（3 间隔 × 3 样本）。
+# 从版本 <=3 升级时：旧默认 60/20 会自动迁移并写回 30/10；其他显式自定义值保持不变，只升级 config-version。
+# 版本 >=4 时本文件里的 total-minutes / sample-interval-minutes 始终按填写值生效，不再被迁移覆盖。
+# 旧键 workshop.flat.size（旧半径语义）与 verify.min-hours 已废弃，加载时会自动移除。
+config-version: 4
 workshop:
   world-prefix: "cloudmachine_ws_"
   archive-prefix: "cloudmachine_archive_"
@@ -10,12 +12,12 @@ workshop:
     chunk-side: 4
     floor-y: 64
 verify:
-  # 总验证时长（分钟）：默认 60 分钟；满窗口才结案
-  total-minutes: 60
-  # 采样间隔（分钟）：默认 20 分钟；总时长必须能被间隔整除，默认共采 3 次（20/40/60 分钟）
-  sample-interval-minutes: 20
+  # 总验证时长（分钟）：默认 30 分钟；满窗口且采样齐全才结案
+  total-minutes: 30
+  # 采样间隔（分钟）：默认 10 分钟；总时长必须能被间隔整除，默认共采 3 次（10/20/30 分钟）
+  sample-interval-minutes: 10
   sample: true
-  # 逐小时波动告警阈值：物品每小时净增量的变异系数（标准差/平均绝对值）；超过就标记待人工审核，不阻止上线
+  # 每间隔产量波动告警阈值：物品每个采样间隔净变化量的变异系数（标准差/平均绝对值）；超过就标记待人工审核，不阻止上线
   max-cv: 0.35
   auto-pass: true
   max-entities: 2000

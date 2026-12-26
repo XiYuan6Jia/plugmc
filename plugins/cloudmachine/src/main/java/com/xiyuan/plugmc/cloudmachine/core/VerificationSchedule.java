@@ -2,12 +2,12 @@ package com.xiyuan.plugmc.cloudmachine.core;
 
 /**
  * 云端机器验证排程（独立于 Bukkit，便于纯 Java 单测）。
- * <p>默认总时长 60 分钟、每 20 分钟采样一次：从确认提交的服务器时钟起算，
- * 第 20/40/60 分钟各取一次完整快照；三个间隔等长，最终按总增量 / 1 小时换算每小时速率。</p>
+	 * <p>默认总时长 30 分钟、每 10 分钟采样一次：从确认提交的服务器时钟起算，
+	 * 第 10/20/30 分钟各取一次完整快照；3 个间隔等长，最终按整个 30 分钟窗口的总净变化换算每小时速率。</p>
  */
 public final class VerificationSchedule {
-	public static final int DEFAULT_TOTAL_MINUTES = 60;
-	public static final int DEFAULT_INTERVAL_MINUTES = 20;
+	public static final int DEFAULT_TOTAL_MINUTES = 30;
+	public static final int DEFAULT_INTERVAL_MINUTES = 10;
 
 	private final int totalMinutes;
 	private final int intervalMinutes;

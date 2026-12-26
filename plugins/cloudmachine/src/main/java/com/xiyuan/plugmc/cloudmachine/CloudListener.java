@@ -215,7 +215,7 @@ public final class CloudListener implements Listener {
 		w.status = WorkshopStatus.VERIFYING;
 		w.sealedAt = System.currentTimeMillis();
 		w.verificationStartMs = w.sealedAt;
-		// 从提交这一刻开始计时：总时长与采样间隔都取自配置（默认 60 分钟 / 20 分钟），
+		// 从提交这一刻开始计时：总时长与采样间隔都取自配置（默认 30 分钟 / 10 分钟），
 		// 不把起点设为尚未到达的下一个整点，否则已运行时间会是负数。
 		VerificationSchedule schedule = plugin.schedule();
 		w.verificationStartClockMillis = plugin.service().state().serverClockMillis;

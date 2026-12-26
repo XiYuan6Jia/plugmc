@@ -43,7 +43,7 @@ public final class Workshop {
 	public boolean approved;
 	/** 该工坊最近一次规则/快照使用的每边区块数；旧数据缺失为 0，由加载路径迁移为当前默认。 */
 	public int chunkSide;
-	/** 定期累计物品快照：每个采样点到点时的完整物品总量（默认第 20/40/60 分钟共 3 次）。字段名保留以兼容旧数据。 */
+	/** 定期累计物品快照：每个采样点到点时的完整物品总量（默认第 10/20/30 分钟共 3 次）。字段名保留以兼容旧数据。 */
 	public java.util.List<java.util.Map<String, Long>> hourlySnapshots = new java.util.ArrayList<>();
 	/** 最近一次统计：各采样间隔的净变化（仅用于审核/展示）。 */
 	public java.util.List<java.util.Map<String, Long>> hourlyDeltas = new java.util.ArrayList<>();

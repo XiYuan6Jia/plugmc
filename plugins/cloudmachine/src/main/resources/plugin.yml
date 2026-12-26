@@ -1,4 +1,4 @@
-﻿name: cloudmachine
+name: cloudmachine
 version: '${version}'
 main: com.xiyuan.plugmc.cloudmachine.CloudMachinePlugin
 api-version: '${api_version}'
@@ -8,7 +8,7 @@ softdepend: [server-menu]
 commands:
   cloudmachine:
     description: "云端机器：设计/专利/调用"
-    usage: /cloudmachine [new|continue|confirm|abandon|calls|admin]
+    usage: /cloudmachine 打开图形界面，或 /cloudmachine <help|new|continue|confirm|verify|leave|abandon|patents|calls|view|admin>
     aliases: [cmachine, cloudmachines, cm]
 permissions:
   cloudmachine.use:

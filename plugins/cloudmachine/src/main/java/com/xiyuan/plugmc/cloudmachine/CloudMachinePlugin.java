@@ -49,9 +49,10 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			prefix = getConfig().getString("workshop.world-prefix", prefix);
 			archivePrefix = getConfig().getString("workshop.archive-prefix", archivePrefix);
 			entryGuard = new EntryGuard(prefix, archivePrefix);
+			// 先读排程再迁移几何：两者都会把 config-version 写到当前版本，若几何先改写会把旧版排程误判为已是新版而跳过迁移。
+			schedule = loadSchedule();
 			geometry = loadGeometry();
 			floorY = getConfig().getInt("workshop.flat.floor-y", floorY);
-			schedule = loadSchedule();
 			maxCv = Math.max(0.0, getConfig().getDouble("verify.max-cv", maxCv));
 			this.store = new CloudStore(this);
 			this.service = new CloudService(store, store.load());
@@ -88,7 +89,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 						World wd = worlds.load(w.worldName);
 						if (wd == null) { w.failReason = "启动时验证世界缺失"; getLogger().warning("验证世界缺失：" + w.worldName); }
 						else if (!schedule.matches(w.verifyTotalMinutes, w.verifyIntervalMinutes)) {
-							// 采样排程升级（旧：3 小时每整点；新：默认 60 分钟每 20 分钟）后不能沿用旧基线；
+							// 采样排程升级（旧：3 小时每整点 / 60 分钟每 20 分钟；新：默认 30 分钟每 10 分钟）后不能沿用旧基线；
 							// 保留记录/建筑/世界，自动在当前服务器时钟重新采集基线并提交，无需玩家在线确认。
 							resubmitVerification(w, wd, "验证排程升级为总 " + schedule.totalMinutes() + " 分钟、每 " + schedule.intervalMinutes() + " 分钟采样一次");
 						} else if (wd.getName().startsWith(prefix)) addVerificationTickets(wd);
@@ -105,15 +106,17 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		}
 	}
 
-	/** 读取验证排程配置；旧 verify.min-hours 自动迁移为 60 分钟 / 20 分钟并写回。 */
+	/** 读取验证排程配置；旧 verify.min-hours 与 config-version&lt;4 的旧默认 60/20 自动迁移为 30 分钟 / 10 分钟并写回。 */
 	private VerificationSchedule loadSchedule() {
 		// 必须用 contains(key, true) 只看磁盘配置（ignoreDefault=true 才会忽略 saveDefaultConfig 合并进来的内置默认值），
 		// 否则旧 config.yml 会被误判为已经写了新键，永远不触发迁移写回。
 		Object total = getConfig().contains(WorkshopConfig.VERIFY_TOTAL_KEY, true) ? getConfig().get(WorkshopConfig.VERIFY_TOTAL_KEY) : null;
 		Object interval = getConfig().contains(WorkshopConfig.VERIFY_INTERVAL_KEY, true) ? getConfig().get(WorkshopConfig.VERIFY_INTERVAL_KEY) : null;
 		Object legacy = getConfig().contains(WorkshopConfig.LEGACY_MIN_HOURS_KEY, true) ? getConfig().get(WorkshopConfig.LEGACY_MIN_HOURS_KEY) : null;
-		WorkshopConfig.ScheduleResolution resolution = WorkshopConfig.resolveSchedule(total, interval, legacy);
+		Object version = getConfig().contains("config-version", true) ? getConfig().get("config-version") : null;
+		WorkshopConfig.ScheduleResolution resolution = WorkshopConfig.resolveSchedule(total, interval, legacy, version);
 		if (resolution.warning() != null) getLogger().warning(resolution.warning());
+		if (resolution.notice() != null) getLogger().info(resolution.notice());
 		if (resolution.rewriteConfig()) {
 			getConfig().set(WorkshopConfig.VERIFY_TOTAL_KEY, resolution.schedule().totalMinutes());
 			getConfig().set(WorkshopConfig.VERIFY_INTERVAL_KEY, resolution.schedule().intervalMinutes());
@@ -122,6 +125,10 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			getConfig().set("config-version", WorkshopConfig.CONFIG_VERSION);
 			saveConfig();
 			if (resolution.legacyIgnored()) getLogger().info("旧配置 verify.min-hours=" + legacy + " 已迁移为验证总 " + resolution.schedule().totalMinutes() + " 分钟、每 " + resolution.schedule().intervalMinutes() + " 分钟采样");
+		} else if (resolution.upgradeVersion()) {
+			// 已是 30/10 或运维显式自定义（非旧默认 60/20）：不动排程值，只升版本，保证下次启动不再重复检查。
+			getConfig().set("config-version", WorkshopConfig.CONFIG_VERSION);
+			saveConfig();
 		}
 		return resolution.schedule();
 	}
@@ -228,7 +235,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			if (settled > 0) getLogger().info("全局小时 " + st.serverHour + " 已结算 " + settled + " 个云端调用");
 			saveState();
 		}
-		// 验证采样不走全局整点：每个工坊从自己的提交时刻起，每 20 分钟到点采一次，60 分钟满窗结案。
+		// 验证采样不走全局整点：每个工坊从自己的提交时刻起，按各自记录（默认 30/10）每 10 分钟到点采一次，30 分钟满窗结案。
 		tickVerifications(st);
 		if (st.serverClockMillis - lastPeriodicSave >= 30_000L) { lastPeriodicSave = st.serverClockMillis; saveState(); }
 	}
@@ -236,13 +243,22 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	void saveIfDirty() { if (service.takeDirty()) saveState(); }
 
 	/**
-	 * 从提交时刻起按排程采样：默认第 20/40/60 分钟各一次，满 60 分钟且 3 个样本齐全才尝试结案。
+	 * 从提交时刻起按排程采样：默认第 10/20/30 分钟各一次，满 30 分钟且 3 个样本齐全才尝试结案。
 	 * 每次到点只采一次，不补采、不跳采；服务器空服时由 syncPausePolicy 阻止 Paper 自动暂停。
 	 */
 	void tickVerifications(PluginState st) {
 		for (Workshop w : new ArrayList<>(st.workshops.values())) {
 			if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) continue;
-			VerificationSchedule s = VerificationSchedule.of(validTotal(w), validInterval(w));
+			VerificationSchedule s;
+			try { s = VerificationSchedule.of(validTotal(w), validInterval(w)); }
+			catch (IllegalArgumentException ex) {
+				// 磁盘上被手工改坏的排程不能让 tick 每 20 tick 抛异常：按当前配置排程重新提交一次。
+				getLogger().warning("工坊 " + w.id + " 记录的验证排程无效（" + validTotal(w) + "/" + validInterval(w) + "）：" + ex.getMessage() + "，按当前配置 " + schedule.totalMinutes() + "/" + schedule.intervalMinutes() + " 重新提交");
+				World invalidWorld = Bukkit.getWorld(w.worldName);
+				if (invalidWorld == null) { w.failReason = "验证世界未加载"; continue; }
+				resubmitVerification(w, invalidWorld, "验证排程配置无效");
+				continue;
+			}
 			if (w.hourlySnapshots == null) w.hourlySnapshots = new ArrayList<>();
 			VerificationSchedule.Progress p = s.progress(w.verificationStartClockMillis, st.serverClockMillis, w.hourlySnapshots.size());
 			if (p.sampleDue()) {
@@ -263,16 +279,17 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		World world = Bukkit.getWorld(w.worldName);
 		if (world == null) { w.failReason = "验证世界未加载"; return; }
 		try {
+			VerificationSchedule s = VerificationSchedule.of(validTotal(w), validInterval(w));
 			Map<String, Long> sample = VerificationManager.takeHourlySnapshot(world, geometry);
 			if (w.hourlySnapshots == null) w.hourlySnapshots = new ArrayList<>();
-			if (w.hourlySnapshots.size() >= schedule.sampleCount()) return;
+			if (w.hourlySnapshots.size() >= s.sampleCount()) return;
 			w.hourlySnapshots.add(sample);
 			w.lastVerifiedHour = w.hourlySnapshots.size();
 			w.lastSampleClockMillis = service.state().serverClockMillis;
 			w.failReason = "";
 			service.markDirty();
 			int interval = validInterval(w);
-			getLogger().info("验证采样 " + w.id + " 第 " + w.hourlySnapshots.size() + "/" + schedule.sampleCount() + " 次（提交后 " + Math.round((w.lastSampleClockMillis - w.verificationStartClockMillis) / 60000.0) + " 分钟，计划每 " + interval + " 分钟）");
+			getLogger().info("验证采样 " + w.id + " 第 " + w.hourlySnapshots.size() + "/" + s.sampleCount() + " 次（提交后 " + Math.round((w.lastSampleClockMillis - w.verificationStartClockMillis) / 60000.0) + " 分钟，计划每 " + interval + " 分钟，总 " + s.totalMinutes() + " 分钟）");
 		} catch (RuntimeException ex) {
 			w.failReason = "定时采样失败：" + ex.getMessage();
 			getLogger().warning("验证定时采样异常 " + w.id + "：" + ex.getMessage());
