@@ -37,6 +37,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	private EntryGuard entryGuard;
 	private int floorY = 64;
 	private int minHours = 3;
+	private double maxCv = 0.35;
 
 	@Override public void onEnable() {
 		try {
@@ -47,6 +48,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			geometry = loadGeometry();
 			floorY = getConfig().getInt("workshop.flat.floor-y", floorY);
 			minHours = Math.max(1, getConfig().getInt("verify.min-hours", minHours));
+			maxCv = Math.max(0.0, getConfig().getDouble("verify.max-cv", maxCv));
 			this.store = new CloudStore(this);
 			this.service = new CloudService(store, store.load());
 			this.roles = new RoleStateStore(this);
@@ -70,6 +72,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			// 启动恢复：先统一收敛进行中/验证中工坊的几何口径，再重载仍有效的验证世界（只按服务器时钟续测）。
 			for (Workshop w : service.state().workshops.values()) {
 				if (w.status == WorkshopStatus.DESIGNING || w.status == WorkshopStatus.VERIFYING) adoptGeometryOnLoad(w);
+				migrateHourlyVerification(w);
 				if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) continue;
 				try {
 					World wd = worlds.load(w.worldName);
@@ -84,6 +87,29 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			getLogger().severe("云端机器启动失败：" + e.getMessage());
 			throw e;
 		}
+	}
+
+	/**
+	 * 验证采样规则升级（整点每小时快照 + 逐小时均值）时，旧版没有 hourlySnapshots 的 VERIFYING 设计
+	 * 不能用旧总差混进新算法。保留记录/世界/建筑，退回 DESIGNING 并提示重新确认；新数据有逐小时快照则不动。
+	 */
+	boolean migrateHourlyVerification(Workshop w) {
+		if (w == null || w.status != WorkshopStatus.VERIFYING || !w.verificationActive) return false;
+		if (w.hourlySnapshots != null && !w.hourlySnapshots.isEmpty()) return false;
+		w.status = WorkshopStatus.DESIGNING;
+		w.verificationActive = false;
+		w.sealedAt = 0;
+		w.verificationStartMs = 0;
+		w.verificationStartClockMillis = 0;
+		w.lastVerifiedHour = -1;
+		w.hourlySnapshots = new ArrayList<>();
+		w.hourlyDeltas = new ArrayList<>();
+		w.failReason = "验证采样规则已升级为服务器每小时采样取平均，请检查机器后重新确认验证（旧记录与建筑保留）。";
+		Player owner = w.owner == null ? null : Bukkit.getPlayer(w.owner);
+		if (owner != null) owner.sendMessage("§e验证采样方式已升级为每小时采样并取平均；原验证需重新确认，设计与建筑完整保留。请检查后点确认完工。");
+		service.markDirty();
+		getLogger().info("工坊 " + w.id + " 的旧版验证退回 DESIGNING（逐小时采样升级）；记录与建筑保留");
+		return true;
 	}
 
 	/**
@@ -136,6 +162,8 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			w.baselineEntityCount = 0;
 			w.measuredNet = new LinkedHashMap<>();
 			w.measuredMillis = 0;
+			w.hourlySnapshots = new ArrayList<>();
+			w.hourlyDeltas = new ArrayList<>();
 			w.failReason = "工坊尺寸已升级为 " + geometry.chunkSide() + "×" + geometry.chunkSide() + " 区块，旧验证基线作废；请检查后重新 confirm。";
 			Player owner = w.owner == null ? null : Bukkit.getPlayer(w.owner);
 			if (owner != null) owner.sendMessage("§e工坊尺寸已升级，原验证基线已作废，设计已退回可编辑状态；请检查后重新确认。旧边界外的存档不会被删除。");
@@ -164,6 +192,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	CloudPrompts prompts() { return prompts; }
 	WorkshopGeometry geometry() { return geometry; }
 	int minHours() { return minHours; }
+	double maxCv() { return maxCv; }
 	String worldPrefix() { return prefix; }
 	String archivePrefix() { return archivePrefix; }
 	CloudStore store() { return store; }
@@ -183,9 +212,11 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			st.serverHour++;
 			int settled = service.settleAllCalls(st.serverHour);
 			if (settled > 0) getLogger().info("全局小时 " + st.serverHour + " 已结算 " + settled + " 个云端调用");
+			// 先在整点边界采样每小时快照，再按需尝试结案。
+			sampleVerifyingWorkshops(st.serverHour);
 			for (Workshop w : new ArrayList<>(st.workshops.values())) {
-				if (w.status == WorkshopStatus.VERIFYING && w.verificationActive && w.lastVerifiedHour != st.serverHour) {
-					try { listener.verifyHour(w); } catch (RuntimeException ex) { getLogger().warning("验证小时采样异常 " + w.id + "：" + ex.getMessage()); }
+				if (w.status == WorkshopStatus.VERIFYING && w.verificationActive) {
+					try { listener.verifyHour(w); } catch (RuntimeException ex) { getLogger().warning("验证小时核算异常 " + w.id + "：" + ex.getMessage()); }
 				}
 			}
 			saveState();
@@ -194,6 +225,37 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	}
 
 	void saveIfDirty() { if (service.takeDirty()) saveState(); }
+
+	/** 每个服务器整点结束为全部验证中的工坊采集一次物品总量快照（不靠墙钟/西历小时）。 */
+	void sampleVerifyingWorkshops(long completedServerHour) {
+		PluginState st = service.state();
+		for (Workshop w : new ArrayList<>(st.workshops.values())) {
+			if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) continue;
+			if (completedServerHour < w.verificationStartHour) continue;
+			World world = Bukkit.getWorld(w.worldName);
+			if (world == null) { w.failReason = "验证世界未加载"; continue; }
+			try {
+				Map<String, Long> sample = VerificationManager.takeHourlySnapshot(world, geometry);
+				if (completedServerHour == w.verificationStartHour) {
+					// 对齐窗口起点：把确认后到整点之间的库存变化吸收为新的初始基线，不计入产量。
+					w.initialItems = new LinkedHashMap<>(sample);
+					w.lastVerifiedHour = completedServerHour;
+					service.markDirty();
+					getLogger().info("验证整点起点基线 " + w.id + "（全局小时 " + completedServerHour + "）");
+				} else {
+					if (w.lastVerifiedHour == completedServerHour) continue;
+					if (w.hourlySnapshots == null) w.hourlySnapshots = new ArrayList<>();
+					w.hourlySnapshots.add(sample);
+					w.lastVerifiedHour = completedServerHour;
+					service.markDirty();
+					getLogger().info("验证小时采样 " + w.id + " 第 " + w.hourlySnapshots.size() + " 次（全局小时 " + completedServerHour + "）");
+				}
+			} catch (RuntimeException ex) {
+				w.failReason = "小时采样失败：" + ex.getMessage();
+				getLogger().warning("验证小时采样异常 " + w.id + "：" + ex.getMessage());
+			}
+		}
+	}
 
 	void unloadWorkshop(String worldName) {
 		if (worldName != null && Bukkit.getWorld(worldName) != null) worlds.unload(worldName, true);

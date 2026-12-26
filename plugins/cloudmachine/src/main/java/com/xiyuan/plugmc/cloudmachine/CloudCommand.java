@@ -332,17 +332,83 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 		if (!p.hasPermission("cloudmachine.admin")) { p.sendMessage("没有权限。"); return true; }
 		if (args.length == 0 || args[0].equals("status")) {
 			PluginState st = service.state();
-			p.sendMessage("云端机器状态：工坊=" + st.workshops.size() + " 专利=" + st.patents.size() + " 调用=" + st.calls.size() + " 全局小时=" + st.serverHour + " 待删除=" + st.pendingDeletes.size());
+			int pending = com.xiyuan.plugmc.cloudmachine.core.PatentReview.pending(st).size();
+			p.sendMessage("云端机器状态：工坊=" + st.workshops.size() + " 专利=" + st.patents.size() + " 调用=" + st.calls.size() + " 全局小时=" + st.serverHour + " 待删除=" + st.pendingDeletes.size() + " 待人工审核=" + pending);
 			return true;
 		}
 		if (args[0].equals("reload")) { p.sendMessage("本版本配置在重启后生效。"); return true; }
-		p.sendMessage("用法：/cloudmachine admin status");
+		if (args[0].equals("review") || args[0].equals("pending")) {
+			if (args.length >= 2) return adminReview(p, args[1]);
+			var pending = com.xiyuan.plugmc.cloudmachine.core.PatentReview.pending(service.state());
+			if (pending.isEmpty()) { p.sendMessage("当前没有待人工审核的专利。"); return true; }
+			for (Patent pat : pending) adminReview(p, pat.id);
+			return true;
+		}
+		if (args[0].equals("approve") || args[0].equals("adjust") || args[0].equals("revoke")) {
+			if (args.length < 2) { p.sendMessage("用法：/cloudmachine admin " + args[0] + " <专利ID> ..."); return true; }
+			return adminApply(p, args[0], args);
+		}
+		p.sendMessage("用法：/cloudmachine admin status|review [专利ID]|approve <专利ID>|adjust <专利ID> <物品:每小时> ...|revoke <专利ID>");
+		return true;
+	}
+
+	private boolean adminReview(Player p, String patentId) {
+		Patent pat = service.patent(patentId);
+		if (pat == null) { p.sendMessage("专利不存在：" + patentId); return true; }
+		p.sendMessage("§e" + pat.id + " §f" + pat.name + " §7所有者=" + pat.owner + " 状态=" + pat.reviewStatus + " 小时样本=" + pat.hourlySampleCount);
+		p.sendMessage("§7输入/小时=" + pat.inputsPerHour + " 产出/小时=" + pat.outputsPerHour);
+		if (pat.manualReviewRequired) p.sendMessage("§c波动告警：" + pat.manualReviewReason);
+		if (pat.hourlyMean != null && !pat.hourlyMean.isEmpty()) p.sendMessage("§7逐小时平均=" + pat.hourlyMean + " 方差=" + pat.hourlyVariance + " 变异系数=" + pat.hourlyCv);
+		if (pat.hourlyDeltas != null && !pat.hourlyDeltas.isEmpty()) p.sendMessage("§7逐小时净变化=" + pat.hourlyDeltas);
+		p.sendMessage("§7审核：/cloudmachine admin approve " + pat.id + " | adjust " + pat.id + " <输入/产出每小时 物品:速率...> | revoke " + pat.id);
+		return true;
+	}
+
+	private boolean adminApply(Player p, String action, String[] args) {
+		Patent pat = service.patent(args[1]);
+		if (pat == null) { p.sendMessage("专利不存在：" + args[1]); return true; }
+		if (action.equals("approve")) {
+			var res = com.xiyuan.plugmc.cloudmachine.core.PatentReview.approve(pat, p.getName(), "manual approve");
+			if (res != com.xiyuan.plugmc.cloudmachine.core.PatentReview.Result.APPROVED) { p.sendMessage("该专利不是待审核状态：" + pat.reviewStatus); return true; }
+			service.markDirty(); plugin.saveState();
+			p.sendMessage("已确认专利 " + pat.id + " 人工审核通过，产量合约维持不变。");
+			if (pat.owner != null && Bukkit.getPlayer(pat.owner) != null) Bukkit.getPlayer(pat.owner).sendMessage("你的云端机器专利 " + pat.id + " 已通过人工审核。");
+			return true;
+		}
+		if (action.equals("adjust")) {
+			Map<String, String> in = new LinkedHashMap<>(); Map<String, String> out = new LinkedHashMap<>();
+			for (int i = 2; i < args.length; i++) {
+				String token = args[i];
+				int sep = token.indexOf(':'); if (sep <= 0) sep = token.indexOf('=');
+				if (sep <= 0) { p.sendMessage("格式：/cloudmachine admin adjust " + pat.id + " <输入物品:每小时> <产出物品:每小时> ...（示例 diamond:2 或 100:3 分子:分母）"); return true; }
+				String item = token.substring(0, sep).toUpperCase(Locale.ROOT); String rate = token.substring(sep + 1);
+				if (pat.outputsPerHour.containsKey(item) || pat.inputsPerHour.containsKey(item)) {
+					if (pat.outputsPerHour.containsKey(item)) out.put(item, rate); else in.put(item, rate);
+				} else out.put(item, rate);
+			}
+			if (in.isEmpty()) in.putAll(pat.inputsPerHour);
+			if (out.isEmpty()) out.putAll(pat.outputsPerHour);
+			var res = com.xiyuan.plugmc.cloudmachine.core.PatentReview.adjust(pat, in, out, p.getName(), "manual adjust");
+			if (res != com.xiyuan.plugmc.cloudmachine.core.PatentReview.Result.ADJUSTED) { p.sendMessage("调整失败：状态=" + pat.reviewStatus + " 或速率格式错误（只允许非负整数或 分子/分母）"); return true; }
+			service.markDirty(); plugin.saveState();
+			p.sendMessage("已调整专利 " + pat.id + " 的每小时合约：" + pat.inputsPerHour + " -> " + pat.outputsPerHour + "。既有调用后续小时按新速率结算。");
+			if (pat.owner != null && Bukkit.getPlayer(pat.owner) != null) Bukkit.getPlayer(pat.owner).sendMessage("你的云端机器专利 " + pat.id + " 已被管理员调整产量。");
+			return true;
+		}
+		if (action.equals("revoke")) {
+			var res = com.xiyuan.plugmc.cloudmachine.core.PatentReview.revoke(pat, service.state(), p.getName(), "manual revoke");
+			if (res != com.xiyuan.plugmc.cloudmachine.core.PatentReview.Result.REVOKED) { p.sendMessage("撤销失败。"); return true; }
+			service.markDirty(); plugin.saveState();
+			p.sendMessage("已撤销专利 " + pat.id + "，所有相关调用已停止，不再结算。");
+			if (pat.owner != null && Bukkit.getPlayer(pat.owner) != null) Bukkit.getPlayer(pat.owner).sendMessage("你的云端机器专利 " + pat.id + " 已被管理员撤销，后续生产停止。");
+			return true;
+		}
 		return true;
 	}
 
 	@Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
 		if (args.length == 1) return Arrays.asList("help", "new", "continue", "confirm", "verify", "leave", "abandon", "calls", "patents", "view", "admin");
-		if (args.length == 2 && args[0].equalsIgnoreCase("admin")) return Collections.singletonList("status");
+		if (args.length == 2 && args[0].equalsIgnoreCase("admin")) return Arrays.asList("status", "review", "approve", "adjust", "revoke");
 		return Collections.emptyList();
 	}
 }

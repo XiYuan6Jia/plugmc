@@ -74,6 +74,7 @@ public final class CloudService {
 	public ProductionCall createCall(UUID owner, Patent patent, long currentHour) {
 		if (!ownerHasRoomForNewCall(owner)) return null;
 		if (patent == null) return null;
+		if ("REVOKED".equals(patent.reviewStatus)) return null;
 		ProductionCall c = new ProductionCall();
 		c.id = nextId("call_");
 		c.owner = owner;
@@ -122,6 +123,7 @@ public final class CloudService {
 			if (c.lastSettledHour == Long.MIN_VALUE || c.lastSettledHour >= hour) continue;
 			Patent p = state.patents.get(c.patentId);
 			if (p == null) { c.running = false; c.lastStatus = "PATENT_MISSING"; markDirty(); continue; }
+			if ("REVOKED".equals(p.reviewStatus)) { c.running = false; c.lastStatus = "PATENT_REVOKED"; markDirty(); continue; }
 			ProductionEngine.Result r = ProductionEngine.settle(contract(p), callView(c), hour);
 			c.lastStatus = r.outcome().name();
 			c.lastMessage = r.detail();

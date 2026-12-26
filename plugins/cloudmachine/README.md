@@ -30,7 +30,11 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 | `/cloudmachine calls pause|resume <调用ID>` | 暂停或恢复（从当前全局小时起恢复，不补中间漏掉的小时） |
 | `/cloudmachine calls stop <调用ID>` | 永久停止调用 |
 | `/cloudmachine calls delete <调用ID>` | 两个仓库都清空后删除调用 |
-| `/cloudmachine admin status` | 管理状态查看（op） |
+| `/cloudmachine admin status` | 管理状态查看（op，含待人工审核数量） |
+| `/cloudmachine admin review [专利ID]` | 查看待人工审核/指定专利的逐小时平均、方差、变异系数、逐小时原始变化 |
+| `/cloudmachine admin approve <专利ID>` | 人工审核确认无问题（状态 `APPROVED`），合约不变 |
+| `/cloudmachine admin adjust <专利ID> <物品:每小时> ...` | 人工调整产量合约（如 `diamond:7/2`，只允许非负整数或分数，拒绝非法值不改旧合约）；状态 `ADJUSTED` |
+| `/cloudmachine admin revoke <专利ID>` | 撤销专利并停掉所有相关调用（状态 `REVOKED`，不删除历史记录） |
 
 `server-menu` 的「探索与资讯」子页也提供云端机器入口（`CloudMenuService`）。
 
@@ -40,13 +44,13 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 2. **中途退出/断线/重启**：`roles.json` 分开保存主服快照与工坊快照。点聊天栏“离开工坊”按钮（兼容 `/cloudmachine leave`）或通过 `/hub` 等跨世界传送离开工坊/档案世界时：`PlayerTeleportEvent` 先保存当前工坊快照，`PlayerChangedWorldEvent` 下一 tick 统一恢复主服 GameMode/背包/末影箱/生命/饥饿/经验/位置/状态效果，并保留 Entry 与工坊快照；之后点“继续当前设计”或 `continue` 仍回到同一设计。主服状态下断线/重登不会用旧快照覆盖玩家新进度。查看专利档案使用独立临时档案快照，返回只恢复进入档案前的主服角色，不删除进行中的工坊 Entry。
 3. **放弃**：`abandon confirm` 先写 pending 删除标记和状态，再卸载删除世界目录；启动时清理未完成删除。删除 scope 只认 `cloudmachine_ws_` 前缀且必须是 world container 直接子目录。
 4. **确认完工**：`confirm` 对工坊区域做一次 `WorkshopScanner.scan`：所有 InventoryHolder 容器槽位（双箱去重）、地面 Item、容器实体、掉落实体、展示框、生物装备/手持和实体类型数量。初始物品/实体/容器数写入 Workshop。记录初始快照后立即把玩家设为 `SPECTATOR`，之后事件取消任何方块、容器、实体、命令或模式改动。
-5. **验证**：验证阶段玩家可下线，世界保留加载并由后台公司时钟驱动（插件区块票据只针对几何列出的 16 个区块）。每满一个服务器全局小时在原工坊快照上再扫描；达到最短 3 小时后用**封闭系统差分**（最终内部物品 + 外部产出 - 初始内部物品 - 外部输入）换算精确每小时速率。玩家在线也不影响采样逻辑；验证期间强制旁观。
+5. **验证**：确认封存时扫描初始快照；验证窗口从下一个服务器整点开始（若当时已在整点边界则从该边界正式计数）；整点业务在 `serverClockMillis / 3_600_000` 到达时触发，若在小时中途确认，先在该下一整点重新采集初始基线（前一段库存变化不计为产量）。之后每个服务器整点结束采集一次当前工坊完整物品总量（`Workshop.hourlySnapshots`），逐小时相邻累计值相减得到每小时净变化（`Workshop.hourlyDeltas`），`净变化/小时数`换算精确平均每小时速率（总累计净增量 ÷ 小时数），并按每个有正向产出的物品计算逐小时总体方差、标准差/平均绝对值（变异系数）。最短满 `verify.min-hours` 小时（默认 3，至少 3 个逐小时样本）才允许结案；玩家可下线，验证世界对几何内 16 区块保持插件区块票据加载，后台按服务器全局时钟继续。验证期间强制旁观。若任一产出物的变异系数超过 `verify.max-cv`（默认 0.35），专利照常生成并上线、调用照常结算，同时打 `PENDING` 待人工审核标签并通知在线管理员；管理员 `review/approve/adjust/revoke` 再决定确认、改产量或撤销。旧版没有逐小时快照的验证中设计升级时退回 `DESIGNING` 保留记录与建筑并提示重新确认。
 6. **结案**：达标后卸载原工坊世界并复制成独立只读档案世界 `cloudmachine_archive_<id>`，生成 `Patent`；原工坊世界删除，专利档案只保存（档案保留当时的历史边界规则，不按当前工坊尺寸重写）。访客 `view` 时用独立临时档案角色进入档案，离开或跨世界传送离开时只恢复进入前的主服角色，不覆盖活跃工坊的工坊快照，也不删除玩家已有的工坊 Entry。
 7. **调用**：专利只提供速率文本 `Rate`（如 `100/3`）；每个调用有自己的 `inputStock`、`outputStock`、`remainders`、`lastSettledHour`。全局每小时触发 `ProductionEngine.settle`：输入缺任一项->不扣料不产出不欠账；产出仓放不下->不扣输入不补发；成功才扣输入、加产出，余数精确到有理数分以下。
 
 ## 数据文件
 
-- `plugins/cloudmachine/state.json`：设计、专利、调用、全局时钟；每次变更临时文件+原子替换，并写 `state.json.bak`。
+- `plugins/cloudmachine/state.json`：设计（含逐小时累计快照/逐小时净变化）、专利（含审核状态与统计）、调用、全局时钟；每次变更临时文件+原子替换，并写 `state.json.bak`。
 - `plugins/cloudmachine/roles.json`：按 UUID 分开存主服快照和工坊角色快照（ItemStack 用 Paper 的 `serializeItemsAsBytes` Base64）；同样原子替换。
 
 ## 配置（`src/main/resources/config.yml`）
@@ -58,6 +62,7 @@ Paper 26.3 / Minecraft 26.3。把需要真实红石运行的机器移到独立�
 - **旧键 `workshop.flat.size` 已废弃**：旧版它是“半径”（旧默认 `128` 配旧 `border.setSize(radius*2)` 得到 256 格）。升级后新代码只读 `workshop.flat.chunk-side`；检测到旧配置没有新键时，无论旧 `size` 是多少（例如 `128`），一律忽略旧值并自动写回 `chunk-side: 4`、删除旧键；若新键存在但值非法（`0`、负数、`>64`、非整数），记录警告、回退默认 `4` 并写回。因此旧 config.yml 升上来不会保留旧大尺寸。
 - `workshop.flat.border-padding` 已不再使用。
 - `verify.min-hours`：验证最短小时数（默认 3）。
+- `verify.max-cv`：逐小时产量波动告警阈值（物品每小时净增量的变异系数=标准差/平均绝对值；默认 `0.35`）。超过只给专利打 `PENDING` 待人工审核，不阻止上线和调用。
 - `call.default-input-capacity` / `default-output-capacity`：仓库总容量（默认 9216 件）。
 
 ## 聊天栏可点击引导

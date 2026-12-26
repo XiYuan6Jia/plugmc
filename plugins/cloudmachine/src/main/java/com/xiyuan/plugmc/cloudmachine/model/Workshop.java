@@ -38,4 +38,8 @@ public final class Workshop {
 	public boolean approved;
 	/** 该工坊最近一次规则/快照使用的每边区块数；旧数据缺失为 0，由加载路径迁移为当前默认。 */
 	public int chunkSide;
+	/** 逐小时累计物品快照：第 1、2、3… 个服务器整点结束时的完整物品总量。 */
+	public java.util.List<java.util.Map<String, Long>> hourlySnapshots = new java.util.ArrayList<>();
+	/** 最近一次统计：逐小时净变化（仅用于审核/展示）。 */
+	public java.util.List<java.util.Map<String, Long>> hourlyDeltas = new java.util.ArrayList<>();
 }

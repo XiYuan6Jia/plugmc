@@ -44,6 +44,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -213,9 +214,14 @@ public final class CloudListener implements Listener {
 		w.status = WorkshopStatus.VERIFYING;
 		w.sealedAt = System.currentTimeMillis();
 		w.verificationStartMs = w.sealedAt;
-		w.verificationStartClockMillis = plugin.service().state().serverClockMillis;
-		w.lastVerifiedHour = plugin.service().state().serverHour;
-		w.verificationStartHour = plugin.service().state().serverHour;
+		// 验证按完整服务器整点小时采样：确认时刻若在某个小时中途，验证窗口从下一个整点开始，
+		// 并在那个整点重新采集初始基线，避免首个小时只含一段残分钟。
+		long nowClock = plugin.service().state().serverClockMillis;
+		long nowHour = plugin.service().state().serverHour;
+		long firstBoundaryHour = nowHour + 1;
+		w.verificationStartHour = firstBoundaryHour;
+		w.verificationStartClockMillis = firstBoundaryHour * 3_600_000L;
+		w.lastVerifiedHour = firstBoundaryHour - 1;
 		w.verificationActive = true;
 		w.approved = false;
 		w.failReason = "";
@@ -225,6 +231,9 @@ public final class CloudListener implements Listener {
 		w.baselineEntityCount = scan.entitiesScanned();
 		w.externalInput = new LinkedHashMap<>();
 		w.externalOutput = new LinkedHashMap<>();
+		w.hourlySnapshots = new java.util.ArrayList<>();
+		w.hourlyDeltas = new java.util.ArrayList<>();
+		w.lastVerifiedHour = plugin.service().state().serverHour;
 		plugin.addVerificationTickets(world);
 		plugin.service().markDirty();
 		plugin.saveState();
@@ -235,21 +244,24 @@ public final class CloudListener implements Listener {
 			plugin.roles().save();
 		}
 		player.setGameMode(GameMode.SPECTATOR);
-		player.sendMessage("已封存并强制旁观。验证程序在后台按服务器全局小时采样，不少于 " + plugin.minHours() + " 小时；你可以下线，验证继续。");
+		player.sendMessage("已封存并强制旁观。验证程序会在每个服务器整点结束采集一次工坊物品总量，至少 " + plugin.minHours() + " 小时后按逐小时差值取平均；你可以下线，验证继续。");
 		plugin.prompts().afterConfirm(player, w);
 		return true;
 	}
 
-	/** 验证到下一个全局小时且满窗口后核算；只有全部通过才把当前结构转成独立专利档案。 */
+	/** 到全局整点时由主插件先采样，再在这里判断是否满足最短窗口后核算；方差大标记人工审核并照常上线。 */
 	public void verifyHour(Workshop w) {
 		if (w.status != WorkshopStatus.VERIFYING || !w.verificationActive) return;
 		World world = Bukkit.getWorld(w.worldName);
 		if (world == null) { w.failReason = "验证世界未加载"; return; }
 		long now = System.currentTimeMillis();
 		long clock = plugin.service().state().serverClockMillis;
-		w.lastVerifiedHour = plugin.service().state().serverHour;
-		if (clock - w.verificationStartClockMillis < plugin.minHours() * 3_600_000L) return;
-		VerificationManager.Report report = VerificationManager.compute(w, world, plugin.geometry(), clock, plugin.minHours());
+		long elapsed = clock - w.verificationStartClockMillis;
+		if (elapsed < plugin.minHours() * 3_600_000L) return;
+		// 必须每个已过整点都有快照；至少 minHours 个逐小时样本才可结案。
+		if (w.hourlySnapshots == null || w.hourlySnapshots.size() < plugin.minHours()) return;
+		VerificationManager.Report report = VerificationManager.compute(w, world, plugin.geometry(), clock, plugin.minHours(),
+			BigDecimal.valueOf(plugin.maxCv()), false);
 		if (!report.ready()) { w.failReason = report.reason(); return; }
 		if (report.outputs().isEmpty()) { w.failReason = "未测得净产出"; return; }
 		String archiveWorld = plugin.archivePrefix() + w.id;
@@ -268,11 +280,19 @@ public final class CloudListener implements Listener {
 		p.name = w.name;
 		p.environment = w.environment;
 		p.archiveWorld = archiveWorld;
-		p.verifiedHours = Math.max(1L, (clock - w.verificationStartClockMillis) / 3_600_000L);
+		p.verifiedHours = w.hourlySnapshots.size();
 		p.createdAt = now;
 		p.fingerprint = w.fingerprint;
+		p.hourlySampleCount = w.hourlySnapshots.size();
+		p.hourlyDeltas = new java.util.ArrayList<>(w.hourlyDeltas == null ? java.util.List.of() : w.hourlyDeltas);
 		for (var e : report.inputs().entrySet()) p.inputsPerHour.put(e.getKey(), e.getValue().toString());
 		for (var e : report.outputs().entrySet()) p.outputsPerHour.put(e.getKey(), e.getValue().toString());
+		for (var e : report.meanPerHour().entrySet()) p.hourlyMean.put(e.getKey(), e.getValue().toPlainString());
+		for (var e : report.variance().entrySet()) p.hourlyVariance.put(e.getKey(), e.getValue().toPlainString());
+		for (var e : report.cv().entrySet()) p.hourlyCv.put(e.getKey(), e.getValue().toPlainString());
+		p.manualReviewRequired = report.manualReviewRequired();
+		p.manualReviewReason = report.reviewReason();
+		p.reviewStatus = p.manualReviewRequired ? "PENDING" : "NONE";
 		w.status = WorkshopStatus.APPROVED;
 		w.approved = true;
 		w.verificationActive = false;
@@ -285,9 +305,14 @@ public final class CloudListener implements Listener {
 		Player owner = w.owner == null ? null : Bukkit.getPlayer(w.owner);
 		if (owner != null) {
 			if (owner.getWorld() != null && owner.getWorld().getName().equals(w.worldName)) plugin.leaveToMain(owner);
-			owner.sendMessage("云端机器专利已结案：" + p.id + "。档案只读保存、不再运行；调用请 /cloudmachine calls create " + p.id);
+			if (p.manualReviewRequired) owner.sendMessage("§e云端机器专利已结案：" + p.id + "（已上线，待人工审核：" + p.manualReviewReason + "）。档案只读保存、不再运行；调用请 /cloudmachine calls create " + p.id);
+			else owner.sendMessage("云端机器专利已结案：" + p.id + "。档案只读保存、不再运行；调用请 /cloudmachine calls create " + p.id);
 		}
-		// 结案后旧的工坊角色快照失效：玩家下次进入新建设计时会丢弃旧快照并重新保存主服状态。
+		if (p.manualReviewRequired) {
+			plugin.getLogger().warning("待人工审核专利 " + p.id + "（" + p.name + "）：" + p.manualReviewReason + "；已上线，请管理员 /cloudmachine admin review " + p.id + " 处理");
+			for (Player admin : Bukkit.getOnlinePlayers()) if (admin.hasPermission("cloudmachine.admin")) admin.sendMessage("§c[云端机器] 待人工审核专利 " + p.id + "（" + p.name + "）：" + p.manualReviewReason + "。已照常上线；请用 /cloudmachine admin review " + p.id + " 查看，并 approve/adjust/revoke。");
+		}
 		plugin.deleteWorkshop(w, true);
 	}
+
 }

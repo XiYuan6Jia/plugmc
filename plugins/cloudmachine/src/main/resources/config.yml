@@ -12,6 +12,8 @@ workshop:
 verify:
   min-hours: 3
   sample: true
+  # 逐小时波动告警阈值：物品每小时净增量的变异系数（标准差/平均绝对值）；超过就标记待人工审核，不阻止上线
+  max-cv: 0.35
   auto-pass: true
   max-entities: 2000
   max-tile-entities: 2000
