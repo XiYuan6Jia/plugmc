@@ -1,0 +1,20 @@
+name: admin-menu
+version: '${version}'
+main: com.xiyuan.plugmc.adminmenu.AdminMenuPlugin
+api-version: '${api_version}'
+authors: [XiYuan6Jia]
+description: 管理员菜单与活动验收
+softdepend: [server-menu, hub, newyear, megastructures]
+commands:
+  admin-menu:
+    description: 打开管理员菜单
+    usage: /admin-menu [newyear]
+    aliases: [adminmenu]
+    permission: admin-menu.use
+permissions:
+  admin-menu.use:
+    description: 管理员菜单和个人验收记录
+    default: op
+  admin-menu.travel:
+    description: 前往验收专用的固定观景点
+    default: op

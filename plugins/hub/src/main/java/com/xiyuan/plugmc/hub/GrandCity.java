@@ -131,6 +131,7 @@ final class GrandCity {
 	void start() {
 		plugin.getServer().getPluginManager().registerEvents(crowd, plugin);
 		plugin.getServer().getScheduler().runTaskTimer(plugin, crowd::tick, 30, 40);
+		plugin.getServer().getScheduler().runTaskTimer(plugin, crowd::animate, 32, 2);
 	}
 
 	void stop() {

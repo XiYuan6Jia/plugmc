@@ -621,13 +621,23 @@ public final class MenuManager {
 	}
 
 	public void open(Player player) {
-		MenuHolder holder = new MenuHolder(size, title, buttons, MenuHolder.Page.MAIN, 0);
+		Map<Integer, MenuButton> visible = buttons;
+		if (player.hasPermission("admin-menu.use") && Bukkit.getPluginManager().isPluginEnabled("admin-menu")) {
+			visible = new LinkedHashMap<>(buttons);
+			for (int slot = size - 9; slot < size; slot++) {
+				if (visible.containsKey(slot)) continue;
+				visible.put(slot, new MenuButton(Material.COMMAND_BLOCK, "&6管理员菜单",
+					List.of("&7专项验收与日常管理", "&e点击进入"), "player_command", "admin-menu", "admin-menu.use"));
+				break;
+			}
+		}
+		MenuHolder holder = new MenuHolder(size, title, visible, MenuHolder.Page.MAIN, 0);
 		if (filler != null) {
 			for (int slot = 0; slot < size; slot++) {
 				holder.setButtonItem(slot, filler.clone());
 			}
 		}
-		for (Map.Entry<Integer, MenuButton> entry : buttons.entrySet()) {
+		for (Map.Entry<Integer, MenuButton> entry : visible.entrySet()) {
 			holder.setButtonItem(entry.getKey(), createItem(player, entry.getValue()));
 		}
 		player.openInventory(holder.getInventory());

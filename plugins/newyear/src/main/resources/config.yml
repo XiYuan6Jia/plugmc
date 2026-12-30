@@ -2,7 +2,7 @@
 music:
   port: 20104
   url: "http://q1.minekuai.com:20104/newyear.zip"
-  gap-seconds: 20
+  gap-seconds: 10
   midnight: fireworks
   # 新曲使用小写英文、数字或下划线作 ID，在 plugins/newyear/music/ 放入同名 Ogg Vorbis。
   # enabled 控制公开轮播，管理员可以单独试听候选曲。删除条目并重启可从资源包移除。

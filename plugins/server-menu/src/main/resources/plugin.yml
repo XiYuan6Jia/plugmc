@@ -9,7 +9,7 @@ softdepend: [train, news, shopkeeper, stocks, cloudmachine, sethome]
 commands:
   menu:
     description: "打开服务器功能菜单"
-    usage: /menu [economy|community|world|reload]
+    usage: /menu [economy|community|world|admin|reload]
     aliases: [servermenu]
   moneyhud:
     description: "切换金币 HUD"

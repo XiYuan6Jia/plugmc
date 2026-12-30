@@ -68,7 +68,7 @@ subprojects {
 		if (path.startsWith(":plugins:")) {
 			// 菜单反馈共享源码，插件可独立安装。
 			if (name in setOf("server-menu", "economy", "stocks", "shopkeeper", "cloudmachine",
-					"minigames", "megastructures", "cosmetic", "news", "tpa", "bazaar")) {
+					"minigames", "megastructures", "cosmetic", "news", "tpa", "bazaar", "admin-menu")) {
 				extensions.configure<JavaPluginExtension> {
 					sourceSets.getByName("main").java.srcDir(rootProject.file("plugins/shared-ui/src/main/java"))
 				}

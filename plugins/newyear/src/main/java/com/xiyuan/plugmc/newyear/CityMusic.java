@@ -183,7 +183,7 @@ final class CityMusic implements Listener {
 	String status() {
 		return "主城音乐 · " + phase(System.currentTimeMillis()) + " · 轮播 "
 			+ pack.tracks.stream().filter(this::enabled).map(Track::title).toList()
-			+ " · 已加载 " + listeners.values().stream().filter(s -> s.ready).count();
+			+ " · 间隔 " + gap / 1000 + " 秒 · 已加载 " + listeners.values().stream().filter(s -> s.ready).count();
 	}
 
 	void command(CommandSender sender, String[] args) {
@@ -226,7 +226,7 @@ final class CityMusic implements Listener {
 			s.requested = !s.ready;
 			update(p, System.currentTimeMillis());
 		}
-		p.sendMessage(Component.text("主城音乐 · " + (muted(p) ? "已静音" : s.ready ? "资源包已加载" : "需要可选资源包"), GOLD)
+		p.sendMessage(Component.text("主城音乐 · 间隔 " + gap / 1000 + " 秒 · " + (muted(p) ? "已静音" : s.ready ? "资源包已加载" : "需要可选资源包"), GOLD)
 			.append(link("静音", "newyear music off")).append(link("恢复", "newyear music on"))
 			.append(link("加载音乐包", "newyear music pack")));
 		for (Track item : pack.tracks) {

@@ -1,0 +1,66 @@
+package com.xiyuan.plugmc.adminmenu;
+
+import org.bukkit.Material;
+
+import static org.bukkit.Material.*;
+
+/** 枚举名同时是个人验收记录的稳定键。每行七项，体验不会自动写入结论。 */
+enum Review {
+	PLAZA(RED_WOOL, "岁华城全景", "登钟阁看中轴、双塔、城门和灯串", 0, 87, 41, 180, 10),
+	PALACE(GOLD_BLOCK, "承天殿", "走上台阶，检查檐下照明和殿前迎客", 0, 65, -57, 180, -18),
+	MARKET(EMERALD, "西市商街", "看固定店面、玩家摊位和通道", -77, 65, -4, 180, -8),
+	ARCADE(LODESTONE, "东市游艺楼", "确认三处柜台可打开，验收无需下注", 77, 65, -4, 180, -8),
+	BELL_TOWER(BELL, "鸣钟阁", "查看钟体、周榜和月榜", 0, 65, 49, 0, 0),
+	COURSE(FEATHER, "城外跑酷", "检查外移的起点、赛道和榜牌，勿走出平台", 282, 65, 0, -90, 0),
+	STRUCTURE(BRICKS, "主城自检", "核对所有落脚点、72 位人偶和动作分类", "hub check"),
+
+	VENDORS(PEONY, "摊主与顾客", "近摊递花、顾客作揖，远摊侧手介绍", 29, 65, -5, 175, 6),
+	WALKERS(LEATHER_BOOTS, "步行与招手", "观察腿臂交替和转身停步，回头看招手", 11, 65, -9, -165, 2),
+	EAST(RED_TULIP, "东花桥", "两人沿桥边散步和挥手，桥心能通行", 53, 69, 54, 0, 4),
+	WEST(CHERRY_SAPLING, "西花桥", "看桥边两人动作和落脚高度", -53, 69, 54, 0, 4),
+	NE(FISHING_ROD, "东北桥", "一位游客在栏边看水", 103, 69, -84, 0, 2),
+	NW(LILY_PAD, "西北桥", "一位游客在栏边看水", -103, 69, -84, 0, 2),
+	TOWERS(LANTERN, "楼阁与远街", "抬头看塔楼人偶，再沿外街看零散游客", 59, 65, -37, 165, -40),
+
+	LANTERN_TRACK(MUSIC_DISC_CAT, "花市初灯", "在主城试听 48 秒的灯市曲", "newyear music play lantern"),
+	FIREWORK_TRACK(MUSIC_DISC_FAR, "万家焰火", "在主城试听 60 秒的零点曲", "newyear music play fireworks"),
+	GAP(REPEATER, "轮播间隔", "从首曲开头等约 58 秒，核对曲间 10 秒", "newyear music play lantern"),
+	MUTE(JUKEBOX, "静音与恢复", "点个人静音、恢复，离开主城检查停播", "newyear music"),
+	REPORT(WRITABLE_BOOK, "个人年度报告", "核对本人数据、分页和结尾寄语", "newyear report"),
+	SPECIAL(WRITTEN_BOOK, "年终新闻特刊", "检查功能沿革、章节和最后一页", "newyear special"),
+	GREETING(VILLAGER_SPAWN_EGG, "阿福新年致辞", "检查称呼、个人寄语和特刊入口", "newyear greeting"),
+
+	HUB_SKY(FIREWORK_STAR, "主城观礼", "朝北仰望，确认视野及主城配乐", 0, 65, 8, 180, -48),
+	OVERWORLD(GRASS_BLOCK, "主世界出生点", "检查朝北夜空，确认没有主城音乐", "overworld"),
+	MEGA(END_CRYSTAL, "星际巨构观礼", "检查观景台朝北视野，确认没有主城音乐", "mega"),
+	COUNTDOWN(CLOCK, "倒计时与场次", "核对北京时间、三个场地和当前状态", "newyear status"),
+	REHEARSAL(FIREWORK_ROCKET, "三地同步预演", "全服 10 秒倒计时及四幕烟花，冷却 120 秒", "newyear preview"),
+	ARCHIVE(BOOKSHELF, "年报与特刊自检", "核对归档份数、试排页数和特刊页数", "newyear check"),
+	RETURN(COMPASS, "返程与停播", "从主城返回进入前的位置，检查停播", "hub back");
+
+	final Material icon;
+	final String title, hint, command;
+	final Point point;
+
+	record Point(int x, int y, int z, float yaw, float pitch) {}
+
+	Review(Material icon, String title, String hint, int x, int y, int z, int yaw, int pitch) {
+		this(icon, title, hint, "", new Point(x, y, z, yaw, pitch));
+	}
+
+	Review(Material icon, String title, String hint, String command) {
+		this(icon, title, hint, command, null);
+	}
+
+	Review(Material icon, String title, String hint, String command, Point point) {
+		this.icon = icon;
+		this.title = title;
+		this.hint = hint;
+		this.command = command;
+		this.point = point;
+	}
+
+	int slot() {
+		return 10 + ordinal() / 7 * 9 + ordinal() % 7;
+	}
+}

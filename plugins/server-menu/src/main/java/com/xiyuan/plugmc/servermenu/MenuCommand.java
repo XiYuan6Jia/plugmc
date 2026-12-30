@@ -27,6 +27,12 @@ public final class MenuCommand implements CommandExecutor {
 			return true;
 		}
 
+		if (args.length == 1 && sender instanceof Player player && args[0].equalsIgnoreCase("admin")) {
+			if (player.hasPermission("admin-menu.use") && plugin.getServer().getPluginManager().isPluginEnabled("admin-menu"))
+				player.performCommand("admin-menu");
+			else player.sendMessage("管理员菜单不可用或权限不足。");
+			return true;
+		}
 		if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
 			if (!sender.hasPermission("server-menu.admin")) {
 				sender.sendMessage("你没有权限重新加载菜单配置。");
@@ -95,7 +101,7 @@ public final class MenuCommand implements CommandExecutor {
 			return true;
 		}
 		if (args.length != 0) {
-			sender.sendMessage("用法：/menu [economy|community|world|reload]、/menu click <玩家> <格号> 或（控制台）/menu <玩家>");
+			sender.sendMessage("用法：/menu [economy|community|world|admin|reload]、/menu click <玩家> <格号> 或（控制台）/menu <玩家>");
 			return true;
 		}
 		if (!(sender instanceof Player player)) {

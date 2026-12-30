@@ -31,15 +31,33 @@ class CityPlanTest {
 		var spots = new HashSet<String>();
 		for (var guest : FestivalCrowd.layout()) {
 			assertTrue(spots.add(guest.x() + "," + guest.z()));
-			assertNotNull(CITY.at(guest.x(), 0, guest.z()));
-			assertNull(CITY.at(guest.x(), 1, guest.z()));
-			assertNull(CITY.at(guest.x(), 2, guest.z()));
+			int span = guest.motion() == FestivalMotion.WALK ? 2 : 0;
+			for (int dz = -span; dz <= span; dz++) {
+				int z = guest.z() + dz;
+				assertEquals(guest.z() >> 4, z >> 4);
+				assertNotNull(CITY.at(guest.x(), guest.height(), z), guest.toString());
+				assertNull(CITY.at(guest.x(), guest.height() + 1, z), guest.toString());
+				assertNull(CITY.at(guest.x(), guest.height() + 2, z), guest.toString());
+			}
 		}
-		assertEquals(46, spots.size());
+		assertEquals(72, spots.size());
+		assertEquals(6, FestivalCrowd.layout().stream().filter(g -> g.height() == 4).count());
+		for (var motion : FestivalMotion.values())
+			assertTrue(FestivalCrowd.layout().stream().anyMatch(g -> g.motion() == motion));
 		var day = LocalDate.of(2026, 12, 31);
 		assertFalse(FestivalCrowd.active(day.minusDays(1)));
 		assertTrue(FestivalCrowd.active(day));
 		assertTrue(FestivalCrowd.active(day.plusDays(1)));
 		assertFalse(FestivalCrowd.active(day.plusDays(2)));
+	}
+
+	@Test
+	void walkTurnsAtRest() {
+		for (int t = 0; t < 320; t++) {
+			var step = FestivalMotion.stride(t);
+			assertTrue(Math.abs(step.offset()) <= 2);
+			if (t % 80 >= 60) assertEquals(0, step.swing(), 1e-6);
+			assertTrue(Math.abs(step.offset() - FestivalMotion.stride(t + 1).offset()) < .07);
+		}
 	}
 }
