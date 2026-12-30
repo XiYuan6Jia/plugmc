@@ -235,6 +235,14 @@ public final class HubListener implements Listener {
 		Player player = event.getPlayer();
 		plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
 			if (player.isOnline() && plugin.hubWorld().isHub(player.getLocation())) {
+				if (plugin.city() != null) {
+					var feet = player.getLocation().getBlock();
+					if (!feet.isPassable() || !feet.getRelative(0, 1, 0).isPassable()
+						|| !feet.getRelative(0, -1, 0).getType().isSolid()) {
+						player.teleport(plugin.hubWorld().spawn(plugin.settings()));
+					}
+					GrandCity.guide(player);
+				}
 				plugin.vitals().capture(player);
 			}
 		}, 2L);

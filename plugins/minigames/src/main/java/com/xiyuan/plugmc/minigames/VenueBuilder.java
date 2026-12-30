@@ -55,6 +55,10 @@ public final class VenueBuilder {
 			return false;
 		}
 		counters.clear();
+		if (world.getPersistentDataContainer().has(new org.bukkit.NamespacedKey("hub", "grand_city"))) {
+			buildArcade(world);
+			return true;
+		}
 		clearTexts(world, config);
 		List<BlockSpec> blocks = new ArrayList<>();
 		List<Venue> venues = new ArrayList<>();
@@ -82,6 +86,25 @@ public final class VenueBuilder {
 		}
 		plugin.getLogger().info("实体店已生成：3 个摊位（" + (force ? "强制重建" : "首次建造") + "）");
 		return true;
+	}
+
+	private void buildArcade(World world) {
+		int x = 57;
+		for (GameType game : GameType.values()) {
+			// 先等目标区块的实体载入，再按专属标签清理，不扫掉东市本身的匾额。
+			for (Entity e : world.getChunkAt(x >> 4, -21 >> 4).getEntities()) {
+				if (e.getScoreboardTags().contains("plugmc_game_sign") && e.getLocation().getBlockX() == x)
+					e.remove();
+			}
+			for (int dx = -4; dx <= 4; dx++) {
+				world.getBlockAt(x + dx, 65, -21).setType(dx == 0 ? game.counterMaterial()
+					: Math.abs(dx) == 4 ? Material.OCHRE_FROGLIGHT : Material.MANGROVE_PLANKS, false);
+			}
+			counters.put(key(x, 65, -21), game);
+			text(world, new Location(world, x + .5, 67, -20.5), game.venueTitle() + "\n&f右键中央柜台");
+			x += 20;
+		}
+		plugin.getLogger().info("岁华城东市游艺楼已开放 3 个柜台");
 	}
 
 	private void buildWalkway(List<BlockSpec> blocks, GamesConfig config, int laneZ) {
@@ -148,6 +171,7 @@ public final class VenueBuilder {
 
 	private void text(World world, Location location, String content) {
 		world.spawn(location, TextDisplay.class, display -> {
+			display.addScoreboardTag("plugmc_game_sign");
 			display.text(Text.of(content));
 			display.setBillboard(Display.Billboard.CENTER);
 			display.setViewRange(1.5f);

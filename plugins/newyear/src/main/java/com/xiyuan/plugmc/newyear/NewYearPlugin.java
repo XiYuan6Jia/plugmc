@@ -122,7 +122,12 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			sender.sendMessage(gala.status());
 		} else if (List.of("install", "check", "remove").contains(action) && sender.hasPermission("newyear.admin")) {
 			try {
-				sender.sendMessage(market.run(Bukkit.getWorld("hub"), action));
+				var world = Bukkit.getWorld("hub");
+				if (world != null && world.getPersistentDataContainer().has(new NamespacedKey("hub", "grand_city"))) {
+					sender.sendMessage("岁华城已接管灯市，旧版装修快照已停用。请用 /hub check 查看。");
+				} else {
+					sender.sendMessage(market.run(world, action));
+				}
 				if (action.equals("check")) sender.sendMessage(archive.summary() + " · 年报试排 "
 					+ archive.checkedPages() + " 页 · 特刊 " + chronicle.pages().size() + " 页");
 			} catch (IOException ex) {

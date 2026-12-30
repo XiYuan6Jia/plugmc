@@ -52,11 +52,11 @@ public final class ParkourCourse {
 	private final Location startSpawn;
 	private final Location finishSpawn;
 
-	public ParkourCourse(World world, HubConfig config) {
+	public ParkourCourse(World world, HubConfig config, int edge) {
 		this.world = world;
 		this.floorY = config.floorY();
-		this.radius = config.radius();
-		this.startX = config.radius() + 10;
+		this.radius = edge;
+		this.startX = edge + 10;
 		this.finishX = startX + (PLATFORM_COUNT + 1) * PLATFORM_GAP;
 		this.finishY = floorY + PLATFORM_COUNT / 4 + 1;
 		this.startSpawn = new Location(world, startX + 0.5, floorY + 1, 0.5, 270f, 0f);
@@ -198,6 +198,7 @@ public final class ParkourCourse {
 	}
 
 	private void clearTexts() {
+		for (int x : new int[]{startX, finishX}) world.getChunkAt(x >> 4, 0).getEntities();
 		Location center = new Location(world, (startX + finishX) / 2.0, floorY + 6.0, 0.5);
 		double halfSpan = (finishX - startX) / 2.0 + 4;
 		for (Entity entity : world.getNearbyEntities(center, halfSpan, 40, 24)) {

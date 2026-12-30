@@ -67,7 +67,7 @@ public final class HubWorld {
 		world.setDifficulty(parseDifficulty(config.difficulty()));
 		world.setStorm(false);
 		world.setThundering(false);
-		world.setTime(6000L);
+		world.setTime(plugin.city() == null ? 6000L : 14000L);
 		// 26.x 的 GameRules 常量是当前接口，旧的 GameRule 常量已标记待删除
 		world.setGameRule(GameRules.ADVANCE_TIME, false);
 		world.setGameRule(GameRules.ADVANCE_WEATHER, false);

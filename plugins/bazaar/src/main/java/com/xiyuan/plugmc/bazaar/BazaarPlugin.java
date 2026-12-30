@@ -26,7 +26,7 @@ public final class BazaarPlugin extends JavaPlugin {
 	@Override
 	public void onEnable() {
 		saveDefaultConfig();
-		config = BazaarConfig.load(getConfig());
+		config = layout();
 		stalls = new BazaarStalls(this, config);
 		distributor = new BazaarDistributor(stalls);
 		selfTest = new BazaarSelfTest(this, stalls);
@@ -66,13 +66,31 @@ public final class BazaarPlugin extends JavaPlugin {
 		stopRefresh();
 		stalls.releaseAll();
 		reloadConfig();
-		config = BazaarConfig.load(getConfig());
+		config = layout();
 		stalls = new BazaarStalls(this, config);
 		distributor = new BazaarDistributor(stalls);
 		selfTest = new BazaarSelfTest(this, stalls);
 		stalls.sweepOrphans();
 		stalls.buildFixed();
 		startRefresh();
+	}
+
+	private BazaarConfig layout() {
+		var base = BazaarConfig.load(getConfig());
+		var world = Bukkit.getWorld(base.worldName());
+		if (world == null || !world.getPersistentDataContainer().has(new org.bukkit.NamespacedKey("hub", "grand_city")))
+			return base;
+		// 正厅三开间，南侧四条交易廊。slot 的原点是摊位西北角。
+		var fixed = java.util.List.of(
+			new BazaarConfig.FixedStall("official", "official", -99, -22, 0),
+			new BazaarConfig.FixedStall("bank", "bank", -79, -22, 0),
+			new BazaarConfig.FixedStall("event", "event", -59, -22, 0));
+		var player = new BazaarConfig.PlayerStalls(-104, 0, -52, 32, 10, 0);
+		var styles = java.util.List.of(
+			new BazaarConfig.Decor("lacquer", "spruce_planks", "stripped_mangrove_wood", "dark_prismarine", "red_carpet"),
+			new BazaarConfig.Decor("jade", "dark_oak_planks", "warped_planks", "deepslate_tiles", "cyan_carpet"),
+			new BazaarConfig.Decor("amber", "mangrove_planks", "stripped_dark_oak_wood", "red_nether_bricks", "yellow_carpet"));
+		return new BazaarConfig(base.worldName(), 64, base.refreshTicks(), fixed, player, styles, base.maxDeals());
 	}
 
 	private void startRefresh() {

@@ -55,6 +55,7 @@ public final class HubManager {
 			player.sendMessage(HubText.component("&c传送失败，请稍后再试。"));
 			return false;
 		}
+		if (plugin.city() != null) GrandCity.guide(player);
 		player.sendMessage(HubText.component("&a已进入 &6主城大厅 &a。")
 			.append(net.kyori.adventure.text.Component.text(" "))
 			.append(HubText.component("&e[返回原位置]")

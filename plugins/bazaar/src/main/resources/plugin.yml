@@ -5,6 +5,7 @@ api-version: '${api_version}'
 authors: [XiYuan6Jia]
 description: "商业街：把经济系统的挂单/拍卖/求购实时投射成主城的实体摊位"
 depend: [economy]
+softdepend: [hub]
 commands:
   bazaar:
     description: "查看与管理商业街摊位"

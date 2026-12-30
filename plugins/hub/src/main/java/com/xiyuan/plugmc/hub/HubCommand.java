@@ -13,7 +13,7 @@ import java.util.Locale;
 /** /hub [back|info|check|parkour|bell|setspawn|build|save|blueprint|reload] */
 public final class HubCommand implements CommandExecutor, TabCompleter {
 	private static final List<String> SUBCOMMANDS = List.of(
-		"back", "info", "check", "parkour", "bell", "setspawn", "build", "save", "blueprint", "reload"
+		"back", "info", "visit", "check", "parkour", "bell", "setspawn", "build", "save", "blueprint", "reload"
 	);
 	private static final List<String> PARKOUR_SUBCOMMANDS = List.of("quit", "top", "best", "board");
 	private static final List<String> BELL_SUBCOMMANDS =
@@ -38,11 +38,21 @@ public final class HubCommand implements CommandExecutor, TabCompleter {
 			} else {
 				player.teleport(plugin.hubWorld().spawn(plugin.settings()));
 				player.sendMessage(HubText.component("&7已把你送回主城出生点。"));
+				if (plugin.city() != null) GrandCity.guide(player);
 			}
 			return true;
 		}
 
-		switch (args[0].toLowerCase(Locale.ROOT)) {
+		String action = args[0].toLowerCase(Locale.ROOT);
+		if (plugin.city() != null && List.of("build", "save", "blueprint").contains(action)) {
+			sender.sendMessage(HubText.component("&7岁华城已启用，原大厅蓝本已归档，不在新城执行旧版存放操作。"));
+			return true;
+		}
+		switch (action) {
+			case "visit" -> {
+				if (plugin.city() != null && sender instanceof Player p && p.hasPermission("hub.use"))
+					plugin.city().visit(p, args.length > 1 ? args[1] : "");
+			}
 			case "back" -> {
 				Player player = requirePlayer(sender);
 				if (player != null) {
@@ -70,7 +80,7 @@ public final class HubCommand implements CommandExecutor, TabCompleter {
 		HubConfig config = plugin.settings();
 		Location spawn = plugin.hubWorld().spawn(config);
 		sender.sendMessage(HubText.component("&6主城维度 &f" + plugin.hubWorld().world().getName()
-			+ " &7（虚空生成，" + config.radius() * 2 + "×" + config.radius() * 2 + " 大厅）"));
+			+ " &7（虚空生成，" + (plugin.city() == null ? (config.radius() * 2 + 1) + " 格宽大厅" : "岁华城 · 245×245 露天广场") + "）"));
 		sender.sendMessage(HubText.component("&7出生点：&f"
 			+ String.format("%.1f, %.1f, %.1f", spawn.getX(), spawn.getY(), spawn.getZ())
 			+ " &7在线玩家：&f" + plugin.hubWorld().world().getPlayers().size()));
@@ -93,13 +103,15 @@ public final class HubCommand implements CommandExecutor, TabCompleter {
 			sender.sendMessage(HubText.component("&c主城维度未加载。"));
 			return;
 		}
-		sender.sendMessage(HubText.component("&6主城大厅结构自检"));
-		for (String line : HubLobby.verify(plugin.hubWorld().world(), plugin.settings(), plugin.marker().isBuilt())) {
-			sender.sendMessage(HubText.component(line));
-		}
-		sender.sendMessage(HubText.component("&6主城蓝本自检"));
-		for (String line : blueprintVerify()) {
-			sender.sendMessage(HubText.component(line));
+		if (plugin.city() != null) {
+			for (String line : plugin.city().check()) sender.sendMessage(HubText.component(line));
+		} else {
+			sender.sendMessage(HubText.component("&6主城大厅结构自检"));
+			for (String line : HubLobby.verify(plugin.hubWorld().world(), plugin.settings(), plugin.marker().isBuilt())) {
+				sender.sendMessage(HubText.component(line));
+			}
+			sender.sendMessage(HubText.component("&6主城蓝本自检"));
+			for (String line : blueprintVerify()) sender.sendMessage(HubText.component(line));
 		}
 		ParkourManager parkour = plugin.parkour();
 		if (parkour != null && parkour.course() != null) {

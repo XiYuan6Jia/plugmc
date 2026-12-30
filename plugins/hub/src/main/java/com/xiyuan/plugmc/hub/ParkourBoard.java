@@ -44,7 +44,7 @@ public final class ParkourBoard implements Listener {
 		if (boardId == null || world.getEntity(boardId) == null) {
 			// 必须先把目标区块点开再扫：world.getEntities() 只覆盖已加载的区块，
 			// 刚开服时那一带还没加载，扫不到旧牌就会再建一块 —— 重启几次就叠出好几块。
-			world.getChunkAt(chunkX(), chunkZ());
+			world.getChunkAt(chunkX(), chunkZ()).getEntities();
 			boardId = findBoard(world);
 			if (boardId == null) {
 				boardId = spawnBoard(world);
@@ -197,6 +197,7 @@ public final class ParkourBoard implements Listener {
 			return List.of("&c✘ 主城维度未加载，无法检查跑酷榜牌");
 		}
 		World world = plugin.hubWorld().world();
+		world.getChunkAt(chunkX(), chunkZ()).getEntities();
 		boolean boardOk = findBoard(world) != null;
 		long finishers = plugin.parkour() == null ? 0 : plugin.parkour().topLines(Integer.MAX_VALUE).size();
 		return List.of(

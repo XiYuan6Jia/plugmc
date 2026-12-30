@@ -12,6 +12,8 @@ import java.util.logging.Level;
  */
 public final class HubPlugin extends JavaPlugin {
 	private HubConfig settings;
+	private GrandCity city;
+	private boolean grandLayout;
 	private HubWorld hubWorld;
 	private HubMarker marker;
 	private HubBlueprint blueprint;
@@ -27,6 +29,7 @@ public final class HubPlugin extends JavaPlugin {
 	@Override
 	public void onEnable() {
 		saveDefaultConfig();
+		grandLayout = new java.io.File(getDataFolder(), "grand-city.enabled").isFile();
 		reloadSettings();
 
 		hubWorld = new HubWorld(this);
@@ -37,7 +40,16 @@ public final class HubPlugin extends JavaPlugin {
 			getServer().getPluginManager().disablePlugin(this);
 			return;
 		}
-		hubWorld.ensureLobby(settings, false);
+		boolean firstCity = false;
+		if (grandLayout || hubWorld.world().getPersistentDataContainer().has(GrandCity.KEY)) {
+			grandLayout = true;
+			reloadSettings();
+			city = new GrandCity(this);
+			firstCity = city.install();
+			city.start();
+		} else {
+			hubWorld.ensureLobby(settings, false);
+		}
 
 		hubReturns = new HubReturns(getDataFolder(), getLogger());
 		hubReturns.load();
@@ -49,7 +61,7 @@ public final class HubPlugin extends JavaPlugin {
 
 		parkour = new ParkourManager(this);
 		parkour.load();
-		ensureParkour(false);
+		ensureParkour(firstCity);
 		getServer().getPluginManager().registerEvents(new HubListener(this), this);
 
 		// 敲钟与跑酷两块榜牌：都在主城维度里，跟着 hub 一起启停
@@ -85,6 +97,7 @@ public final class HubPlugin extends JavaPlugin {
 
 	@Override
 	public void onDisable() {
+		if (city != null) city.stop();
 		if (bell != null) {
 			bell.save();
 			bell = null;
@@ -99,7 +112,14 @@ public final class HubPlugin extends JavaPlugin {
 		getLogger().info("主城大厅 已停用");
 	}
 
+	GrandCity city() {
+		return city;
+	}
+
 	public void reloadSettings() {
+		if (grandLayout) {
+			getConfig().set("parkour.board.x", GrandCity.COURSE_EDGE + 10.5);
+		}
 		this.settings = HubConfig.load(getConfig());
 	}
 
@@ -155,7 +175,7 @@ public final class HubPlugin extends JavaPlugin {
 			getLogger().info("跑酷赛道已关闭（parkour.enabled=false）");
 			return;
 		}
-		parkourCourse = new ParkourCourse(hubWorld.world(), settings);
+		parkourCourse = new ParkourCourse(hubWorld.world(), settings, grandLayout ? GrandCity.COURSE_EDGE : settings.radius());
 		if (!force && marker.isParkourBuilt()) {
 			parkour.course(parkourCourse);
 			return;
