@@ -125,7 +125,7 @@ final class Board {
 		String id = g.getString("route", "");
 		var route = route(id);
 		if (route == null || !route.available()) return PAUSED;
-		if (post.festival() && Set.of("shop","coins","progress","snow","music").contains(id)
+		if (post.festival() && Set.of("shop","coins","progress","snow","music","riddle").contains(id)
 			&& (!post.linked() || !FestivalLink.available(id))) return PAUSED;
 		return LIVE;
 	}
@@ -171,6 +171,39 @@ final class Board {
 		var dest = y.createSection(to);
 		src.getValues(true).forEach((key,value) -> {
 			if (!(value instanceof ConfigurationSection)) dest.set(key, value);
+		});
+	}
+
+	// 只发布指定的内置玩法。冲突时保留运营版本，禁止覆盖草稿和历史。
+	void release(YamlConfiguration bundled, String id) {
+		if (!valid(id)) throw new IllegalArgumentException("无效指南");
+		String event = "posts.suihua-2027", guide = event + ".guides." + id;
+		String update = "posts.winter-" + id, route = "routes." + id;
+		if (!bundled.isConfigurationSection(update) || !LIVE.equals(bundled.getString(guide + ".status"))
+			|| !id.equals(bundled.getString(guide + ".route"))) throw new IllegalArgumentException("未内置该玩法");
+		if (data.contains(update) && LIVE.equals(data.getString(guide + ".status"))) return;
+		change(y -> {
+			int rev = y.getInt(event + ".revision");
+			String history = "history.suihua-2027.v" + rev;
+			if (!SOON.equals(y.getString(guide + ".status")) || y.contains(update) || y.contains(history)
+				|| y.contains("drafts.winter-" + id) || y.contains(route) && !y.getStringList(route).equals(bundled.getStringList(route)))
+				throw new IllegalArgumentException("运营内容冲突，请人工核对");
+			copy(y, event, history);
+			y.set(route, bundled.getStringList(route));
+			for (String path : List.of(guide, update)) {
+				var src = Objects.requireNonNull(bundled.getConfigurationSection(path));
+				src.getValues(true).forEach((k,v) -> {
+					if (v instanceof ConfigurationSection) return;
+					String field = path + "." + k;
+					if (k.equals("status") || !y.contains(field) || Objects.equals(y.getString(field), src.getString("replaces-" + k, null)))
+						y.set(field, v);
+					else if (k.equals("route") && !v.equals(y.getString(field))) throw new IllegalArgumentException("路由冲突");
+				});
+			}
+			String now = time(System.currentTimeMillis());
+			y.set(event + ".revision", rev + 1);
+			y.set(event + ".published", now);
+			y.set(update + ".published", now);
 		});
 	}
 

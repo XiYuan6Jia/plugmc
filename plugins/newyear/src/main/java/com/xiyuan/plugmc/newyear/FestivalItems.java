@@ -73,7 +73,7 @@ final class FestivalItems implements Listener {
 	public void launch(PlayerLaunchProjectileEvent e) {
 		if (!(e.getProjectile() instanceof Snowball ball) || !snow(e.getItemStack())) return;
 		var p = e.getPlayer();
-		long now = System.currentTimeMillis();
+		long now = FestivalClock.now();
 		boolean open = tokens != null && tokens.open();
 		if (!open || !p.getWorld().getName().equals("hub") || throwsAt.getOrDefault(p.getUniqueId(), 0L) > now) {
 			e.setShouldConsume(false);
@@ -88,7 +88,7 @@ final class FestivalItems implements Listener {
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void thrown(PlayerLaunchProjectileEvent e) {
 		if (!(e.getProjectile() instanceof Snowball ball) || !ball.getPersistentDataContainer().has(TOY, BYTE)) return;
-		throwsAt.put(e.getPlayer().getUniqueId(), System.currentTimeMillis() + tokens.settings.cooldown());
+		throwsAt.put(e.getPlayer().getUniqueId(), FestivalClock.now() + tokens.settings.cooldown());
 		tokens.milestone(e.getPlayer(), FIRST_THROW, "snow");
 	}
 
@@ -120,7 +120,7 @@ final class FestivalItems implements Listener {
 		if (e.getClickedBlock() != null && e.useItemInHand() == Event.Result.DENY) return;
 		e.setCancelled(true);
 		Player p = e.getPlayer();
-		long now = System.currentTimeMillis();
+		long now = FestivalClock.now();
 		if (tokens == null || !tokens.open() || p.getGameMode() == GameMode.SPECTATOR || usesAt.getOrDefault(p.getUniqueId(), 0L) > now) return;
 		var hand = p.getInventory().getItemInMainHand();
 		if (!hand.isSimilar(e.getItem())) return;

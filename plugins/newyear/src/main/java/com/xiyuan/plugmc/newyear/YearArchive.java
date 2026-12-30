@@ -29,7 +29,7 @@ final class YearArchive implements Listener {
 	YearArchive(NewYearPlugin plugin) {
 		this.plugin = plugin;
 		file = plugin.getDataFolder().toPath().resolve("year-2026.json");
-		closed = System.currentTimeMillis() >= FestivalClock.MIDNIGHT;
+		closed = FestivalClock.now() >= FestivalClock.MIDNIGHT;
 		if (Files.exists(file)) {
 			try {
 				var old = json.fromJson(Files.readString(file), Entry[].class);
@@ -78,7 +78,7 @@ final class YearArchive implements Listener {
 	void checkpoint() {
 		if (!closed) {
 			for (Player p : Bukkit.getOnlinePlayers()) remember(p);
-			if (System.currentTimeMillis() >= FestivalClock.MIDNIGHT) {
+			if (FestivalClock.now() >= FestivalClock.MIDNIGHT) {
 				closed = true;
 				plugin.getLogger().info("年报已定格 · " + records.size() + " 份");
 			}
@@ -88,14 +88,14 @@ final class YearArchive implements Listener {
 
 	@EventHandler
 	public void quit(PlayerQuitEvent event) {
-		if (!closed && System.currentTimeMillis() < FestivalClock.MIDNIGHT) {
+		if (!closed && FestivalClock.now() < FestivalClock.MIDNIGHT) {
 			remember(event.getPlayer());
 			save();
 		}
 	}
 
 	YearRecord get(Player p) {
-		if (!closed && System.currentTimeMillis() < FestivalClock.MIDNIGHT) remember(p);
+		if (!closed && FestivalClock.now() < FestivalClock.MIDNIGHT) remember(p);
 		return records.get(p.getUniqueId());
 	}
 

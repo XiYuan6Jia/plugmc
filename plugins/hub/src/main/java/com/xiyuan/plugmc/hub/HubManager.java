@@ -41,12 +41,17 @@ public final class HubManager {
 	 * 实际执行进入主城；由 {@link HubTeleportManager} 在读秒结束后调用。
 	 */
 	public boolean performEnter(Player player) {
+		return performEnter(player, null);
+	}
+
+	boolean performEnter(Player player, GrandCity.Stop dest) {
 		HubConfig config = plugin.settings();
 		if (!plugin.hubWorld().ready()) {
 			player.sendMessage(HubText.component("&c主城维度尚未加载，请联系管理员。"));
 			return false;
 		}
-		Location target = plugin.hubWorld().spawn(config);
+		Location target = dest == null || plugin.city() == null ? null : plugin.city().landing(dest);
+		if (target == null) target = plugin.hubWorld().spawn(config);
 		Location from = player.getLocation();
 		if (!plugin.hubWorld().isHub(from)) {
 			returns.remember(player.getUniqueId(), from);

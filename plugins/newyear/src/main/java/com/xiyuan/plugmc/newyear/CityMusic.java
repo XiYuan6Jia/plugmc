@@ -101,7 +101,7 @@ final class CityMusic implements Listener {
 	void tick() {
 		var hub = Bukkit.getWorld("hub");
 		if (hub == null) return;
-		long now = System.currentTimeMillis();
+		long now = FestivalClock.now();
 		for (Player p : hub.getPlayers()) update(p, now);
 	}
 
@@ -153,7 +153,7 @@ final class CityMusic implements Listener {
 		switch (event.getStatus()) {
 			case SUCCESSFULLY_LOADED -> {
 				s.ready = true;
-				update(p, System.currentTimeMillis());
+				update(p, FestivalClock.now());
 			}
 			case ACCEPTED, DOWNLOADED -> { }
 			default -> {
@@ -182,7 +182,7 @@ final class CityMusic implements Listener {
 	}
 
 	String status() {
-		return "主城音乐 · " + phase(System.currentTimeMillis()) + " · 轮播 "
+		return "主城音乐 · " + phase(FestivalClock.now()) + " · 轮播 "
 			+ pack.tracks.stream().filter(this::enabled).map(Track::title).toList()
 			+ " · 间隔 " + gap / 1000 + " 秒 · 已加载 " + listeners.values().stream().filter(s -> s.ready).count();
 	}
@@ -214,7 +214,7 @@ final class CityMusic implements Listener {
 				p.sendMessage(Component.text("请到主城大厅听歌。", GOLD).append(link("前往主城", "hub")));
 				return;
 			}
-			var phase = phase(System.currentTimeMillis());
+			var phase = phase(FestivalClock.now());
 			if (action.equals("play")) {
 				if (track == null || (!admin && !enabled(track))) return;
 				if (phase == Phase.BELLS || phase == Phase.FIREWORKS) {
@@ -225,7 +225,7 @@ final class CityMusic implements Listener {
 			}
 			p.getPersistentDataContainer().remove(mute);
 			s.requested = !s.ready;
-			update(p, System.currentTimeMillis());
+			update(p, FestivalClock.now());
 		}
 		p.sendMessage(Component.text("主城音乐 · 间隔 " + gap / 1000 + " 秒 · " + (muted(p) ? "已静音" : s.ready ? "资源包已加载" : "需要可选资源包"), GOLD)
 			.append(link("静音", "newyear music off")).append(link("恢复", "newyear music on"))

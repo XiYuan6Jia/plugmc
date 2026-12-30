@@ -35,7 +35,7 @@ final class FestivalTokens implements EventTokenService, Listener {
 	}
 
 	void reload() throws Exception { settings = FestivalSettings.read(config); }
-	boolean open() { return settings.open(System.currentTimeMillis()); }
+	boolean open() { return settings.open(FestivalClock.now()); }
 	@Override public EventCurrency currency() { return currency; }
 
 	@Override public List<Entry> history(UUID pid) {
@@ -80,21 +80,25 @@ final class FestivalTokens implements EventTokenService, Listener {
 		return left == 0;
 	}
 
-	@EventHandler
+	@EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
 	public void join(PlayerJoinEvent e) {
 		try { journal.recover(e.getPlayer()); }
 		catch (Exception ex) { plugin.getLogger().log(Level.SEVERE, "活动订单恢复失败", ex); }
 	}
 
 	private Result apply(Player p, Action action, String source, String shop, int amount, String ref, FestivalGoods product) {
+		return apply(p, action, source, shop, amount, ref, product, FestivalClock.now());
+	}
+
+	private Result apply(Player p, Action action, String source, String shop, int amount, String ref, FestivalGoods product, long now) {
 		if (!Bukkit.isPrimaryThread() || !p.isOnline()) return fail("请在线操作。");
 		if (source == null || source.isBlank() || ref == null || ref.isBlank()) return fail("缺少业务单号或来源。");
-		if (action != REFUND && action != RESET && action != SAMPLE && !open()) return fail("不在活动开放时间内。");
+		if (action != REFUND && action != RESET && action != SAMPLE && !settings.open(now)) return fail("不在活动开放时间内。");
 		if (history(p.getUniqueId()).stream().anyMatch(e -> e.action() == action && source.equals(e.source()) && ref.equals(e.reference())))
 			return fail("本次操作已经处理。");
 		var slots = p.getInventory().getContents();
 		if (count(slots) + amount < 0) return fail("岁华通宝不足，请先领取活动奖励。");
-		long number = journal.next(), now = System.currentTimeMillis();
+		long number = journal.next();
 		ItemStack item = product == null ? null : product.issue(p, "%06d".formatted(number), now, action == SAMPLE);
 		if (!plan(slots, coin, amount, item)) return fail("背包空间不足，未扣款，整理后可重试。");
 		var e = new Entry(number, now, p.getUniqueId(), p.getName(), action, source, shop, amount, count(slots), ref);
@@ -130,17 +134,29 @@ final class FestivalTokens implements EventTokenService, Listener {
 	}
 
 	Result reward(Player p, String source, String shop, String reference) {
+		if (!"join".equals(source) && !"visit".equals(source)) return fail("请从对应玩法领取奖励。");
+		return reward(p, source, shop, reference, FestivalClock.now());
+	}
+
+	// 只有完成对应玩法后才能进入结算。资格、周期、限额与落账共用同一时刻。
+	Result earned(Player p, String source, String key, long now) {
+		if ("midnight".equals(source) && now < FestivalClock.MIDNIGHT) return fail("红包将在元旦零点开放。");
+		return reward(p, source, "", currency.eventId() + "/" + currency.issueYear() + "/" + source + "/" + key, now);
+	}
+
+	private Result reward(Player p, String source, String shop, String reference, long now) {
+		if (!Bukkit.isPrimaryThread()) return fail("请在主线程操作。");
 		var rule = settings.rewards().get(source);
 		if (rule == null || rule.min() <= 0 || ("visit".equals(source) && !SHOPS.contains(shop))) return fail("奖励未开放。");
 		String key = shop.isEmpty() ? source : source + "_" + shop;
-		if (rule.period() != Period.UNLIMITED && purchased(p.getUniqueId(), REWARD, key, rule.period()) >= rule.limit())
+		if (rule.period() != Period.UNLIMITED && journal.count(p.getUniqueId(), REWARD, key, rule.period(), now) >= rule.limit())
 			return fail("本期奖励已经领取。");
 		int amount = ThreadLocalRandom.current().nextInt(rule.min(), rule.max() + 1);
-		return apply(p, REWARD, key, shop, amount, reference, null);
+		return apply(p, REWARD, key, shop, amount, reference, null, now);
 	}
 
 	int purchased(UUID id, Action action, String key, Period period) {
-		return journal.count(id, action, key, period, System.currentTimeMillis());
+		return journal.count(id, action, key, period, FestivalClock.now());
 	}
 
 	int bought(UUID id, FestivalGoods product) {

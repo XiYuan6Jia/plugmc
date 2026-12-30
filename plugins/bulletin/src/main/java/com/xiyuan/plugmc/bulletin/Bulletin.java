@@ -144,6 +144,16 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			sender.sendMessage("没有公告管理权限。");
 			return true;
 		}
+		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2) {
+			try (var in = java.util.Objects.requireNonNull(getResource("board.yml"))) {
+				var bundled = new org.bukkit.configuration.file.YamlConfiguration();
+				bundled.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+				board.reload();
+				board.release(bundled, args[1]);
+				sender.sendMessage("专题已核对 " + args[1] + " · 第 " + board.data.getInt("posts.suihua-2027.revision") + " 版");
+			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }
+			return true;
+		}
 		if (op.equals("reload")) { reload(sender); return true; }
 		if (op.equals("check")) {
 			Board.validate(board.data);

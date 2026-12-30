@@ -129,3 +129,5 @@ python scripts/deploy_paper.py --plugin hub      # 部署 jar 与 config.yml
 
 > 首次部署后服务端会自动创建 `hub` 维度并生成大厅；日志出现
 > `主城大厅 已启用（维度 hub，出生点 …）` 与 `主城大厅已生成，用时 N ms` 即表示成功。
+
+城外使用 `/hub visit <地点>` 同样读秒并保存返回点。主城新增 RIDDLE、WEST_LAMP、BRIDGE_LAMP，分别到入口、西市和桥头谜灯。

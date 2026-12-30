@@ -35,7 +35,7 @@ Paper 服务器的跨年庆典。玩家可点击 `/newyear` 的主城入口，�
 
 其他插件 compileOnly 引用 newyear 并声明依赖，在服务器主线程用 `Bukkit.getServicesManager().load(EventTokenService.class)` 取得服务。使用 `currency`、`balance`、`history` 查询；`reward(player, source, reference)` 按配置发放并限次。业务单号应稳定且每个新事件唯一，跨日时包含日期。同玩家、动作、来源、单号的重复请求不再入账。`grant` 用于受信发放，`debit` 扣款，`refund(player, debitNumber)` 仅返还该玩家已成功的独立扣款一次。背包不足时原单可重试。商店自身的扣币与商品交付为同一订单。
 
-预设来源有 join、visit（各店独立）、riddle、fortune、wish、photo、midnight、weekly。当前只公开参与礼和逛店礼，weekly 为零值停用。监听 `FestivalActionEvent` 的 `currency()` 和 `entry()` 获取成交、奖励、首次进店、逛遍四店、首次投掷和各道具首次使用记录。后接入的称号系统可回读 history。
+预设来源有 join、visit（各店独立）、riddle、fortune、wish、photo、midnight、weekly。公开 reward 接受参与礼，逛店礼由店铺校验。其余玩法在服务器验证资格后进入同一 reward 结算，不能从外部直接套领。weekly 为零值停用。监听 `FestivalActionEvent` 的 `currency()` 和 `entry()` 获取成交、奖励、首次进店、逛遍四店、首次投掷和各道具首次使用记录。后接入的称号系统可回读 history。
 
 不同活动用不同 EventCurrency 标识，稳定币模版用 isSimilar 严格匹配。回响碎片作为无右键用途的载体，使用原版金粒及各商品模型。物品通过 newyear 命名空间保存数据版本、活动、年份、种类、品质、来源、使用和交易属性。通宝另有 currency_id，独立纪念品有首位玩家名、UUID、取得时间及序号。堆叠物品不写个人数据。铁砧、合成台、合成器和发射器对带活动标记的物品设保护。
 
@@ -79,3 +79,7 @@ Paper 服务器的跨年庆典。玩家可点击 `/newyear` 的主城入口，�
 - `/newyear special` 打开年终特刊《一盏灯到一条街》，按 Git 开发历史写成，正文在 `chronicle.txt`，每页用单独一行三个短横线分隔。
 - `/newyear greeting` 阅读店主阿福的致辞。预写文案按个人存档选句，不调用外部模型。正场尾声至北京时间 1 月 7 日结束，在线或首次回来的玩家各自动收到一次，手动阅读不消耗这次机会。
 - `/newyear check` 同时检查大厅与报告试排页数。升级自初版时，原快照里的北门石英通道 12 格由小游戏插件接管，自检单列。
+
+## 灯下猜谜
+
+专题 → 猜灯谜 → 前往，或 `/newyear riddle`。从入口向西到西市，再去西南花桥。三盏灯均可右键，按北京时间自然日和固定题号共享奖励。答错免费重试，满包后重新答题。活动摊「获取方式」可直达。互动装饰仅随已加载区块存在，休市撤下。

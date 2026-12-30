@@ -27,6 +27,10 @@ public final class HubTeleportManager implements Listener {
 	}
 
 	public boolean request(Player player) {
+		return request(player, null);
+	}
+
+	boolean request(Player player, GrandCity.Stop dest) {
 		HubConfig config = plugin.settings();
 		if (!plugin.hubWorld().ready()) {
 			player.sendMessage(HubText.component("&c主城维度尚未加载，请联系管理员。"));
@@ -34,11 +38,11 @@ public final class HubTeleportManager implements Listener {
 		}
 		if (plugin.hubWorld().isHub(player.getLocation())) {
 			// 已经在主城：直接回出生点，不再读秒
-			return plugin.hubManager().performEnter(player);
+			return plugin.hubManager().performEnter(player, dest);
 		}
 		int warmup = config.teleportWarmupSeconds();
 		if (warmup <= 0) {
-			return plugin.hubManager().performEnter(player);
+			return plugin.hubManager().performEnter(player, dest);
 		}
 		cancel(player.getUniqueId(), null);
 		PendingTeleport pendingTeleport = new PendingTeleport();
@@ -46,7 +50,7 @@ public final class HubTeleportManager implements Listener {
 			if (pending.remove(player.getUniqueId()) == null) {
 				return;
 			}
-			plugin.hubManager().performEnter(player);
+			plugin.hubManager().performEnter(player, dest);
 		}, warmup * 20L);
 		pending.put(player.getUniqueId(), pendingTeleport);
 		player.sendMessage(HubText.component("&a将在 &f" + warmup

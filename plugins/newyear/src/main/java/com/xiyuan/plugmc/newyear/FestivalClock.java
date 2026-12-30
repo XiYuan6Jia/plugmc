@@ -9,6 +9,8 @@ final class FestivalClock {
 	static final long COUNTDOWN = 600_000;
 	static final long END = 65_000;
 
+	static long now() { return System.currentTimeMillis(); }
+
 	static boolean live(long now) {
 		long elapsed = now - MIDNIGHT;
 		return elapsed >= -COUNTDOWN && elapsed < END;

@@ -133,6 +133,9 @@ final class FestivalShop implements Listener {
 			page.button(10 + i * 2, got >= rule.limit() ? GRAY_DYE : GOLD_NUGGET, GOLD, title(shop), () -> store(p, shop),
 				"逛店礼  " + rule.amount() + " 枚 · 已领 " + got + "/" + rule.limit(), "进店后点击逛店礼");
 		}
+		var riddle = tokens.settings.rewards().get("riddle");
+		page.button(28, LANTERN, GOLD, "前往猜灯谜", () -> FestivalSpots.run(p, "newyear riddle"),
+			"每题 " + riddle.amount() + " 枚 · 今日 " + tokens.purchased(p.getUniqueId(), REWARD, "riddle", riddle.period()) + "/" + riddle.limit());
 		page.button(22, BOOK, AQUA, "先领参与礼，再逛四家店", null, "通宝可以叠放和赠送，不可兑换金币", "休市后保留物品，停止支付");
 		boolean first = tokens.purchased(p.getUniqueId(), REWARD, "join", tokens.settings.rewards().get("join").period()) == 0;
 		page.button(40, GOLD_INGOT, GOLD, "首次参与 · " + (first ? "领取 " + tokens.settings.rewards().get("join").amount() + " 枚" : "已领取"),

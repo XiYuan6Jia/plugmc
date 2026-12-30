@@ -141,7 +141,8 @@ final class GrandCity {
 	enum Stop {
 		PLAZA("灯市", 0, 8, 180), PALACE("承天殿", 0, -57, 180),
 		MARKET("西市商街", -77, -4, 180), GAMES("游艺楼", 77, -4, 180),
-		GARDEN("花桥", 53, 42, 0), BELL_TOWER("钟阁", 0, 39, 0), OVERLOOK("登楼", 0, 41, 180);
+		GARDEN("花桥", 53, 42, 0), BELL_TOWER("钟阁", 0, 39, 0), OVERLOOK("登楼", 0, 41, 180),
+		RIDDLE("入口谜灯", -14, 6, 90), WEST_LAMP("西市谜灯", -42, 6, 90), BRIDGE_LAMP("桥头谜灯", -50, 42, 0);
 
 		int height() {
 			return this == OVERLOOK ? 22 : 0;
@@ -167,19 +168,27 @@ final class GrandCity {
 		player.sendMessage(line);
 	}
 
+	Location landing(Stop dest) {
+		int y = floor + dest.height();
+		if (!world.getBlockAt(dest.x, y, dest.z).getType().isSolid()
+			|| !world.getBlockAt(dest.x, y + 1, dest.z).isPassable()
+			|| !world.getBlockAt(dest.x, y + 2, dest.z).isPassable()) return null;
+		return new Location(world, dest.x + .5, y + 1, dest.z + .5, dest.yaw, dest == Stop.OVERLOOK ? 10 : -12);
+	}
+
 	void visit(Player player, String name) {
-		if (player.getWorld() == world) {
-			for (var dest : Stop.values()) {
-				if (!dest.name().equalsIgnoreCase(name)) continue;
-				player.teleport(new Location(world, dest.x + .5, floor + dest.height() + 1, dest.z + .5,
-					dest.yaw, dest == Stop.OVERLOOK ? 10 : -12));
+		for (var dest : Stop.values()) {
+			if (!dest.name().equalsIgnoreCase(name)) continue;
+			if (player.getWorld() != world) plugin.teleports().request(player, dest);
+			else {
+				var target = landing(dest);
+				if (target != null) player.teleport(target);
+				else player.sendMessage(HubText.component("&e落脚点被遮挡，请换个地点。"));
 				guide(player);
-				return;
 			}
-			guide(player);
-		} else {
-			player.sendMessage(HubText.component("&e[先进入主城]").clickEvent(ClickEvent.runCommand("hub")));
+			return;
 		}
+		guide(player);
 	}
 
 	List<String> check() {
@@ -198,10 +207,7 @@ final class GrandCity {
 		}
 		int pass = 0;
 		for (Stop dest : Stop.values()) {
-			int y = floor + dest.height();
-			if (world.getBlockAt(dest.x, y, dest.z).getType().isSolid()
-				&& world.getBlockAt(dest.x, y + 1, dest.z).isPassable()
-				&& world.getBlockAt(dest.x, y + 2, dest.z).isPassable()) pass++;
+			if (landing(dest) != null) pass++;
 		}
 		lines.add((pass == Stop.values().length ? "&a✔ " : "&c✘ ") + "城内落脚点 " + pass + "/" + Stop.values().length);
 		lines.add(crowd.check());

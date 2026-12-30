@@ -48,7 +48,7 @@ final class Gala implements Listener {
 	}
 
 	String preview(Player player) {
-		long now = System.currentTimeMillis();
+		long now = FestivalClock.now();
 		if (target != 0 || !FestivalClock.canRehearse(now)) return "庆典进行中或即将开始，请抬头向北看。";
 		if (now < nextPreview) return "下一场还需 " + ((nextPreview - now + 999) / 1000) + " 秒。";
 		if (player != null && !near(player)) return "请先到主城、主世界出生点或星际巨构观景台附近。";
@@ -63,7 +63,7 @@ final class Gala implements Listener {
 	}
 
 	void tick() {
-		long now = System.currentTimeMillis();
+		long now = FestivalClock.now();
 		if (FestivalClock.live(now) && target != FestivalClock.MIDNIGHT) {
 			if (target != 0) stop();
 			target = FestivalClock.MIDNIGHT;

@@ -46,7 +46,8 @@ enum Review {
 	CANDY(SWEET_BERRIES, "糖葫芦摊", "体验跳跳糖，核对四店领奖情况", 38, 65, -10, 180, 0),
 	LIMITS(BOOK, "收藏与限购", "换入口检查限购、余额以及收藏进度", "newyear shop"),
 	SNOW(SNOWBALL, "瑞雪迎春", "在主城兑换并投掷，核对冷却、粒子和音效", 0, 65, 8, 180, 12),
-	TOKENS(COMPARATOR, "通宝管理与流水", "核对收支、销量、玩家记录和样品，运行自检", "newyear admin");
+	TOKENS(COMPARATOR, "通宝管理与流水", "核对收支、销量、玩家记录和样品，运行自检", "newyear admin"),
+	RIDDLE(LANTERN, "入口与三处谜灯", "右键灯笼，答错换题，核对通宝、每日上限与兑换", "newyear riddle");
 
 	final Material icon;
 	final String title, hint, command;

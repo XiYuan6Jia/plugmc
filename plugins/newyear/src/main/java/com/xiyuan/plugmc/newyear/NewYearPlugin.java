@@ -28,6 +28,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	private Gala gala;
 	private CityMusic music;
 	private FestivalShop shop;
+	private FestivalSpots spots;
 	private FestivalTokens tokens;
 	private YearArchive archive;
 	private Book chronicle;
@@ -49,6 +50,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			Bukkit.getPluginManager().registerEvents(shop, this);
 			Bukkit.getPluginManager().registerEvents(tokens, this);
 			Bukkit.getServicesManager().register(EventTokenService.class, tokens, this, org.bukkit.plugin.ServicePriority.Normal);
+			spots = new FestivalSpots(this, tokens);
 			getLogger().info(shop.status());
 		} catch (Exception ex) {
 			getLogger().log(Level.SEVERE, "活动摊停用，请检查 festival.yml 和流水文件", ex);
@@ -75,13 +77,14 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 
 	@Override
 	public void onDisable() {
+		if (spots != null) spots.close();
 		if (music != null) music.close();
 		if (gala != null) gala.stop();
 		if (archive != null) archive.checkpoint();
 	}
 
 	private void tickArchive() {
-		long now = System.currentTimeMillis();
+		long now = FestivalClock.now();
 		archive.tick(now);
 		if (now >= LETTER_TIME && now < WEEK_END) {
 			for (Player player : Bukkit.getOnlinePlayers()) {
@@ -101,6 +104,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		player.sendMessage(Component.text("岁华灯市  ✦  北京时间元旦零点，朝北仰望", GOLD)
 			.append(Component.newline()).append(link("主城灯市", "hub")).append(link("星际巨构", "mega"))
 			.append(link("烟花预演／回放", "newyear preview"))
+			.append(link("猜灯谜", "newyear riddle"))
 			.append(link("主城音乐", "newyear music"))
 			.append(link("活动摊 · 纪念品", "newyear shop"))
 			.append(Component.newline()).append(link("我的年报", "newyear report"))
@@ -131,14 +135,14 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		}
 		experience(player, "report");
 		player.openBook(YearBooks.book("你的方块时光",
-			record.pages(player.getName(), System.currentTimeMillis() < FestivalClock.MIDNIGHT)));
+			record.pages(player.getName(), FestivalClock.now() < FestivalClock.MIDNIGHT)));
 	}
 
 	@EventHandler
 	public void join(PlayerJoinEvent event) {
 		Player player = event.getPlayer();
 		if ("hub".equals(player.getWorld().getName())) experience(player, "city");
-		if (!Bukkit.getPluginManager().isPluginEnabled("bulletin") && System.currentTimeMillis() < WEEK_END)
+		if (!Bukkit.getPluginManager().isPluginEnabled("bulletin") && FestivalClock.now() < WEEK_END)
 			Bukkit.getScheduler().runTaskLater(this, () -> {
 				if (player.isOnline()) invite(player);
 			}, 50);
@@ -157,7 +161,11 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
 		if (args.length > 0 && (args[0].equalsIgnoreCase("shop") || args[0].equalsIgnoreCase("admin"))) {
 			if (shop == null) sender.sendMessage("活动摊结算暂不可用。");
-			else shop.command(sender, args);
+			else {
+				shop.command(sender, args);
+				if (args.length > 1 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("check")
+					&& sender.hasPermission("newyear.admin") && spots != null) sender.sendMessage(spots.status());
+			}
 			return true;
 		}
 		if (args.length > 0 && args[0].equalsIgnoreCase("music")) {
@@ -186,6 +194,10 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			}
 		} else if (sender instanceof Player p) {
 			switch (action) {
+				case "riddle" -> {
+					if (spots != null) spots.travel(p, action);
+					else p.sendMessage("灯市暂不可用。");
+				}
 				case "report" -> report(p);
 				case "special" -> { p.openBook(chronicle); experience(p, "special"); }
 				case "greeting" -> greet(p);

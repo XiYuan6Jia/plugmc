@@ -4,6 +4,7 @@ before-minutes: 60
 ending-minutes: 120
 # 仅运行此表登记的玩家命令。每行是 [插件名, 命令, 按钮标题]。
 routes:
+  riddle: ["newyear","newyear riddle","前往入口谜灯"]
   flowers: ["newyear","newyear shop flowers","迎春花市"]
   tea: ["newyear","newyear shop tea","梅影茶楼"]
   cake: ["newyear","newyear shop cake","桂花糕铺"]
@@ -35,7 +36,7 @@ posts:
     start: '2026-12-31 00:00'
     end: '2027-01-02 00:00'
     use-festival-time: true
-    revision: 1
+    revision: 2
     pin: true
     priority: 100
     guides:
@@ -148,7 +149,13 @@ posts:
         title: '猜灯谜'
         icon: REDSTONE_LAMP
         intro: '在岁华城寻找藏着谜题的灯笼，猜一猜灯下的答案。'
-        status: '即将开放'
+        status: '正在开放'
+        location: '岁华城入口、西市大街、西南花桥北侧'
+        steps: '点前往，读秒时不要移动。|右键红色小灯，读中间的谜面并选四个答案之一。|答错可看提示或换题，背包满时整理后再答。|点去兑换，把通宝换成纪念品或雪球。'
+        reward: '{riddle_reward}'
+        limit: '{riddle_limit}'
+        after: '通宝留作收藏，休市后停止支付。'
+        route: riddle
       fortune:
         title: '新年抽签'
         icon: BAMBOO
@@ -202,3 +209,13 @@ posts:
       活动更新: |-
         四家店都能兑换活动藏品。右键店主或柜台，或在西市活动摊逛遍四家店。
         在主城投掷「瑞雪迎春」，命中后有雪花和音效，不会伤害其他玩家。
+  winter-riddle:
+    title: '三盏谜灯亮了'
+    type: update
+    summary: '从城门走到西市和桥头，任选一盏灯开始猜。三处共享今日进度。'
+    state: live
+    revision: 1
+    links: [riddle, shop]
+    sections:
+      活动更新: |-
+        点前往，读秒时不要移动。右键红色小灯，读中间的谜面并选四个答案之一。答错可看提示或换题，背包满时整理后再答。点去兑换，把通宝换成纪念品或雪球。

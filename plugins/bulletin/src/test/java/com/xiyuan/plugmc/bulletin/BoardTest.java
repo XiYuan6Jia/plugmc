@@ -19,11 +19,11 @@ class BoardTest {
 
 	@Test void firstEditionAndEditableCopy() throws Exception {
 		var b = board();
-		assertEquals(2,b.visible(Long.MAX_VALUE).size());
+		assertEquals(Board.keys(b.data,"posts").size(),b.visible(Long.MAX_VALUE).size());
 		var post = b.post("suihua-2027",false);
 		assertEquals(17,post.guides().size());
-		assertEquals(9,post.guides().stream().filter(g -> LIVE.equals(post.guide(g).getString("status"))).count());
-		assertEquals(SOON,post.guide("riddle").getString("status"));
+		assertEquals(10,post.guides().stream().filter(g -> LIVE.equals(post.guide(g).getString("status"))).count());
+		assertEquals(LIVE,post.guide("riddle").getString("status"));
 		b.change(y -> {
 			copy(y,"posts.suihua-2027","drafts.suihua-2027");
 			y.set("drafts.suihua-2027.guides.shop.title","测试");
@@ -85,10 +85,31 @@ class BoardTest {
 		assertThrows(IllegalArgumentException.class,() -> b.change(y -> y.set("posts.suihua-2027.guides.shop.route","missing")));
 		assertEquals(initial,b.generation);
 		b.change(y -> y.set("posts.winter-update.state","withdrawn"));
-		assertEquals(1,b.visible(Long.MAX_VALUE).size());
+		assertFalse(b.visible(Long.MAX_VALUE).stream().anyMatch(p -> p.id().equals("winter-update")));
 		b.change(y -> y.set("posts.suihua-2027.published","2030-01-01 00:00"));
-		assertTrue(b.visible(parse("2029-12-31 23:59")).isEmpty());
+		assertFalse(b.visible(parse("2029-12-31 23:59")).stream().anyMatch(p -> p.id().equals("suihua-2027")));
 		assertNull(b.post("winter-update.sections",false));
+	}
+
+	@Test void incrementalReleasePreservesDraftsAndHistory() throws Exception {
+		var b = board();
+		var defaults = b.data;
+		b.change(y -> {
+			y.set("posts.suihua-2027.revision", 11);
+			y.set("posts.suihua-2027.guides.riddle.title", "改过的标题");
+			y.set("posts.suihua-2027.guides.riddle.status", SOON);
+			y.set("posts.winter-riddle", null);
+			y.set("routes.riddle", null);
+			copy(y,"posts.suihua-2027","drafts.suihua-2027");
+		});
+		b.release(defaults, "riddle");
+		b.release(defaults, "riddle");
+		b.reload();
+		assertEquals(12, b.data.getInt("posts.suihua-2027.revision"));
+		assertEquals("改过的标题", b.data.getString("posts.suihua-2027.guides.riddle.title"));
+		assertEquals(SOON, b.data.getString("history.suihua-2027.v11.guides.riddle.status"));
+		assertEquals(SOON, b.data.getString("drafts.suihua-2027.guides.riddle.status"));
+		assertEquals(LIVE, b.data.getString("posts.suihua-2027.guides.riddle.status"));
 	}
 
 	@Test void longPagesKeepAllCharacters() {

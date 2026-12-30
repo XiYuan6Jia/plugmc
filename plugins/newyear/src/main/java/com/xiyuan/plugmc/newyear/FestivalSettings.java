@@ -45,6 +45,11 @@ record FestivalSettings(long start, long end, int cooldown, Map<String, Festival
 		}
 		for (String id : List.of("join", "visit"))
 			if (!rewards.containsKey(id) || rewards.get(id).min == 0) throw new IllegalArgumentException("缺少基础奖励 " + id);
+		for (String id : List.of("riddle")) {
+			var r = rewards.get(id);
+			if (r == null || r.min() < 1 || r.period() != Period.DAILY || r.limit() > Riddles.BANK.size())
+				throw new IllegalArgumentException("请检查每日奖励 " + id);
+		}
 		var goods = new LinkedHashMap<String, FestivalGoods>();
 		for (String id : y.getConfigurationSection("products").getKeys(false)) {
 			var c = y.getConfigurationSection("products." + id);
