@@ -78,6 +78,8 @@ final class LanternMarket {
 					put(x, 11, z, a == 16 || a + b == 22 ? STRIPPED_DARK_OAK_WOOD : DARK_OAK_PLANKS);
 				}
 				if (a <= 6 && a + b <= 9) continue;
+				// 小游戏插件启动时会铺设北门中央三格宽的石英通道。
+				if (Math.abs(x) <= 1 && z <= -20) continue;
 				int r = Math.max(a, a + b - 4);
 				Material tile = switch (r) {
 					case 7 -> b == 0 || a == b ? OCHRE_FROGLIGHT : POLISHED_BLACKSTONE_BRICKS;

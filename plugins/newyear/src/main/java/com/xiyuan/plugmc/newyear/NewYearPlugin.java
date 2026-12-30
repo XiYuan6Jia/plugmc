@@ -1,14 +1,17 @@
 package com.xiyuan.plugmc.newyear;
 
+import net.kyori.adventure.inventory.Book;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
@@ -19,8 +22,13 @@ import java.util.logging.Level;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 
 public final class NewYearPlugin extends JavaPlugin implements Listener {
+	private static final long LETTER_TIME = FestivalClock.MIDNIGHT + 61_000;
+	private static final long WEEK_END = FestivalClock.MIDNIGHT + 7 * 86_400_000L;
 	private MarketInstallation market;
 	private Gala gala;
+	private YearArchive archive;
+	private Book chronicle;
+	private NamespacedKey delivered;
 
 	@Override
 	public void onEnable() {
@@ -31,28 +39,75 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		Bukkit.getPluginManager().registerEvents(this, this);
 		Bukkit.getPluginManager().registerEvents(gala, this);
 		Bukkit.getScheduler().runTaskTimer(this, gala::tick, 1, 2);
-		getLogger().info("newyear 已启用 · 岁华灯市 " + market.active() + " · " + gala.status());
+		delivered = new NamespacedKey(this, "afu-2027");
+		chronicle = YearBooks.book("一盏灯到一条街", YearBooks.chronicle());
+		archive = new YearArchive(this);
+		Bukkit.getPluginManager().registerEvents(archive, this);
+		Bukkit.getScheduler().runTaskTimer(this, this::tickArchive, 1, 20);
+		getLogger().info("newyear 已启用 · 岁华灯市 " + market.active() + " · " + gala.status()
+			+ " · " + archive.summary() + " · 特刊 " + chronicle.pages().size() + " 页");
 	}
 
 	@Override
 	public void onDisable() {
 		if (gala != null) gala.stop();
+		if (archive != null) archive.checkpoint();
+	}
+
+	private void tickArchive() {
+		long now = System.currentTimeMillis();
+		archive.tick(now);
+		if (now >= LETTER_TIME && now < WEEK_END) {
+			for (Player player : Bukkit.getOnlinePlayers()) {
+				var data = player.getPersistentDataContainer();
+				if (data.has(delivered, PersistentDataType.BYTE)) continue;
+				greet(player);
+				data.set(delivered, PersistentDataType.BYTE, (byte) 1);
+			}
+		}
 	}
 
 	static Component link(String title, String command) {
-		return Component.text(" [" + title + "]", YELLOW).clickEvent(ClickEvent.runCommand("/" + command));
+		return Component.text(" [" + title + "]", YELLOW).clickEvent(ClickEvent.runCommand(command));
 	}
 
 	void invite(Player player) {
 		player.sendMessage(Component.text("岁华灯市  ✦  北京时间元旦零点，朝北仰望", GOLD)
 			.append(Component.newline()).append(link("主城灯市", "hub")).append(link("星际巨构", "mega"))
-			.append(link("烟花预演／回放", "newyear preview")));
+			.append(link("烟花预演／回放", "newyear preview"))
+			.append(Component.newline()).append(link("我的年报", "newyear report"))
+			.append(link("年终特刊", "newyear special")).append(link("阿福致辞", "newyear greeting")));
+	}
+
+	private void greet(Player player) {
+		YearRecord record = archive.get(player);
+		String line = record == null ? "初次见面，铺子门口的灯也给你留了一盏。"
+			: record.bells() > 0 ? "账上没写的事，钟声倒记得。你这一年敲了 " + record.bells() + " 次钟。"
+			: record.fish() > 0 ? "你这一年钓到 " + record.fish() + " 条鱼。下回收竿，来铺子里喝口热茶吧。"
+			: record.diamonds() > 0 ? "你挖过 " + record.diamonds() + " 块钻石矿。今晚别往地下找亮光啦，抬头看。"
+			: "这一年能在这里遇见你，就是我开张以来最好的生意。";
+		player.sendMessage(Component.text("【阿福的新年致辞】", GOLD)
+			.append(Component.text("  " + player.getName() + "，过年好！\n", YELLOW))
+			.append(Component.text("刚来时我只会在聊天栏招呼人，后来有了铺子，学会了盘库存，也学会了还价。\n"
+				+ line + "\n愿你新的一年，出门满载，回家有灯。来年见面，咱们接着聊。", WHITE))
+			.append(Component.newline()).append(link("读年终特刊", "newyear special")));
+	}
+
+	private void report(Player player) {
+		YearRecord record = archive.get(player);
+		if (record == null) {
+			player.sendMessage(Component.text("没有找到你的 2026 存档，欢迎从这里认识这座城。", GOLD)
+				.append(link("读年终特刊", "newyear special")));
+			return;
+		}
+		player.openBook(YearBooks.book("你的方块时光",
+			record.pages(player.getName(), System.currentTimeMillis() < FestivalClock.MIDNIGHT)));
 	}
 
 	@EventHandler
 	public void join(PlayerJoinEvent event) {
 		Player player = event.getPlayer();
-		if (System.currentTimeMillis() < FestivalClock.MIDNIGHT + 7 * 86_400_000L)
+		if (System.currentTimeMillis() < WEEK_END)
 			Bukkit.getScheduler().runTaskLater(this, () -> {
 				if (player.isOnline()) invite(player);
 			}, 50);
@@ -68,12 +123,19 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		} else if (List.of("install", "check", "remove").contains(action) && sender.hasPermission("newyear.admin")) {
 			try {
 				sender.sendMessage(market.run(Bukkit.getWorld("hub"), action));
+				if (action.equals("check")) sender.sendMessage(archive.summary() + " · 年报试排 "
+					+ archive.checkedPages() + " 页 · 特刊 " + chronicle.pages().size() + " 页");
 			} catch (IOException ex) {
 				getLogger().log(Level.SEVERE, "灯市快照操作失败", ex);
 				sender.sendMessage("请检查灯市快照与日志");
 			}
 		} else if (sender instanceof Player p) {
-			invite(p);
+			switch (action) {
+				case "report" -> report(p);
+				case "special" -> p.openBook(chronicle);
+				case "greeting" -> greet(p);
+				default -> invite(p);
+			}
 		} else sender.sendMessage(gala.status());
 		return true;
 	}

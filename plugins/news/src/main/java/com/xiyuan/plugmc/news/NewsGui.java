@@ -23,6 +23,9 @@ final class NewsGui {
 	static final int SLOT_MINERALS = 20;
 	static final int SLOT_CROPS = 24;
 	static final int SLOT_FINANCE = 22;
+	static final int SLOT_ANNUAL = 11;
+	static final int SLOT_SPECIAL = 13;
+	static final int SLOT_GALA = 15;
 	static final int SLOT_PREV_ISSUE = 30;
 	static final int SLOT_NEXT_ISSUE = 32;
 	static final int SLOT_CHAT_REPORT = 34;
@@ -110,6 +113,14 @@ final class NewsGui {
 		inventory.setItem(SLOT_CROPS, category(Material.WHEAT, "农作物产量",
 			issue.section(NewsLedger.CROPS).orElse(null), "&e点击查看每种农作物的数量"));
 		inventory.setItem(SLOT_FINANCE, financeCategory(issue));
+		if (Bukkit.getPluginManager().isPluginEnabled("newyear")) {
+			inventory.setItem(SLOT_ANNUAL, item(Material.WRITABLE_BOOK, "&e我的 2026",
+				"&7查看自己的旅途、收获与年度寄语"));
+			inventory.setItem(SLOT_SPECIAL, item(Material.WRITTEN_BOOK, "&6年终特刊 · 一盏灯到一条街",
+				"&7翻阅测试服从开服到跨年的开发故事"));
+			inventory.setItem(SLOT_GALA, item(Material.FIREWORK_ROCKET, "&c岁华灯市",
+				"&7点击获取烟花秀、主城和阿福致辞按钮"));
+		}
 		List<NewsIssue> timeline = plugin.timeline();
 		int index = timelineIndex(timeline, issue);
 		if (index > 0) {
@@ -409,6 +420,15 @@ final class NewsGui {
 
 	private void handleHomeClick(Player player, Holder holder, int slot) {
 		switch (slot) {
+			case SLOT_ANNUAL, SLOT_SPECIAL, SLOT_GALA -> {
+				if (!Bukkit.getPluginManager().isPluginEnabled("newyear")) return;
+				Bukkit.getScheduler().runTask(plugin, () -> {
+					if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder(false) != holder) return;
+					player.closeInventory();
+					player.performCommand(slot == SLOT_ANNUAL ? "newyear report"
+						: slot == SLOT_SPECIAL ? "newyear special" : "newyear");
+				});
+			}
 			case SLOT_MINERALS -> openDetail(player, holder.weekKey, holder.preview, true, 0);
 			case SLOT_CROPS -> openDetail(player, holder.weekKey, holder.preview, false, 0);
 			case SLOT_FINANCE -> openFinance(player, holder.weekKey, holder.preview, 0);

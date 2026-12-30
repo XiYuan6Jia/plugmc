@@ -75,11 +75,17 @@ final class MarketInstallation {
 		if (!header[0].equals(world.getUID().toString())) return "主城世界已更换，保留快照";
 		boolean undo = action.equals("remove");
 		boolean apply = action.equals("install");
-		int changed = 0, different = 0;
+		int changed = 0, different = 0, shared = 0;
 		for (String line : lines) {
 			var fields = line.split("\t");
 			Block b = world.getBlockAt(Integer.parseInt(fields[0]), Integer.parseInt(fields[1]), Integer.parseInt(fields[2]));
 			String current = b.getBlockData().getAsString();
+			// 第一版快照包含小游戏的北门连接路，原路已由小游戏复原时不再接管。
+			if (b.getY() == FLOOR && Math.abs(b.getX()) <= 1 && b.getZ() <= -20
+				&& current.equals(fields[3]) && b.getType() == SMOOTH_QUARTZ) {
+				shared++;
+				continue;
+			}
 			String target = fields[undo ? 3 : 4];
 			if (current.equals(target)) continue;
 			if ((undo || apply) && current.equals(fields[undo ? 4 : 3])) {
@@ -106,7 +112,8 @@ final class MarketInstallation {
 			}
 		}
 		return "岁华灯市 " + action + " · 记录 " + lines.size() + " · 改动 " + changed + " · 差异保留 " + different
-			+ " · 出生点 " + world.getBlockAt(0, 65, 8).getType() + " · 天井 " + world.getBlockAt(0, 75, 0).getType();
+			+ " · 北门原路 " + shared + " · 出生点 " + world.getBlockAt(0, 65, 8).getType()
+			+ " · 天井 " + world.getBlockAt(0, 75, 0).getType();
 	}
 
 	private void plaque(World world, LanternMarket.Plaque p) {
