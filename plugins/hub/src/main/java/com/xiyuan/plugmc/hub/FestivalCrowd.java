@@ -1,6 +1,7 @@
 package com.xiyuan.plugmc.hub;
 
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import org.bukkit.Chunk;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -19,6 +20,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,11 +37,25 @@ final class FestivalCrowd implements Listener {
 		Guest(int x, int z, float yaw, Material item, int color) {
 			this(x, 0, z, yaw, item, color, LOOK);
 		}
+		int range() {
+			return motion == WALK ? 2 : 0;
+		}
+
 		int phase() {
 			return Math.floorMod(x * 37 + z * 53, 719);
 		}
 	}
+	private record Cell(int x, int y, int z) {
+		static Cell of(LivingEntity model) {
+			var at = model.getLocation();
+			return new Cell(at.getBlockX(), at.getBlockY(), at.getBlockZ());
+		}
+	}
+
 	private int ticks;
+	private int removed;
+	private final Map<Cell, Guest> routes = new HashMap<>();
+	private final Map<Long, List<Guest>> districts = new HashMap<>();
 	private final World world;
 	private final int floor;
 	private final Map<Guest, LivingEntity> living = new HashMap<>();
@@ -48,6 +64,16 @@ final class FestivalCrowd implements Listener {
 	FestivalCrowd(World world, int floor) {
 		this.world = world;
 		this.floor = floor;
+		for (Guest g : scene) {
+			long key = Chunk.getChunkKey(g.x >> 4, g.z >> 4);
+			districts.computeIfAbsent(key, ignored -> new ArrayList<>()).add(g);
+			// 整段步道对应同一个角色。原位空着时也不能补出第二个人。
+			for (int z = g.z - g.range(); z <= g.z + g.range(); z++) {
+				var cell = new Cell(g.x, floor + g.height + 1, z);
+				if (z >> 4 != g.z >> 4 || routes.putIfAbsent(cell, g) != null)
+					throw new IllegalArgumentException("人偶路线跨区块或重叠 " + cell);
+			}
+		}
 	}
 
 	static boolean active(LocalDate day) {
@@ -109,25 +135,65 @@ final class FestivalCrowd implements Listener {
 
 	void tick() {
 		if (!active(LocalDate.now(ZONE))) {
-			clear();
+			if (!living.isEmpty()) clear();
 			return;
 		}
-		for (Guest g : scene) {
-			LivingEntity current = living.get(g);
-			if (current != null && current.isValid()) continue;
-			living.remove(g);
-			if (!world.isChunkLoaded(g.x >> 4, g.z >> 4)) continue;
-			if (!fits(g)) continue;
+		// 方块已加载时实体未必可见。只在实体就绪的区块核对，普通巡检不加载区块。
+		Map<Guest, LivingEntity> found = new HashMap<>();
+		for (Chunk chunk : world.getLoadedChunks()) {
+			if (!districts.containsKey(chunk.getChunkKey()) || !chunk.isEntitiesLoaded()) continue;
+			switch (chunk.getLoadLevel()) {
+				case ENTITY_TICKING, TICKING, BORDER -> reconcile(chunk, found);
+				default -> { }
+			}
+		}
+		replaceCache(found);
+	}
+
+	private static boolean ours(org.bukkit.entity.Entity e) {
+		return (e instanceof Mannequin || e instanceof ArmorStand) && e.getScoreboardTags().contains(TAG);
+	}
+
+	private void reconcile(Chunk chunk, Map<Guest, LivingEntity> found) {
+		for (var entity : chunk.getEntities()) {
+			if (!ours(entity) || entity.isDead()) continue;
+			var model = (LivingEntity) entity;
+			var guest = routes.get(Cell.of(model));
+			if (guest == null || (guest.motion == LOOK) != (model instanceof Mannequin)) {
+				model.remove();
+				removed++;
+				continue;
+			}
+			var other = found.putIfAbsent(guest, model);
+			if (other == null || other.getUniqueId().equals(model.getUniqueId())) continue;
+			// 优先保留正在驱动的实体。缓存已丢失时，优先接管离开原位的行人。
+			var keep = living.get(guest);
+			if (model.equals(keep) || (!other.equals(keep) && guest.motion == WALK
+				&& other.getLocation().getBlockZ() == guest.z)) {
+				other.remove();
+				found.put(guest, model);
+			} else {
+				model.remove();
+			}
+			removed++;
+		}
+		for (Guest g : districts.get(chunk.getChunkKey())) {
+			if (found.containsKey(g) || !fits(g)) continue;
 			var at = new Location(world, g.x + .5, floor + g.height + 1, g.z + .5, g.yaw, 0);
 			LivingEntity guest = g.motion == LOOK
 				? world.spawn(at, Mannequin.class, m -> dress(m, g))
 				: world.spawn(at, ArmorStand.class, m -> dress(m, g));
-			if (guest.isValid()) living.put(g, guest);
+			if (guest.isValid()) found.put(g, guest);
 		}
 	}
 
+	private void replaceCache(Map<Guest, LivingEntity> found) {
+		living.clear();
+		living.putAll(found);
+	}
+
 	private boolean fits(Guest g) {
-		int range = g.motion == WALK ? 2 : 0;
+		int range = g.range();
 		int y = floor + g.height;
 		for (int z = g.z - range; z <= g.z + range; z++) {
 			if (!world.getBlockAt(g.x, y, z).getType().isSolid()
@@ -199,16 +265,39 @@ final class FestivalCrowd implements Listener {
 
 	String check() {
 		if (!active(LocalDate.now(ZONE))) return "&7年市人偶已休市";
-		for (Guest g : scene) world.getChunkAt(g.x >> 4, g.z >> 4);
-		tick();
+		var chunks = districts.values().stream().map(group -> group.getFirst())
+			.map(g -> world.getChunkAt(g.x >> 4, g.z >> 4)).toList();
+		Map<Guest, LivingEntity> found = new HashMap<>();
+		for (var chunk : chunks) reconcile(chunk, found);
+		replaceCache(found);
+
+		// 再读实际实体，不用缓存条数代表场上人数。
+		var roles = new HashSet<Guest>();
+		var cells = new HashSet<Cell>();
+		int total = 0, sameBlock = 0;
+		for (var chunk : chunks) {
+			for (var entity : chunk.getEntities()) {
+				if (!ours(entity) || entity.isDead()) continue;
+				total++;
+				var cell = Cell.of((LivingEntity) entity);
+				if (!cells.add(cell)) sameBlock++;
+				var role = routes.get(cell);
+				if (role != null) roles.add(role);
+			}
+		}
 		var counts = new java.util.StringJoiner(" · ");
 		for (var motion : FestivalMotion.values())
-			counts.add(motion.label + living.keySet().stream().filter(g -> g.motion == motion).count());
-		return (living.size() == scene.size() ? "&a✔ " : "&c✘ ") + "年市人偶 " + living.size() + "/" + scene.size() + " · " + counts;
+			counts.add(motion.label + roles.stream().filter(g -> g.motion == motion).count());
+		boolean ok = roles.size() == scene.size() && total == roles.size() && sameBlock == 0;
+		return (ok ? "&a✔ " : "&c✘ ") + "年市人偶 " + roles.size() + "/" + scene.size()
+			+ " · 实体 " + total + " · 同格重叠 " + sameBlock + " · 多余 " + (total - roles.size())
+			+ " · 本次开服已清理 " + removed + " · " + counts;
 	}
 
 	void clear() {
-		living.values().forEach(LivingEntity::remove);
+		for (var entity : world.getEntitiesByClasses(Mannequin.class, ArmorStand.class)) {
+			if (ours(entity)) entity.remove();
+		}
 		living.clear();
 	}
 }

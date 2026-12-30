@@ -29,11 +29,13 @@ class CityPlanTest {
 	@Test
 	void crowdFitsTheMarket() {
 		var spots = new HashSet<String>();
+		var paths = new HashSet<String>();
 		for (var guest : FestivalCrowd.layout()) {
 			assertTrue(spots.add(guest.x() + "," + guest.z()));
-			int span = guest.motion() == FestivalMotion.WALK ? 2 : 0;
+			int span = guest.range();
 			for (int dz = -span; dz <= span; dz++) {
 				int z = guest.z() + dz;
+				assertTrue(paths.add(guest.x() + "," + guest.height() + "," + z), guest.toString());
 				assertEquals(guest.z() >> 4, z >> 4);
 				assertNotNull(CITY.at(guest.x(), guest.height(), z), guest.toString());
 				assertNull(CITY.at(guest.x(), guest.height() + 1, z), guest.toString());
@@ -41,6 +43,7 @@ class CityPlanTest {
 			}
 		}
 		assertEquals(72, spots.size());
+		assertEquals(112, paths.size());
 		assertEquals(6, FestivalCrowd.layout().stream().filter(g -> g.height() == 4).count());
 		for (var motion : FestivalMotion.values())
 			assertTrue(FestivalCrowd.layout().stream().anyMatch(g -> g.motion() == motion));

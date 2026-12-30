@@ -51,6 +51,10 @@ final class ReviewProgress {
 		return marks.getOrDefault(item, Mark.PENDING);
 	}
 
+	java.util.List<Review> items(Mark filter) {
+		return java.util.Arrays.stream(Review.values()).filter(item -> filter == null || get(item) == filter).toList();
+	}
+
 	Review next(Review after, Mark wanted) {
 		Review[] all = Review.values();
 		int start = after == null ? 0 : after.ordinal() + 1;

@@ -42,6 +42,10 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 		}
 		if (active && args.length > 0 && args[0].equalsIgnoreCase("newyear")) {
 			if (args.length == 2) {
+				if ("pending".equalsIgnoreCase(args[1]) || "issues".equalsIgnoreCase(args[1])) {
+					checklist(p, "pending".equalsIgnoreCase(args[1]) ? PENDING : ISSUE);
+					return true;
+				}
 				for (Review item : Review.values()) {
 					if (item.name().equalsIgnoreCase(args[1])) {
 						detail(p, item);
@@ -79,8 +83,12 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 	private void home(Player p) {
 		var page = new AdminPage("管理员菜单");
 		page.button(4, NETHER_STAR, GOLD, "服务器管理", null, "所有操作使用你自己的权限");
-		if (active) page.button(13, FIREWORK_ROCKET, GOLD, "短期专项  ·  新年活动验收",
-			() -> checklist(p), ReviewProgress.read(p).summary(), "主城、人偶、音乐、读物和三地烟花");
+		if (active) {
+			var progress = ReviewProgress.read(p);
+			page.button(13, FIREWORK_ROCKET, GOLD, "短期专项  ·  新年活动验收",
+				() -> checklist(p), progress.summary(), "主城、人偶、音乐、读物和三地烟花");
+			filters(p, page, progress, 11, 15);
+		}
 		page.button(28, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
 		page.button(30, BARREL, AQUA, "商业街状态", () -> run(p, "bazaar status"), "查看摊位分配");
 		page.button(32, GOLD_INGOT, AQUA, "经济自检", () -> run(p, "eco doctor"), "检查账本与托管");
@@ -89,16 +97,39 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 	}
 
 	private void checklist(Player p) {
+		checklist(p, null);
+	}
+
+	private void filters(Player p, AdminPage page, ReviewProgress progress, int pending, int issues) {
+		var todo = progress.items(PENDING);
+		var fixes = progress.items(ISSUE);
+		page.button(pending, WRITABLE_BOOK, YELLOW, "只看待验  ·  " + todo.size() + " 项",
+			() -> checklist(p, PENDING), todo.stream().limit(5).map(i -> (i.ordinal() + 1) + "  " + i.title).toArray(String[]::new));
+		page.button(issues, ANVIL, RED, "只看待修  ·  " + fixes.size() + " 项",
+			() -> checklist(p, ISSUE), "打开需要复查的项目列表");
+	}
+
+	private void checklist(Player p, ReviewProgress.Mark filter) {
 		var progress = ReviewProgress.read(p);
-		var page = new AdminPage("新年活动验收  ·  " + progress.summary());
-		page.button(4, BOOK, GOLD, "我的验收记录", null, "每行一组，点击项目查看验收方法",
-			"第一行 主城建筑    第二行 人偶动作", "第三行 音乐读物    第四行 跨年演出", "实际体验后再确认，可随时撤销");
-		for (Review item : Review.values()) {
+		var items = progress.items(filter);
+		var page = new AdminPage(filter == null ? "新年活动验收  ·  " + progress.summary()
+			: "新年活动  ·  " + filter.label + " " + items.size() + " 项");
+		page.button(4, BOOK, GOLD, items.isEmpty() ? "暂无" + filter.label + "项目" : "我的验收记录", null,
+			"点击项目进入详情，实际体验后再确认", "保留原项目编号，可随时撤销结论");
+		for (int index = 0; index < items.size(); index++) {
+			Review item = items.get(index);
 			var mark = progress.get(item);
-			page.button(item.slot(), mark == PASSED ? LIME_DYE : mark == ISSUE ? RED_DYE : item.icon,
+			int slot = filter == null ? item.slot() : Review.values()[index].slot();
+			page.button(slot, mark == PASSED ? LIME_DYE : mark == ISSUE && filter == null ? RED_DYE : item.icon,
 				mark.color, (item.ordinal() + 1) + "  " + item.title, () -> detail(p, item),
 				mark.label + "  ·  " + item.hint, "点击查看详情");
 		}
+		if (filter != null) {
+			page.button(49, FIREWORK_ROCKET, GOLD, "全部验收项目", () -> checklist(p));
+			page.show(p, () -> checklist(p));
+			return;
+		}
+		filters(p, page, progress, 2, 6);
 		var next = progress.next(null, PENDING);
 		var issue = progress.next(null, ISSUE);
 		page.button(48, CLOCK, YELLOW, next == null ? "已检查全部项目" : "继续验收", next == null ? null : () -> detail(p, next),
@@ -109,16 +140,35 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 	}
 
 	private void detail(Player p, Review item) {
-		var page = new AdminPage("专项验收  ·  " + (item.ordinal() + 1) + " / " + Review.values().length);
+		var page = new AdminPage((item.ordinal() + 1) + " / " + Review.values().length + "  ·  " + item.title);
 		var current = ReviewProgress.read(p).get(item);
 		page.button(4, item.icon, current.color, item.title + "  ·  " + current.label, null, item.hint);
 		boolean show = item == Review.REHEARSAL;
-		page.button(13, show ? FIREWORK_ROCKET : SPYGLASS, show ? RED : AQUA,
-			show ? "确认启动全服预演" : item.point != null ? "前往查看" : "开始体验",
-			() -> experience(p, item), show ? "同时影响三地，正式场前自动锁定" : "只体验，不更改验收结果");
+		String action = switch (item) {
+			case STRUCTURE -> "运行主城自检";
+			case MUTE -> "打开音乐设置";
+			case RETURN -> "② 返回进城前的位置";
+			case REHEARSAL -> "确认启动全服预演";
+			default -> item.point != null ? "前往查看" : "开始体验";
+		};
+		page.button(13, show ? FIREWORK_ROCKET : item == Review.RETURN ? COMPASS : SPYGLASS, show ? RED : AQUA,
+			action,
+			() -> experience(p, item), show ? "同时影响三地，正式场前自动锁定"
+				: item == Review.STRUCTURE ? "在聊天栏上滑查看结构、落脚点和人偶数量" : "只体验，不更改验收结果");
+		if (item == Review.MUTE) {
+			page.button(11, RED_WOOL, RED, "个人静音", () -> audio(p, "off"), "进入主城并关闭自己的配乐");
+			page.button(15, LIME_WOOL, GREEN, "恢复音乐", () -> audio(p, "on"), "恢复自己的主城配乐");
+		}
+		if (item == Review.RETURN) {
+			page.button(11, LANTERN, GOLD, "① 进入主城听音乐", () -> {
+				p.closeInventory();
+				if (visit(p, Review.HUB_SKY)) p.performCommand("newyear music");
+				links(p, item);
+			}, "听到音乐后点聊天栏回到本项，再点击返程");
+		}
 		if (item == Review.HUB_SKY || item == Review.MEGA || item == Review.OVERWORLD || item == Review.COUNTDOWN)
 			page.button(15, CLOCK, GOLD, "前往预演确认页", () -> detail(p, Review.REHEARSAL));
-		if (item == Review.TOWERS || item == Review.RETURN || item == Review.REHEARSAL || item == Review.COURSE)
+		if (item == Review.TOWERS || item == Review.REHEARSAL || item == Review.COURSE)
 			page.button(11, LANTERN, GOLD, "前往钟阁露台", () -> {
 				p.closeInventory();
 				visit(p, Review.PLAZA);
@@ -134,11 +184,12 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 	}
 
 	private void decide(Player p, Review item, ReviewProgress.Mark mark) {
+		boolean rechecking = ReviewProgress.read(p).get(item) == ISSUE;
 		ReviewProgress.save(p, item, mark);
 		var progress = ReviewProgress.read(p);
 		p.sendMessage(Component.text(item.title + "  ·  " + mark.label + "   " + progress.summary(), mark.color));
-		var next = progress.next(item, PENDING);
-		if (mark == PENDING || next == null) checklist(p);
+		var next = progress.next(item, rechecking ? ISSUE : PENDING);
+		if (mark == PENDING || next == null || next == item) checklist(p);
 		else detail(p, next);
 	}
 
@@ -154,6 +205,11 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 
 	private void experience(Player p, Review item) {
 		p.closeInventory();
+		if (item == Review.RETURN && !p.getWorld().getName().equals("hub")) {
+			p.sendMessage(Component.text("请先点击第 ① 步进入主城，听到音乐后再返程。", YELLOW));
+			links(p, item);
+			return;
+		}
 		if (item.point != null || item == Review.OVERWORLD) {
 			visit(p, item);
 		} else if (item.command.startsWith("newyear music") && !p.getWorld().getName().equals("hub")) {
@@ -162,6 +218,12 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 			p.sendMessage(Component.text("该功能暂不可用。", RED));
 		}
 		links(p, item);
+	}
+
+	private void audio(Player p, String action) {
+		if (!p.getWorld().getName().equals("hub") && !visit(p, Review.HUB_SKY)) return;
+		p.performCommand("newyear music " + action);
+		detail(p, Review.MUTE);
 	}
 
 	private void links(Player p, Review item) {
