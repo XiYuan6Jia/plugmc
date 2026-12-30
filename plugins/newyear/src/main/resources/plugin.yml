@@ -1,0 +1,12 @@
+name: newyear
+version: '${version}'
+main: com.xiyuan.plugmc.newyear.NewYearPlugin
+api-version: '${api_version}'
+softdepend: [hub, megastructures, news, llm-chat]
+commands:
+  newyear:
+    description: 岁华灯市与新年庆典
+    aliases: [ny]
+permissions:
+  newyear.admin:
+    default: op
