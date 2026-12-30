@@ -26,12 +26,14 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	private static final long WEEK_END = FestivalClock.MIDNIGHT + 7 * 86_400_000L;
 	private MarketInstallation market;
 	private Gala gala;
+	private CityMusic music;
 	private YearArchive archive;
 	private Book chronicle;
 	private NamespacedKey delivered;
 
 	@Override
 	public void onEnable() {
+		saveDefaultConfig();
 		market = new MarketInstallation(getDataFolder().toPath());
 		var hub = Bukkit.getWorld("hub");
 		if (market.active() && hub != null) hub.setTime(14000);
@@ -39,6 +41,14 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		Bukkit.getPluginManager().registerEvents(this, this);
 		Bukkit.getPluginManager().registerEvents(gala, this);
 		Bukkit.getScheduler().runTaskTimer(this, gala::tick, 1, 2);
+		try {
+			music = new CityMusic(this);
+			Bukkit.getPluginManager().registerEvents(music, this);
+			Bukkit.getScheduler().runTaskTimer(this, music::tick, 1, 2);
+			getLogger().info(music.status());
+		} catch (IOException | IllegalArgumentException ex) {
+			getLogger().warning("主城音乐未启用，其他庆典照常运行 " + ex.getMessage());
+		}
 		delivered = new NamespacedKey(this, "afu-2027");
 		chronicle = YearBooks.book("一盏灯到一条街", YearBooks.chronicle());
 		archive = new YearArchive(this);
@@ -50,6 +60,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 
 	@Override
 	public void onDisable() {
+		if (music != null) music.close();
 		if (gala != null) gala.stop();
 		if (archive != null) archive.checkpoint();
 	}
@@ -75,6 +86,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		player.sendMessage(Component.text("岁华灯市  ✦  北京时间元旦零点，朝北仰望", GOLD)
 			.append(Component.newline()).append(link("主城灯市", "hub")).append(link("星际巨构", "mega"))
 			.append(link("烟花预演／回放", "newyear preview"))
+			.append(link("主城音乐", "newyear music"))
 			.append(Component.newline()).append(link("我的年报", "newyear report"))
 			.append(link("年终特刊", "newyear special")).append(link("阿福致辞", "newyear greeting")));
 	}
@@ -115,6 +127,11 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 
 	@Override
 	public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+		if (args.length > 0 && args[0].equalsIgnoreCase("music")) {
+			if (music != null) music.command(sender, args);
+			else sender.sendMessage("主城音乐暂不可用。");
+			return true;
+		}
 		String action = args.length == 1 ? args[0].toLowerCase(Locale.ROOT) : "";
 		if (action.equals("preview")) {
 			sender.sendMessage(gala.preview(sender instanceof Player p ? p : null));

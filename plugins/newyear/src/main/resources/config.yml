@@ -1,0 +1,19 @@
+# 仅主城。按列表顺序轮播，最后十秒留给钟声，零点切到 midnight 指定的曲子。
+music:
+  port: 20104
+  url: "http://q1.minekuai.com:20104/newyear.zip"
+  gap-seconds: 20
+  midnight: fireworks
+  # 新曲使用小写英文、数字或下划线作 ID，在 plugins/newyear/music/ 放入同名 Ogg Vorbis。
+  # enabled 控制公开轮播，管理员可以单独试听候选曲。删除条目并重启可从资源包移除。
+  tracks:
+    lantern:
+      title: 花市初灯
+      seconds: 48
+      volume: 0.65
+      enabled: true
+    fireworks:
+      title: 万家焰火
+      seconds: 60
+      volume: 0.22
+      enabled: true
