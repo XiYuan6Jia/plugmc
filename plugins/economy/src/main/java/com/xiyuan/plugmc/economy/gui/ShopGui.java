@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.bank.BankService;
 import com.xiyuan.plugmc.economy.shop.ShopCategory;
 import com.xiyuan.plugmc.economy.shop.ShopItem;
@@ -16,10 +17,12 @@ import java.util.function.Consumer;
 
 public final class ShopGui {
 	private final ShopService service;
+	private final ChatPrompt chatPrompt;
 	private final ShopSellGui sellGui;
 	private final BankService bank;
 
-	public ShopGui(ShopService service, BankService bank) {
+	public ShopGui(ShopService service, BankService bank, ChatPrompt chatPrompt) {
+		this.chatPrompt = chatPrompt;
 		this.service = service;
 		this.bank = bank;
 		this.sellGui = new ShopSellGui(service);
@@ -52,10 +55,10 @@ public final class ShopGui {
 					"&8点击打开"
 				)
 			);
-			holder.set(slots[index], icon, p -> openCategory(p, category, 0, ShopGui.this::openMain));
+			holder.link(slots[index], icon, p -> openCategory(p, category, 0, ShopGui.this::openMain));
 		}
 		if (hasMore) {
-			holder.set(slots[shown], button(
+			holder.link(slots[shown], button(
 				Material.BOOKSHELF,
 				"&6更多分类 &7(" + categories.size() + ")",
 				List.of("&7查看全部商品分类")
@@ -66,14 +69,14 @@ public final class ShopGui {
 			29,
 			button(Material.HOPPER, "&a出售手持物品", List.of(
 				"&7把主手物品卖给系统商店",
-				"&7先看价格：&e/shop price"
+				"&7点击将直接出售整组"
 			)),
 			p -> {
-				service.sell(p, 0, true);
+				MenuSound.result(p, service.sell(p, 0, true));
 				openMain(p);
 			}
 		);
-		holder.set(
+		holder.link(
 			28,
 			button(Material.CHEST_MINECART, "&6批量回收", List.of(
 				"&7打开回收页，放入物品一键出售"
@@ -91,12 +94,11 @@ public final class ShopGui {
 		holder.set(
 			33,
 			button(Material.COMPASS, "&b搜索商品", List.of(
-				"&7用法：&e/shop search <关键词>"
+				"&7点击后在聊天栏输入商品关键词"
 			)),
-			p -> p.sendMessage("用法：/shop search <关键词>")
+			p -> chatPrompt.request(p, "请输入商品关键词：", query -> openSearch(p, query, 0))
 		);
-		holder.set(36, GuiNavigation.backButton(), GuiNavigation::back);
-		holder.set(44, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
+		holder.rootFooter();
 		player.openInventory(holder.getInventory());
 	}
 
@@ -120,7 +122,7 @@ public final class ShopGui {
 		int start = current * pageSize;
 		for (int index = 0; index < pageSize && start + index < categories.size(); index++) {
 			ShopCategory category = categories.get(start + index);
-			holder.set(index, button(
+			holder.link(index, button(
 				category.icon(),
 				"&6" + category.displayName(),
 				List.of(
@@ -131,13 +133,13 @@ public final class ShopGui {
 		}
 
 		if (current > 0) {
-			holder.set(45, button(Material.ARROW, "&e上一页", List.of()), p ->
+			holder.set(47, button(Material.ARROW, "&e上一页", List.of()), p ->
 				openCategoryList(p, current - 1)
 			);
 		}
-		holder.set(49, button(Material.ARROW, "&e返回", List.of()), ShopGui.this::openMain);
+		holder.footer("系统商店", this::openMain);
 		if (current + 1 < pageCount) {
-			holder.set(53, button(Material.ARROW, "&e下一页", List.of()), p ->
+			holder.set(51, button(Material.ARROW, "&e下一页", List.of()), p ->
 				openCategoryList(p, current + 1)
 			);
 		}
@@ -165,27 +167,25 @@ public final class ShopGui {
 		for (int index = 0; index < pageSize && start + index < items.size(); index++) {
 			ShopItem item = items.get(start + index);
 			int slot = index;
-			holder.set(slot, itemIcon(item), p -> openItem(p, item, current, back));
+			holder.link(slot, itemIcon(item), p -> openItem(p, item, target -> openItemList(target, title, items, current, back)));
 		}
 
 		if (current > 0) {
-			holder.set(45, button(Material.ARROW, "&e上一页", List.of()), p ->
+			holder.set(47, button(Material.ARROW, "&e上一页", List.of()), p ->
 				openItemList(p, title, items, current - 1, back)
 			);
 		}
-		holder.set(49, button(Material.ARROW, "&e返回", List.of()), back::accept);
+		holder.footer("上一级", back);
 		if (current + 1 < pageCount) {
-			holder.set(53, button(Material.ARROW, "&e下一页", List.of()), p ->
+			holder.set(51, button(Material.ARROW, "&e下一页", List.of()), p ->
 				openItemList(p, title, items, current + 1, back)
 			);
-		} else {
-			holder.set(53, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
 		}
 
 		player.openInventory(holder.getInventory());
 	}
 
-	private void openItem(Player player, ShopItem item, int page, Consumer<Player> back) {
+	private void openItem(Player player, ShopItem item, Consumer<Player> back) {
 		EconomyMenuHolder holder = new EconomyMenuHolder(5, "&8商品：" + item.id());
 		holder.fill(filler());
 		holder.set(13, itemIcon(item), null);
@@ -199,30 +199,30 @@ public final class ShopGui {
 		int sellRemaining = service.remainingSell(player, item);
 
 		holder.set(20, buyButton(item, 1, buyRemaining), p -> {
-			service.buy(p, item, 1);
-			openItem(p, item, page, back);
+			MenuSound.result(p, service.buy(p, item, 1));
+			openItem(p, item, back);
 		});
 		holder.set(21, buyButton(item, 16, buyRemaining), p -> {
-			service.buy(p, item, 16);
-			openItem(p, item, page, back);
+			MenuSound.result(p, service.buy(p, item, 16));
+			openItem(p, item, back);
 		});
 		holder.set(22, buyButton(item, 64, buyRemaining), p -> {
-			service.buy(p, item, 64);
-			openItem(p, item, page, back);
+			MenuSound.result(p, service.buy(p, item, 64));
+			openItem(p, item, back);
 		});
 
 		if (item.sellable()) {
 			holder.set(29, sellButton(item, 1, sellRemaining), p -> {
-				service.sellFromInventory(p, item, 1, false);
-				openItem(p, item, page, back);
+				MenuSound.result(p, service.sellFromInventory(p, item, 1, false));
+				openItem(p, item, back);
 			});
 			holder.set(30, sellButton(item, 16, sellRemaining), p -> {
-				service.sellFromInventory(p, item, 16, false);
-				openItem(p, item, page, back);
+				MenuSound.result(p, service.sellFromInventory(p, item, 16, false));
+				openItem(p, item, back);
 			});
 			holder.set(31, sellButton(item, -1, sellRemaining), p -> {
-				service.sellFromInventory(p, item, 0, true);
-				openItem(p, item, page, back);
+				MenuSound.result(p, service.sellFromInventory(p, item, 0, true));
+				openItem(p, item, back);
 			});
 		} else {
 			holder.set(31, button(Material.BARRIER, "&8商店不回收此物品", List.of(
@@ -230,15 +230,16 @@ public final class ShopGui {
 			)), null);
 		}
 
-		holder.set(36, button(Material.ARROW, "&e返回", List.of()), back::accept);
-		holder.set(44, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
+		holder.footer("商品列表", back);
 		player.openInventory(holder.getInventory());
 	}
 
 	public void openSearch(Player player, String query, int page) {
 		List<ShopItem> items = service.search(query);
 		if (items.isEmpty()) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage("没有找到商品：" + query);
+			openMain(player);
 			return;
 		}
 		openItemList(player, "&8搜索：" + query, items, page, p -> openMain(p));

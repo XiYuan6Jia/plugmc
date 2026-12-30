@@ -10,6 +10,6 @@ final class MenuText {
 	}
 
 	static Component component(String text) {
-		return LEGACY.deserialize(text);
+		return LEGACY.deserialize(text).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false);
 	}
 }

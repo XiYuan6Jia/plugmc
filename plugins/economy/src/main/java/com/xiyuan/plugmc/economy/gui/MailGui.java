@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.mail.MailEntry;
 import com.xiyuan.plugmc.economy.mail.MailService;
 import org.bukkit.Material;
@@ -45,7 +46,7 @@ public final class MailGui {
 			for (int index = 0; index < pageSize && start + index < entries.size(); index++) {
 				MailEntry entry = entries.get(start + index);
 				holder.set(index, icon(entry), p -> {
-					if (service.claim(p, entry.id())) {
+					if (MenuSound.result(p, service.claim(p, entry.id()))) {
 						open(p, current);
 					}
 				});
@@ -53,17 +54,17 @@ public final class MailGui {
 		}
 
 		if (current > 0) {
-			holder.set(45, button(Material.ARROW, "&e上一页", List.of()), p -> open(p, current - 1));
+			holder.set(47, button(Material.ARROW, "&e上一页", List.of()), p -> open(p, current - 1));
 		}
 		holder.set(48, button(Material.HOPPER, "&a全部领取", List.of("&7领取所有能放进背包的邮件")), p -> {
 			int claimed = service.claimAll(p);
+			MenuSound.result(p, claimed > 0);
 			p.sendMessage("已领取 " + claimed + " 封邮件。");
 			open(p, current);
 		});
-		holder.set(49, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
-		holder.set(50, GuiNavigation.backButton(), GuiNavigation::back);
+		holder.rootFooter();
 		if (current + 1 < pageCount) {
-			holder.set(53, button(Material.ARROW, "&e下一页", List.of()), p -> open(p, current + 1));
+			holder.set(51, button(Material.ARROW, "&e下一页", List.of()), p -> open(p, current + 1));
 		}
 		player.openInventory(holder.getInventory());
 	}

@@ -18,6 +18,8 @@ import java.util.Map;
 /** 巨构观景传送列表：实体交互、/mega menu 与服务端菜单子页共用的界面。 */
 public final class MegaTeleportMenu implements InventoryHolder {
 	static final int CLOSE_SLOT = 49;
+	static final int MENU_SLOT = 45;
+	static final int RETURN_SLOT = 53;
 	private static final int[] SLOTS = {20, 22, 24, 29, 31, 33};
 
 	private final Inventory inventory;
@@ -41,6 +43,10 @@ public final class MegaTeleportMenu implements InventoryHolder {
 			viewpointBySlot.put(slot, viewpoint);
 			inventory.setItem(slot, viewpointItem(viewpoint));
 		}
+		if (Bukkit.getPluginManager().isPluginEnabled("server-menu")) {
+			inventory.setItem(MENU_SLOT, named(Material.ARROW, "&e返回探索与资讯", List.of()));
+		}
+		inventory.setItem(RETURN_SLOT, named(Material.RECOVERY_COMPASS, "&b离开巨构", List.of("&7回到进入巨构前的位置")));
 		inventory.setItem(CLOSE_SLOT, named(Material.BARRIER, "&c关闭", List.of("&7关闭传送列表")));
 	}
 

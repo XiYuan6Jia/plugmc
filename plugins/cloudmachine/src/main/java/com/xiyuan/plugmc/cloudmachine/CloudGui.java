@@ -1,9 +1,9 @@
 package com.xiyuan.plugmc.cloudmachine;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.cloudmachine.model.*;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -65,7 +65,8 @@ public final class CloudGui implements Listener {
 
 	private void render(Player p, CloudViewModel.Page model) {
 		boolean paged = model.view() == CloudViewModel.View.PATENTS || model.view() == CloudViewModel.View.CALLS;
-		String title = "§8云端机器 §7» §f" + model.title() + (paged && model.page() > 0 ? " §7#" + (model.page() + 1) : "");
+		String title = model.view() == CloudViewModel.View.MAIN ? "§8云端机器"
+			: "§8云端机器 §7» §f" + model.title() + (paged && model.page() > 0 ? " §7#" + (model.page() + 1) : "");
 		if (title.length() > 32) title = title.substring(0, 32);
 		Holder holder = new Holder(model.view(), model.targetId(), model.page(), p.getUniqueId());
 		Inventory inv = Bukkit.createInventory(holder, CloudViewModel.SIZE, title);
@@ -157,7 +158,10 @@ public final class CloudGui implements Listener {
 		if (raw < 0 || raw >= top.getSize()) return;
 		CloudViewModel.Button rendered = holder.rendered.get(raw);
 		if (rendered == null) return;
-		handle(p, holder, rendered);
+		if (!e.isLeftClick() && !e.isRightClick()) return;
+		plugin.getServer().getScheduler().runTask(plugin, () -> {
+			if (p.isOnline()) handle(p, holder, rendered);
+		});
 	}
 
 	@EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
@@ -174,11 +178,19 @@ public final class CloudGui implements Listener {
 		CloudViewModel.ClickCheck check = CloudViewModel.checkClick(fresh, rendered.action(), rendered.targetId());
 		if (check.decision() != CloudViewModel.ClickDecision.EXECUTE) {
 			feedback(p, check.reason());
-			if (check.decision() == CloudViewModel.ClickDecision.DISABLED) clickSound(p, false);
+			MenuSound.FAIL.play(p);
 			open(p, holder.view, holder.id, holder.page);
 			return;
 		}
-		clickSound(p, true);
+		switch (rendered.action()) {
+			case BACK -> MenuSound.BACK.play(p);
+			case CLOSE -> MenuSound.CLOSE.play(p);
+			case REFRESH -> MenuSound.REFRESH.play(p);
+			case PATENT_PREV, PATENT_NEXT, CALL_PREV, CALL_NEXT -> MenuSound.PAGE.play(p);
+			case CONFIRM_ASK, ABANDON_ASK, CALL_DELETE_ASK, CALL_STOP_ASK -> MenuSound.CONFIRM.play(p);
+			case OPEN_VERIFY, OPEN_PATENTS, OPEN_CALLS, OPEN_HELP, PATENT_DETAIL, CALL_DETAIL -> MenuSound.OPEN.play(p);
+			default -> { }
+		}
 		dispatch(p, holder, fresh, check.current());
 	}
 
@@ -186,8 +198,9 @@ public final class CloudGui implements Listener {
 		if (message != null && !message.isBlank()) p.sendMessage("§6[云端机器] §7" + message);
 	}
 
-	private static void clickSound(Player p, boolean ok) {
-		try { p.playSound(p.getLocation(), ok ? Sound.UI_BUTTON_CLICK : Sound.BLOCK_NOTE_BLOCK_BASS, ok ? 0.6f : 0.4f, ok ? 1.0f : 0.7f); } catch (RuntimeException ignored) { }
+	private void feedback(Player player, CloudActions.Result result) {
+		MenuSound.result(player, result.ok());
+		feedback(player, result.message());
 	}
 
 	private void dispatch(Player p, Holder holder, CloudViewModel.Page fresh, CloudViewModel.Button b) {
@@ -196,7 +209,9 @@ public final class CloudGui implements Listener {
 		switch (b.action()) {
 			case CLOSE -> p.closeInventory();
 			case BACK -> {
-				if (fresh.backView() == null) open(p, CloudViewModel.View.MAIN, null, 0);
+				if (fresh.view() == CloudViewModel.View.MAIN) {
+					if (!Bukkit.getPluginManager().isPluginEnabled("server-menu") || !p.performCommand("server-menu:menu world")) p.closeInventory();
+				} else if (fresh.backView() == null) open(p, CloudViewModel.View.MAIN, null, 0);
 				else open(p, fresh.backView(), fresh.backView() == CloudViewModel.View.MAIN ? null : fresh.targetId(), fresh.backPage());
 			}
 			case REFRESH -> open(p, holder.view, target, holder.page);
@@ -207,24 +222,24 @@ public final class CloudGui implements Listener {
 			case NEW_DESIGN -> {
 				p.closeInventory();
 				// CloudActions.newDesign 成功后已发聊天栏可点击引导，这里只反馈结果文字。
-				feedback(p, actions.newDesign(p).message());
+				feedback(p, actions.newDesign(p));
 			}
 			case CONTINUE_DESIGN -> {
 				p.closeInventory();
-				feedback(p, actions.continueDesign(p).message());
+				feedback(p, actions.continueDesign(p));
 			}
 			case CONFIRM_ASK -> open(p, CloudViewModel.View.CONFIRM_ASK, fresh.targetId(), 0);
 			case CONFIRM_YES -> {
 				p.closeInventory();
 				CloudActions.Result r = actions.confirmOwnedDesign(p, b.targetId());
-				feedback(p, r.message());
+				feedback(p, r);
 				if (!r.ok()) open(p, CloudViewModel.View.WORKSHOP, null, 0);
 			}
 			case ABANDON_ASK -> open(p, CloudViewModel.View.ABANDON_ASK, fresh.targetId(), 0);
 			case ABANDON_YES -> {
 				p.closeInventory();
 				CloudActions.Result r = actions.abandonConfirmed(p, b.targetId());
-				feedback(p, r.message());
+				feedback(p, r);
 				open(p, CloudViewModel.View.WORKSHOP, null, 0);
 			}
 			case PATENT_PREV -> open(p, CloudViewModel.View.PATENTS, null, Math.max(0, holder.page - 1));
@@ -232,44 +247,44 @@ public final class CloudGui implements Listener {
 			case PATENT_DETAIL -> open(p, CloudViewModel.View.PATENT, b.targetId(), holder.page);
 			case PATENT_CALL -> {
 				CloudActions.Result r = actions.createCall(p, fresh.targetId());
-				feedback(p, r.message());
+				feedback(p, r);
 				if (r.ok() && r.refId() != null) open(p, CloudViewModel.View.CALL, r.refId(), 0);
 				else open(p, CloudViewModel.View.PATENT, fresh.targetId(), holder.page);
 			}
 			case PATENT_VIEW -> {
 				p.closeInventory();
 				CloudActions.Result r = actions.viewArchive(p, fresh.targetId());
-				feedback(p, r.message());
+				feedback(p, r);
 				if (!r.ok()) open(p, CloudViewModel.View.PATENT, fresh.targetId(), holder.page);
 			}
 			case CALL_PREV -> open(p, CloudViewModel.View.CALLS, null, Math.max(0, holder.page - 1));
 			case CALL_NEXT -> open(p, CloudViewModel.View.CALLS, null, holder.page + 1);
 			case CALL_DETAIL -> open(p, CloudViewModel.View.CALL, b.targetId(), holder.page);
 			case CALL_STOCK -> {
-				feedback(p, actions.stockCall(p, fresh.targetId()).message());
+				feedback(p, actions.stockCall(p, fresh.targetId()));
 				open(p, CloudViewModel.View.CALL, fresh.targetId(), holder.page);
 			}
 			case CALL_TAKE -> {
-				feedback(p, actions.takeCall(p, fresh.targetId()).message());
+				feedback(p, actions.takeCall(p, fresh.targetId()));
 				open(p, CloudViewModel.View.CALL, fresh.targetId(), holder.page);
 			}
 			case CALL_PAUSE -> {
-				feedback(p, actions.setCallRunning(p, fresh.targetId(), false).message());
+				feedback(p, actions.setCallRunning(p, fresh.targetId(), false));
 				open(p, CloudViewModel.View.CALL, fresh.targetId(), holder.page);
 			}
 			case CALL_RESUME -> {
-				feedback(p, actions.setCallRunning(p, fresh.targetId(), true).message());
+				feedback(p, actions.setCallRunning(p, fresh.targetId(), true));
 				open(p, CloudViewModel.View.CALL, fresh.targetId(), holder.page);
 			}
 			case CALL_STOP_ASK -> open(p, CloudViewModel.View.CALL_STOP_ASK, fresh.targetId(), holder.page);
 			case CALL_STOP_YES -> {
-				feedback(p, actions.stopCall(p, fresh.targetId()).message());
+				feedback(p, actions.stopCall(p, fresh.targetId()));
 				open(p, CloudViewModel.View.CALL, fresh.targetId(), holder.page);
 			}
 			case CALL_DELETE_ASK -> open(p, CloudViewModel.View.CALL_DELETE_ASK, fresh.targetId(), holder.page);
 			case CALL_DELETE_YES -> {
 				CloudActions.Result r = actions.deleteCall(p, fresh.targetId());
-				feedback(p, r.message());
+				feedback(p, r);
 				if (r.ok()) open(p, CloudViewModel.View.CALLS, null, holder.page);
 				else open(p, CloudViewModel.View.CALL, fresh.targetId(), holder.page);
 			}

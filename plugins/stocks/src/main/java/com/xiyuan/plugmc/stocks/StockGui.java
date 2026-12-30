@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.stocks;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.api.EconomyService;
 import com.xiyuan.plugmc.stocks.core.CompanySpec;
 import com.xiyuan.plugmc.stocks.core.MarketEngine;
@@ -104,7 +105,7 @@ final class StockGui implements Listener {
 			"&8真实服务器活动 → 公司营收 → 股价与实物分红"));
 
 		List<String> codes = new ArrayList<>(engine.specs().keySet());
-		int[] slots = {19, 21, 23, 25, 27};
+		int[] slots = {20, 21, 22, 23, 24};
 		for (int i = 0; i < codes.size() && i < slots.length; i++) {
 			String code = codes.get(i);
 			MarketEngine.Quote quote = engine.quote(code);
@@ -130,6 +131,10 @@ final class StockGui implements Listener {
 			holder.actions.put(slots[i], () -> openCompany(player, code));
 		}
 
+		if (plugin.getServer().getPluginManager().isPluginEnabled("server-menu")) {
+			holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回交易与经济"));
+			holder.actions.put(SLOT_BACK, () -> player.performCommand("server-menu:menu economy"));
+		}
 		// 底部功能区
 		holder.inventory.setItem(38, item(Material.CHEST, "&e我的持仓", "&7查看持股、成本、浮盈与分红", "&8点击进入"));
 		holder.actions.put(38, () -> openHoldings(player));
@@ -218,8 +223,8 @@ final class StockGui implements Listener {
 			"&7只发给你自己看",
 			"&e点击后在聊天栏查看"));
 		holder.actions.put(13, () -> chat.sendKline(player, spec.code()));
-		holder.inventory.setItem(10, item(Material.ARROW, "&e返回交易所首页"));
-		holder.actions.put(10, () -> openHome(player));
+		holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回交易所首页"));
+		holder.actions.put(SLOT_BACK, () -> openHome(player));
 		holder.inventory.setItem(SLOT_CLOSE, item(Material.BARRIER, "&c关闭"));
 		holder.actions.put(SLOT_CLOSE, player::closeInventory);
 		holder.inventory.setItem(SLOT_REFRESH, item(Material.COMPASS, "&b刷新", "&7刷新报价与数据"));
@@ -286,13 +291,13 @@ final class StockGui implements Listener {
 				: "&7预计到账：&6" + Money.fixed2(preview.cashAmount()) + " 金币（货款 " + Money.fixed2(preview.goodsTotal()) + (preview.tax().signum() > 0 ? " − 税 " + Money.fixed2(preview.tax()) : "") + "）")
 				: "&c" + preview.error()));
 
-		// 步进按钮：第一排 9..17: -10 -5 -1 [数量] +1 +5 +10  (留出 4 个按钮)
-		holder.inventory.setItem(20, item(Material.RED_STAINED_GLASS_PANE, "&c−10 股", "&7减少 10 股"));
-		holder.actions.put(20, () -> stepTrade(player, code, buy, -10));
-		holder.inventory.setItem(21, item(Material.RED_STAINED_GLASS_PANE, "&c−5 股", "&7减少 5 股"));
-		holder.actions.put(21, () -> stepTrade(player, code, buy, -5));
-		holder.inventory.setItem(19, item(Material.RED_STAINED_GLASS_PANE, "&c−1 股", "&7减少 1 股"));
-		holder.actions.put(19, () -> stepTrade(player, code, buy, -1));
+		// 从左到右依次为 −10、−5、−1、数量、+1、+5、+10。
+		holder.inventory.setItem(19, item(Material.RED_STAINED_GLASS_PANE, "&c−10 股", "&7减少 10 股"));
+		holder.actions.put(19, () -> stepTrade(player, code, buy, -10));
+		holder.inventory.setItem(20, item(Material.RED_STAINED_GLASS_PANE, "&c−5 股", "&7减少 5 股"));
+		holder.actions.put(20, () -> stepTrade(player, code, buy, -5));
+		holder.inventory.setItem(21, item(Material.RED_STAINED_GLASS_PANE, "&c−1 股", "&7减少 1 股"));
+		holder.actions.put(21, () -> stepTrade(player, code, buy, -1));
 		holder.inventory.setItem(23, item(Material.LIME_STAINED_GLASS_PANE, "&a+1 股", "&7增加 1 股"));
 		holder.actions.put(23, () -> stepTrade(player, code, buy, 1));
 		holder.inventory.setItem(24, item(Material.LIME_STAINED_GLASS_PANE, "&a+5 股", "&7增加 5 股"));
@@ -301,6 +306,7 @@ final class StockGui implements Listener {
 		holder.actions.put(25, () -> stepTrade(player, code, buy, 10));
 		holder.inventory.setItem(30, item(Material.EMERALD_BLOCK, "&a最大（" + max + " 股）", "&7按当前余额/持仓/库存/单笔上限", "&7自动填入最多可" + (buy ? "买" : "卖") + "的数量"));
 		holder.actions.put(30, () -> {
+			MenuSound.change(player, chosenShares, max);
 			selectedShares.put(player.getUniqueId(), max);
 			openTrade(player, code, buy);
 		});
@@ -335,6 +341,8 @@ final class StockGui implements Listener {
 			: item(Material.GRAY_CONCRETE, "&8暂时无法成交", "&7" + (preview.error().isBlank() ? "请选择要交易的股数" : preview.error())));
 		if (canConfirm) {
 			holder.actions.put(40, () -> confirmTrade(player, code, buy, chosenShares));
+		} else {
+			holder.actions.put(40, () -> MenuSound.FAIL.play(player));
 		}
 		holder.inventory.setItem(45, item(Material.ARROW, "&e返回公司详情"));
 		holder.actions.put(45, () -> openCompany(player, spec.code()));
@@ -347,7 +355,8 @@ final class StockGui implements Listener {
 		int current = selectedShares.getOrDefault(player.getUniqueId(), 0);
 		BigDecimal balance = economy.getBalance(player.getUniqueId());
 		int max = buy ? engine.maxAffordableBuy(player.getUniqueId(), code, balance) : engine.maxSellable(player.getUniqueId(), code);
-		int next = Math.max(0, Math.min(max, current + delta));
+		int next = max == 0 ? 0 : Math.clamp((long) current + delta, 1, max);
+		MenuSound.change(player, current, next);
 		selectedShares.put(player.getUniqueId(), next);
 		openTrade(player, code, buy);
 	}
@@ -362,6 +371,7 @@ final class StockGui implements Listener {
 		boolean success = buy
 			? engine.buy(player.getUniqueId(), player.getName(), code, shares, now)
 			: engine.sell(player.getUniqueId(), player.getName(), code, shares, now);
+		MenuSound.result(player, success);
 		if (!success) {
 			player.sendMessage(StockText.component("&c交易失败：" + (engine.lastError().isBlank() ? "未知原因" : engine.lastError())));
 			openTrade(player, code, buy);
@@ -441,6 +451,7 @@ final class StockGui implements Listener {
 	private void claim(Player player) {
 		int delivered = plugin.claimAll(player);
 		int left = engine.pendingTotal(player.getUniqueId());
+		MenuSound.result(player, delivered > 0);
 		if (delivered > 0) {
 			player.sendMessage(StockText.component("&a已领取 " + delivered + " 件实物分红到背包" + (left > 0 ? "，背包满，仍有 " + left + " 件待领" : "")));
 		} else if (left > 0) {
@@ -451,6 +462,10 @@ final class StockGui implements Listener {
 		// 回到之前的页面刷新
 		Inventory top = player.getOpenInventory().getTopInventory();
 		if (top.getHolder(false) instanceof Holder holder) {
+			if (holder.screen == Screen.HOLDINGS) {
+				openHoldings(player);
+				return;
+			}
 			if (holder.screen == Screen.ADMIN || holder.screen == Screen.ADMIN_COMPANY) {
 				openAdmin(player);
 				return;
@@ -490,12 +505,12 @@ final class StockGui implements Listener {
 			holder.inventory.setItem(22, item(Material.GRAY_DYE, "&7暂时还没有经营记录", "&7去挖矿、种地、炼铁、钓鱼或做一笔买卖试试"));
 		}
 		if (safe > 0) {
-			holder.inventory.setItem(48, item(Material.ARROW, "&e上一页"));
-			holder.actions.put(48, () -> openFeed(player, holder.page - 1));
+			holder.inventory.setItem(47, item(Material.ARROW, "&e上一页"));
+			holder.actions.put(47, () -> openFeed(player, safe - 1));
 		}
 		if (safe + 1 < pages) {
-			holder.inventory.setItem(50, item(Material.ARROW, "&e下一页"));
-			holder.actions.put(50, () -> openFeed(player, holder.page + 1));
+			holder.inventory.setItem(51, item(Material.ARROW, "&e下一页"));
+			holder.actions.put(51, () -> openFeed(player, safe + 1));
 		}
 		holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回交易所首页"));
 		holder.actions.put(SLOT_BACK, () -> openHome(player));
@@ -531,7 +546,7 @@ final class StockGui implements Listener {
 			"&7点击下方公司可单独停牌/复牌、追加资金、单独结算"));
 
 		List<String> codes = new ArrayList<>(engine.specs().keySet());
-		int[] slots = {19, 21, 23, 25, 27};
+		int[] slots = {20, 21, 22, 23, 24};
 		for (int i = 0; i < codes.size() && i < slots.length; i++) {
 			String code = codes.get(i);
 			MarketEngine.Quote quote = engine.quote(code);
@@ -622,6 +637,7 @@ final class StockGui implements Listener {
 			holder.inventory.setItem(fundSlots[i], item(Material.GOLD_BLOCK, "&6追加做市资金 &e+" + amount + " 金币", "&7从系统铸币向该公司做市专户转入 " + amount, "&7用于收购玩家卖出的股票（记审计）", "&e点击追加"));
 			holder.actions.put(fundSlots[i], () -> {
 				boolean ok = engine.fundCompany(code, BigDecimal.valueOf(amount), "STOCK_EXCHANGE_ADMIN_FUND");
+				MenuSound.result(player, ok);
 				if (ok) {
 					plugin.saveNow();
 					player.sendMessage(StockText.component("&a已向 " + spec.name() + " 做市专户追加 " + amount + " 金币，当前 " + economy.format(engine.quote(code).cash())));
@@ -659,6 +675,7 @@ final class StockGui implements Listener {
 		if (!(event.getWhoClicked() instanceof Player player)) {
 			return;
 		}
+		if (!event.isLeftClick() && !event.isRightClick()) return;
 		int raw = event.getRawSlot();
 		if (raw < 0 || raw >= top.getSize()) {
 			return;
@@ -670,6 +687,12 @@ final class StockGui implements Listener {
 		// 延迟到当前点击事件结束后再打开新界面/执行交易，避免 InventoryClickEvent 内重入
 		plugin.getServer().getScheduler().runTask(plugin, () -> {
 			if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder(false) instanceof Holder current && current == holder) {
+				if (raw == SLOT_BACK) MenuSound.BACK.play(player);
+				else if (raw == SLOT_CLOSE) MenuSound.CLOSE.play(player);
+				else if (raw == SLOT_REFRESH) MenuSound.REFRESH.play(player);
+				else if (holder.screen == Screen.FEED && (raw == 47 || raw == 51)) MenuSound.PAGE.play(player);
+				else if (holder.screen == Screen.COMPANY || (holder.screen == Screen.HOME && raw != 42)
+					|| (holder.screen == Screen.HOLDINGS && raw != 40)) MenuSound.OPEN.play(player);
 				action.run();
 			}
 		});

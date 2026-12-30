@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.bazaar;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.api.TradeMenus;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -48,7 +49,7 @@ final class BazaarMenu implements InventoryHolder, Listener {
 		return LISTENER;
 	}
 
-	/** 这一屏上每个按钮对应的交易类型，下标 i 的按钮占 slot i*2。 */
+	/** 这一屏上每个按钮对应的交易类型，按钮按类型居中排列。 */
 	private final List<BazaarDeal.Kind> kinds = new ArrayList<>();
 	private Inventory inventory;
 	/** 这一屏属于谁 —— 点按钮时要按这个人的 UUID 过滤界面。 */
@@ -105,12 +106,24 @@ final class BazaarMenu implements InventoryHolder, Listener {
 	}
 
 	private void build(BazaarTenants.Tenant tenant) {
-		int rows = (kinds.size() + 8) / 9;
-		inventory = Bukkit.createInventory(this, Math.max(9, rows * 9),
-			BazaarText.component("&8" + tenant.name() + " 的交易"));
+		inventory = Bukkit.createInventory(this, 27, BazaarText.component("&8" + tenant.name() + " 的交易"));
 		for (int i = 0; i < kinds.size(); i++) {
-			inventory.setItem(i * 2, button(kinds.get(i), tenant));
+			inventory.setItem(firstSlot() + i * 2, button(kinds.get(i), tenant));
 		}
+		if (Bukkit.getPluginManager().isPluginEnabled("server-menu")) {
+			inventory.setItem(18, nav(Material.ARROW, "&e返回交易与经济"));
+		}
+		inventory.setItem(22, nav(Material.BARRIER, "&c关闭"));
+	}
+
+	private int firstSlot() {
+		return 14 - kinds.size();
+	}
+
+	private static ItemStack nav(Material material, String label) {
+		ItemStack item = new ItemStack(material);
+		item.editMeta(meta -> meta.displayName(BazaarText.component(label)));
+		return item;
 	}
 
 	private static ItemStack button(BazaarDeal.Kind kind, BazaarTenants.Tenant tenant) {
@@ -145,13 +158,27 @@ final class BazaarMenu implements InventoryHolder, Listener {
 		if (!(event.getWhoClicked() instanceof Player player)) {
 			return;
 		}
+		if (!event.isLeftClick() && !event.isRightClick()) return;
 		int slot = event.getRawSlot();
-		if (slot < 0 || slot >= menu.kinds.size() * 2 || slot % 2 != 0) {
-			return;
-		}
-		BazaarDeal.Kind kind = menu.kinds.get(slot / 2);
-		player.closeInventory();
-		run(player, kind, menu.ownerId);
+		if (slot < 0 || slot >= menu.inventory.getSize() || menu.inventory.getItem(slot) == null) return;
+		Bukkit.getScheduler().runTask(org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(BazaarMenu.class), () -> {
+			if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder(false) != menu) return;
+			if (slot == 18) {
+				MenuSound.BACK.play(player);
+				player.performCommand("server-menu:menu economy");
+			} else if (slot == 22) {
+				MenuSound.CLOSE.play(player);
+				player.closeInventory();
+			} else {
+				MenuSound.OPEN.play(player);
+				run(player, menu.kinds.get((slot - menu.firstSlot()) / 2), menu.ownerId);
+			}
+		});
+	}
+
+	@EventHandler
+	public void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+		if (event.getInventory().getHolder() instanceof BazaarMenu) event.setCancelled(true);
 	}
 
 	/**

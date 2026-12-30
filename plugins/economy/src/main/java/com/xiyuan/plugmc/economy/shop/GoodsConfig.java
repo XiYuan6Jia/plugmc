@@ -13,6 +13,7 @@ import java.io.File;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -31,8 +32,9 @@ public final class GoodsConfig {
 		Map<String, ShopCategory> categories,
 		Map<Material, List<ShopItem>> byMaterial
 	) {
-		this.items = Map.copyOf(items);
-		this.categories = Map.copyOf(categories);
+		// 商店与建材银行按 goods.yml 的顺序排按钮；Map.copyOf 不保证迭代顺序。
+		this.items = Collections.unmodifiableMap(new LinkedHashMap<>(items));
+		this.categories = Collections.unmodifiableMap(new LinkedHashMap<>(categories));
 		Map<Material, List<ShopItem>> copied = new LinkedHashMap<>();
 		byMaterial.forEach((material, list) -> copied.put(material, List.copyOf(list)));
 		this.byMaterial = Map.copyOf(copied);

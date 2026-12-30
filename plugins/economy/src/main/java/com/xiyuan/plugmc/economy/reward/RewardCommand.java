@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.reward;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.internal.LedgerService;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -29,7 +30,7 @@ public final class RewardCommand implements CommandExecutor, TabCompleter {
 			return true;
 		}
 		if (args.length == 0) {
-			rewards.claimDaily(player);
+			MenuSound.result(player, rewards.claimDaily(player));
 			return true;
 		}
 		switch (args[0].toLowerCase(Locale.ROOT)) {

@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.megastructures;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -132,15 +133,31 @@ public final class MegaListener implements Listener {
 			|| event.getRawSlot() >= menu.getInventory().getSize()) {
 			return;
 		}
-		if (event.getRawSlot() == MegaTeleportMenu.CLOSE_SLOT) {
-			player.closeInventory();
-			return;
-		}
-		MegaViewpoint viewpoint = menu.viewpointAt(event.getRawSlot());
-		if (viewpoint != null) {
-			player.closeInventory();
-			plugin.manager().enter(player, viewpoint);
-		}
+		if (!event.isLeftClick() && !event.isRightClick()) return;
+		int slot = event.getRawSlot();
+		plugin.getServer().getScheduler().runTask(plugin, () -> {
+			if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder(false) != menu) return;
+			if (slot == MegaTeleportMenu.MENU_SLOT) MenuSound.BACK.play(player);
+			else if (slot == MegaTeleportMenu.CLOSE_SLOT) MenuSound.CLOSE.play(player);
+			else if (slot == MegaTeleportMenu.RETURN_SLOT || menu.viewpointAt(slot) != null) MenuSound.CONFIRM.play(player);
+			switch (slot) {
+				case MegaTeleportMenu.MENU_SLOT -> {
+					if (org.bukkit.Bukkit.getPluginManager().isPluginEnabled("server-menu")) player.performCommand("server-menu:menu world");
+				}
+				case MegaTeleportMenu.CLOSE_SLOT -> player.closeInventory();
+				case MegaTeleportMenu.RETURN_SLOT -> {
+					player.closeInventory();
+					player.performCommand("mega back");
+				}
+				default -> {
+					MegaViewpoint viewpoint = menu.viewpointAt(slot);
+					if (viewpoint != null) {
+						player.closeInventory();
+						plugin.manager().enter(player, viewpoint);
+					}
+				}
+			}
+		});
 	}
 
 	@EventHandler

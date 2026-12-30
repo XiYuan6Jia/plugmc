@@ -1,6 +1,8 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
@@ -39,6 +41,13 @@ public final class EconomyMenuHolder implements InventoryHolder {
 		}
 	}
 
+	public void link(int slot, ItemStack item, Consumer<Player> action) {
+		set(slot, item, player -> {
+			MenuSound.OPEN.play(player);
+			action.accept(player);
+		});
+	}
+
 	public void setClick(int slot, ItemStack item, BiConsumer<Player, ClickType> action) {
 		inventory.setItem(slot, item);
 		actions.remove(slot);
@@ -47,6 +56,27 @@ public final class EconomyMenuHolder implements InventoryHolder {
 		} else {
 			clickActions.put(slot, action);
 		}
+	}
+
+	/** 所有只读列表共用底栏，翻页键与返回键始终分开。 */
+	void footer(String parent, Consumer<Player> back) {
+		int start = inventory.getSize() - 9;
+		if (back != null) {
+			set(start, nav(Material.ARROW, "&e返回" + parent), back);
+		} else if (GuiNavigation.hasParentMenu()) {
+			set(start, GuiNavigation.backButton(), GuiNavigation::back);
+		}
+		set(start + 4, nav(Material.BARRIER, "&c关闭"), Player::closeInventory);
+	}
+
+	void rootFooter() {
+		footer("", null);
+	}
+
+	private ItemStack nav(Material icon, String text) {
+		ItemStack item = new ItemStack(icon);
+		item.editMeta(meta -> meta.displayName(MenuText.component(text)));
+		return item;
 	}
 
 	public void fill(ItemStack item) {
@@ -69,6 +99,10 @@ public final class EconomyMenuHolder implements InventoryHolder {
 		}
 		Consumer<Player> action = actions.get(slot);
 		if (action != null) {
+			int offset = slot - (inventory.getSize() - 9);
+			if (offset == 2 || offset == 6) MenuSound.PAGE.play(player);
+			else if ((offset == 0 || offset == 8) && inventory.getItem(slot).getType() == Material.ARROW) MenuSound.BACK.play(player);
+			else if (offset == 4 && inventory.getItem(slot).getType() == Material.BARRIER) MenuSound.CLOSE.play(player);
 			action.accept(player);
 		}
 	}

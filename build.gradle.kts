@@ -66,6 +66,13 @@ subprojects {
 
 		// Paper 插件：只编译期依赖 paper-api，运行期由服务端提供
 		if (path.startsWith(":plugins:")) {
+			// 菜单反馈共享源码，插件可独立安装。
+			if (name in setOf("server-menu", "economy", "stocks", "shopkeeper", "cloudmachine",
+					"minigames", "megastructures", "cosmetic", "news", "tpa", "bazaar")) {
+				extensions.configure<JavaPluginExtension> {
+					sourceSets.getByName("main").java.srcDir(rootProject.file("plugins/shared-ui/src/main/java"))
+				}
+			}
 			dependencies {
 				add("compileOnly", "io.papermc.paper:paper-api:$paperApiVersion")
 			}

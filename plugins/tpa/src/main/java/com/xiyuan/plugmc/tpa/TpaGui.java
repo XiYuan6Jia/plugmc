@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.tpa;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.sethome.api.HomeService;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -45,19 +46,13 @@ public final class TpaGui implements Listener {
 				case HOME -> TARGET;
 			};
 		}
-
-		String toggleLabel() {
-			return switch (this) {
-				case TARGET -> "&e切换：请对方传送到我这里";
-				case HERE -> "&e切换：传送到别人的家";
-				case HOME -> "&e切换：申请传送到对方";
-			};
-		}
 	}
 
 	private final TpaManager manager;
+	private final TpaPlugin plugin;
 
-	public TpaGui(TpaManager manager) {
+	public TpaGui(TpaManager manager, TpaPlugin plugin) {
+		this.plugin = plugin;
 		this.manager = manager;
 	}
 
@@ -66,13 +61,13 @@ public final class TpaGui implements Listener {
 	}
 
 	public void open(Player viewer, boolean here) {
-		open(viewer, here ? Mode.HERE : Mode.TARGET);
+		open(viewer, here ? Mode.HERE : Mode.TARGET, 0);
 	}
 
-	private void open(Player viewer, Mode mode) {
+	private void open(Player viewer, Mode mode, int page) {
 		List<Player> targets = new ArrayList<>();
 		for (Player online : Bukkit.getOnlinePlayers()) {
-			if (online.getUniqueId().equals(viewer.getUniqueId())) {
+			if (online == viewer || !viewer.canSee(online)) {
 				continue;
 			}
 			// 「传送到他家」模式下，没家的人列出来只会让人白点
@@ -83,7 +78,9 @@ public final class TpaGui implements Listener {
 		}
 		targets.sort(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
 
-		TpaMenuHolder holder = new TpaMenuHolder(6, mode.title);
+		int pages = Math.max(1, (targets.size() + 44) / 45);
+		int current = Math.clamp(page, 0, pages - 1);
+		TpaMenuHolder holder = new TpaMenuHolder(6, mode.title + " &7(" + (current + 1) + "/" + pages + ")");
 		holder.fill(filler());
 
 		if (targets.isEmpty()) {
@@ -91,55 +88,66 @@ public final class TpaGui implements Listener {
 				mode == Mode.HOME ? "&7没有其他在线玩家设过家" : "&7当前没有其他在线玩家",
 				List.of()), null);
 		} else {
-			for (int index = 0; index < Math.min(45, targets.size()); index++) {
-				Player target = targets.get(index);
+			for (int index = 0; index < Math.min(45, targets.size() - current * 45); index++) {
+				Player target = targets.get(current * 45 + index);
 				holder.set(index, head(target, mode), p -> {
-					p.closeInventory();
-					if (mode == Mode.HOME) {
-						openHomes(p, target);
-						return;
+					if (!target.isOnline()) {
+						MenuSound.FAIL.play(p);
+						open(p, mode, current);
+					} else if (mode == Mode.HOME) {
+						MenuSound.OPEN.play(p);
+						openHomes(p, target, current, 0);
+					} else if (MenuSound.result(p, manager.request(p, target, mode == Mode.HERE
+						? TpaRequest.Direction.TO_SENDER : TpaRequest.Direction.TO_TARGET))) {
+						p.closeInventory();
 					}
-					manager.request(p, target, mode == Mode.HERE
-						? TpaRequest.Direction.TO_SENDER
-						: TpaRequest.Direction.TO_TARGET);
 				});
 			}
 		}
 
-		holder.set(48, button(Material.COMPASS, mode.toggleLabel(),
-			List.of("&7点击切换传送方向或目标")), p -> open(p, mode.next()));
+		if (Bukkit.getPluginManager().isPluginEnabled("server-menu")) {
+			holder.set(45, button(Material.ARROW, "&e返回玩法与社区", List.of()), p -> p.performCommand("server-menu:menu community"));
+		}
+		if (current > 0) holder.set(47, button(Material.ARROW, "&e上一页", List.of()), p -> open(p, mode, current - 1));
+		if (current + 1 < pages) holder.set(51, button(Material.ARROW, "&e下一页", List.of()), p -> open(p, mode, current + 1));
+		Mode next = mode.next() == Mode.HOME && !viewer.hasPermission("tpa.home") ? Mode.TARGET : mode.next();
+		holder.set(48, button(Material.COMPASS, "&e切换至 " + next.title.substring(2),
+			List.of("&7点击切换传送方向或目标")), p -> { MenuSound.REFRESH.play(p); open(p, next, 0); });
 		holder.set(49, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
-		holder.set(53, button(Material.ARROW, "&e返回菜单", List.of()), p ->
-			p.performCommand("menu"));
+		String requester = manager.pendingRequesterName(viewer);
+		String description = manager.pendingDescription(viewer);
+		if (requester != null && description != null) {
+			holder.set(50, button(Material.LIME_WOOL, "&a接受 " + requester + " 的申请", List.of(description)), p -> {
+				if (MenuSound.result(p, manager.accept(p, requester))) p.closeInventory();
+				else open(p, mode, current);
+			});
+			holder.set(52, button(Material.RED_WOOL, "&c拒绝 " + requester + " 的申请", List.of(description)), p -> {
+				(manager.deny(p, requester) ? MenuSound.CANCEL : MenuSound.FAIL).play(p);
+				open(p, mode, current);
+			});
+		}
 		viewer.openInventory(holder.getInventory());
 	}
 
-	/**
-	 * 某个人的家园列表。只有一个家时直接发申请，省掉这一屏。
-	 */
-	private void openHomes(Player viewer, Player target) {
+	private void openHomes(Player viewer, Player target, int parentPage, int page) {
 		List<String> names = manager.homeNamesOf(target);
-		if (names.isEmpty()) {
-			viewer.sendMessage(TpaText.of("&c" + target.getName() + " 还没有设置家园。"));
-			return;
-		}
-		if (names.size() == 1) {
-			manager.request(viewer, target, TpaRequest.Direction.TO_HOME, names.get(0));
-			return;
-		}
-		TpaMenuHolder holder = new TpaMenuHolder(3, "&8" + target.getName() + " 的家园");
+		int pages = Math.max(1, (names.size() + 44) / 45);
+		int current = Math.clamp(page, 0, pages - 1);
+		TpaMenuHolder holder = new TpaMenuHolder(6, "&8" + target.getName() + " 的家园 &7(" + (current + 1) + "/" + pages + ")");
 		holder.fill(filler());
-		for (int index = 0; index < Math.min(18, names.size()); index++) {
-			String home = names.get(index);
-			holder.set(index, button(Material.OAK_DOOR, "&f" + home,
-				List.of("&7点击申请传送到 &f" + target.getName() + " &7的 &f" + home,
-					"&8对方会收到一键接受按钮")),
-				p -> manager.request(p, target, TpaRequest.Direction.TO_HOME, home));
+		for (int index = 0; index < Math.min(45, names.size() - current * 45); index++) {
+			String home = names.get(current * 45 + index);
+			holder.set(index, button(Material.OAK_DOOR, "&f" + home, List.of("&e点击向 " + target.getName() + " 发送申请")), p -> {
+				if (MenuSound.result(p, target.isOnline() && manager.request(p, target, TpaRequest.Direction.TO_HOME, home))) {
+					p.closeInventory();
+				} else open(p, Mode.HOME, parentPage);
+			});
 		}
-		holder.set(22, button(Material.ARROW, "&e返回玩家列表", List.of()), p -> {
-			p.closeInventory();
-			open(p, Mode.HOME);
-		});
+		if (names.isEmpty()) holder.set(22, button(Material.GRAY_DYE, "&7暂无可选家园", List.of()), null);
+		if (current > 0) holder.set(47, button(Material.ARROW, "&e上一页", List.of()), p -> openHomes(p, target, parentPage, current - 1));
+		if (current + 1 < pages) holder.set(51, button(Material.ARROW, "&e下一页", List.of()), p -> openHomes(p, target, parentPage, current + 1));
+		holder.set(45, button(Material.ARROW, "&e返回玩家列表", List.of()), p -> open(p, Mode.HOME, parentPage));
+		holder.set(49, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
 		viewer.openInventory(holder.getInventory());
 	}
 
@@ -189,7 +197,11 @@ public final class TpaGui implements Listener {
 		}
 		int rawSlot = event.getRawSlot();
 		if (rawSlot >= 0 && rawSlot < event.getView().getTopInventory().getSize()) {
-			holder.handle(player, rawSlot);
+			if (!event.isLeftClick() && !event.isRightClick()) return;
+			Bukkit.getScheduler().runTask(plugin, () -> {
+				if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder(false) != holder) return;
+				holder.handle(player, rawSlot);
+			});
 		}
 	}
 

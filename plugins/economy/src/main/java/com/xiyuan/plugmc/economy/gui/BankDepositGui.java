@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.bank.BankService;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -51,11 +52,13 @@ public final class BankDepositGui {
 	private void deposit(Player player, SellMenuHolder holder) {
 		List<ItemStack> offered = holder.drainInput();
 		if (offered.isEmpty()) {
+			MenuSound.FAIL.play(player);
+			MenuSound.FAIL.play(player);
 			player.sendMessage("请先把要存入的建材放进上方格子。");
 			return;
 		}
 		List<ItemStack> leftovers = new ArrayList<>();
-		bank.depositBatch(player, offered, leftovers);
+		MenuSound.result(player, bank.depositBatch(player, offered, leftovers) > 0);
 		int slot = 0;
 		for (ItemStack leftover : leftovers) {
 			while (slot < INPUT_SLOTS && holder.getInventory().getItem(slot) != null) {

@@ -9,7 +9,7 @@ public final class TpaPlugin extends JavaPlugin {
 	public void onEnable() {
 		saveDefaultConfig();
 		manager = new TpaManager(this, TpaConfig.load(getConfig()));
-		TpaGui gui = new TpaGui(manager);
+		TpaGui gui = new TpaGui(manager, this);
 		TpaCommand command = new TpaCommand(this, manager, gui);
 		for (String name : new String[]{"tpa", "tpahere", "tpahome", "tpaccept", "tpadeny", "tpcancel"}) {
 			var pluginCommand = getCommand(name);

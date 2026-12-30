@@ -22,18 +22,25 @@ public final class TradeGui {
 	}
 
 	public void open(Player player) {
+		open(player, 0);
+	}
+
+	private void open(Player player, int page) {
 		List<Player> others = new ArrayList<>();
 		for (Player online : Bukkit.getOnlinePlayers()) {
-			if (!online.getUniqueId().equals(player.getUniqueId())) {
+			if (online != player && player.canSee(online)) {
 				others.add(online);
 			}
 		}
 
-		int rows = Math.min(6, Math.max(1, (others.size() + 8) / 9 + 1));
-		EconomyMenuHolder holder = new EconomyMenuHolder(rows, "&8选择交易对象");
-		int capacity = (rows - 1) * 9;
-		for (int index = 0; index < others.size() && index < capacity; index++) {
-			Player target = others.get(index);
+		others.sort(java.util.Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
+		int pages = Math.max(1, (others.size() + 44) / 45);
+		int current = Math.clamp(page, 0, pages - 1);
+		int start = current * 45;
+		EconomyMenuHolder holder = new EconomyMenuHolder(6, "&8选择交易对象 &7(" + (current + 1) + "/" + pages + ")");
+		holder.fill(item(Material.BLACK_STAINED_GLASS_PANE, " ", List.of()));
+		for (int index = 0; index < 45 && start + index < others.size(); index++) {
+			Player target = others.get(start + index);
 			boolean incoming = tradeManager.hasPendingFrom(player, target);
 			holder.set(index, head(target, incoming), p -> {
 				if (incoming && tradeManager.hasPendingFrom(p, target)) {
@@ -44,11 +51,11 @@ public final class TradeGui {
 			});
 		}
 		if (others.isEmpty()) {
-			holder.set(4, item(Material.BARRIER, "&7暂无其他在线玩家", List.of("&8邀请朋友进服后再交易")), null);
+			holder.set(22, item(Material.GRAY_DYE, "&7暂无其他在线玩家", List.of("&8邀请朋友进服后再交易")), null);
 		}
-		int footer = (rows - 1) * 9;
-		holder.set(footer + 4, GuiNavigation.backButton(), GuiNavigation::back);
-		holder.set(footer + 8, item(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
+		holder.rootFooter();
+		if (current > 0) holder.set(47, item(Material.ARROW, "&e上一页", List.of()), p -> open(p, current - 1));
+		if (current + 1 < pages) holder.set(51, item(Material.ARROW, "&e下一页", List.of()), p -> open(p, current + 1));
 		player.openInventory(holder.getInventory());
 	}
 

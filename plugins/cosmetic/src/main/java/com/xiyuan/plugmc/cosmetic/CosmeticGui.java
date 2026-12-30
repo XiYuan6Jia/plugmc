@@ -25,6 +25,7 @@ final class CosmeticGui {
 	static final class Holder implements InventoryHolder {
 		private final Player owner;
 		private Inventory inventory;
+		int backSlot = -1;
 
 		Holder(Player owner) {
 			this.owner = owner;
@@ -80,6 +81,15 @@ final class CosmeticGui {
 		}
 		if (layout.closeIndex() >= 0 && layout.closeIndex() < inventory.getSize()) {
 			inventory.setItem(layout.closeIndex(), buttonRaw(Material.OAK_DOOR, "&7关闭"));
+		}
+		if (Bukkit.getPluginManager().isPluginEnabled("server-menu")) {
+			for (int i = inventory.getSize() - 9; i < inventory.getSize(); i++) {
+				if (filler.isSimilar(inventory.getItem(i))) {
+					holder.backSlot = i;
+					inventory.setItem(i, buttonRaw(Material.ARROW, "&e返回玩法与社区"));
+					break;
+				}
+			}
 		}
 		return inventory;
 	}

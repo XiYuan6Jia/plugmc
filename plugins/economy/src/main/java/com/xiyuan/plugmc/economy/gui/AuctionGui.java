@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.auction.AuctionListing;
 import com.xiyuan.plugmc.economy.auction.AuctionService;
 import org.bukkit.Bukkit;
@@ -75,34 +76,34 @@ public final class AuctionGui {
 			int start = current * PAGE_SIZE;
 			for (int index = 0; index < PAGE_SIZE && start + index < listings.size(); index++) {
 				AuctionListing listing = listings.get(start + index);
-				holder.set(index, icon(listing), p -> openDetail(p, listing.id(), current, seller));
+				holder.link(index, icon(listing), p -> openDetail(p, listing.id(), current, seller));
 			}
 		}
 
 		if (current > 0) {
-			holder.set(45, item(Material.ARROW, "&e上一页", List.of()),
+			holder.set(47, item(Material.ARROW, "&e上一页", List.of()),
 				p -> openList(p, current - 1, seller));
 		}
-		holder.set(49, GuiNavigation.backButton(), GuiNavigation::back);
+		if (seller == null) {
+			holder.rootFooter();
+			holder.link(46, item(Material.PLAYER_HEAD, "&b我的拍卖", List.of("&7只看我发布的条目")),
+				p -> openList(p, 0, p.getUniqueId()));
+		} else {
+			holder.footer("拍卖行", p -> openList(p, 0));
+		}
 		holder.set(50, item(Material.EMERALD, "&a上拍主手物品", List.of(
 			"&7把主手物品放到拍卖行",
 			"&8点击后输入起拍价"
 		)), this::startCreate);
 		if (current + 1 < pageCount) {
-			holder.set(53, item(Material.ARROW, "&e下一页", List.of()),
+			holder.set(51, item(Material.ARROW, "&e下一页", List.of()),
 				p -> openList(p, current + 1, seller));
 		}
 		player.openInventory(holder.getInventory());
 	}
 
 	public void openMine(Player player) {
-		List<AuctionListing> mine = service.mine(player);
-		if (mine.isEmpty()) {
-			player.sendMessage("你没有进行中的拍卖。");
-			openList(player, 0);
-			return;
-		}
-		openDetail(player, mine.get(0).id(), 0, null);
+		openList(player, 0, player.getUniqueId());
 	}
 
 	private void openDetail(Player player, long id, int backPage, java.util.UUID seller) {
@@ -137,7 +138,7 @@ public final class AuctionGui {
 				holder.set(22, item(Material.GOLD_BLOCK, "&6一口价购买", List.of(
 					"&7价格：&e" + service.format(listing.buyoutPrice())
 				)), p -> {
-					service.buyout(p, id);
+					MenuSound.result(p, service.buyout(p, id));
 					openList(p, backPage, seller);
 				});
 			}
@@ -145,7 +146,7 @@ public final class AuctionGui {
 			holder.set(31, item(Material.RED_STAINED_GLASS_PANE, "&c撤拍", List.of(
 				"&7物品会退回邮箱"
 			)), p -> {
-				service.cancel(p, id);
+				MenuSound.result(p, service.cancel(p, id));
 				openList(p, backPage, seller);
 			});
 		}
@@ -176,13 +177,14 @@ public final class AuctionGui {
 				player.sendMessage("金额无效：" + input);
 				return;
 			}
-			service.bid(player, id, amount);
+			MenuSound.result(player, service.bid(player, id, amount));
 			openDetail(player, id, backPage, seller);
 		});
 	}
 
 	private void startCreate(Player player) {
 		if (player.getInventory().getItemInMainHand().getType().isAir()) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage("请先把要拍卖的物品拿在主手。");
 			return;
 		}
@@ -191,6 +193,7 @@ public final class AuctionGui {
 			try {
 				start = new BigDecimal(startInput);
 			} catch (NumberFormatException exception) {
+				MenuSound.FAIL.play(player);
 				player.sendMessage("起拍价无效：" + startInput);
 				return;
 			}
@@ -200,6 +203,7 @@ public final class AuctionGui {
 					try {
 						buyout = new BigDecimal(buyoutInput);
 					} catch (NumberFormatException exception) {
+						MenuSound.FAIL.play(player);
 						player.sendMessage("一口价无效：" + buyoutInput);
 						return;
 					}
@@ -212,6 +216,7 @@ public final class AuctionGui {
 	private void openCreateQuantity(Player player, BigDecimal start, BigDecimal buyout) {
 		ItemStack hand = player.getInventory().getItemInMainHand();
 		if (hand.getType().isAir()) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage("主手已经空了，上拍取消。");
 			openList(player, 0);
 			return;
@@ -225,18 +230,18 @@ public final class AuctionGui {
 			"&7上拍费：&e" + service.format(service.config().listingFee(start, service.ledgerDecimals())),
 			"&7主手数量：&f" + available
 		)), null);
-		holder.set(10, quantityButton(1, start, available), p -> create(p, start, buyout, 1, false));
-		holder.set(12, quantityButton(16, start, available), p -> create(p, start, buyout, 16, false));
-		holder.set(14, quantityButton(64, start, available), p -> create(p, start, buyout, 64, false));
-		holder.set(16, item(Material.CHEST, "&a全部上拍 &7(" + available + ")", List.of()),
+		if (available > 1) holder.set(10, quantityButton(1, start, available), p -> create(p, start, buyout, 1, false));
+		if (available > 16) holder.set(12, quantityButton(16, start, available), p -> create(p, start, buyout, 16, false));
+		if (available > 64) holder.set(14, quantityButton(64, start, available), p -> create(p, start, buyout, 64, false));
+		holder.set(available == 1 ? 13 : 16, item(Material.CHEST, "&a全部上拍 &7(" + available + ")", List.of()),
 			p -> create(p, start, buyout, available, true));
-		holder.set(22, item(Material.ARROW, "&e返回拍卖行", List.of()), p -> openList(p, 0));
+		holder.footer("拍卖行", p -> openList(p, 0));
 		player.openInventory(holder.getInventory());
 	}
 
 	private void create(Player player, BigDecimal start, BigDecimal buyout, int amount, boolean all) {
 		player.closeInventory();
-		if (service.create(player, start, buyout, amount, all)) {
+		if (MenuSound.result(player, service.create(player, start, buyout, amount, all))) {
 			openList(player, 0);
 		}
 	}

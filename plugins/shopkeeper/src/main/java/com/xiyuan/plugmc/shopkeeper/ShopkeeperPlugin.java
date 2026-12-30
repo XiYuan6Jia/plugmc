@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.shopkeeper;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.api.EconomyService;
 import com.xiyuan.plugmc.economy.api.EconomyTransactionEvent;
 import com.xiyuan.plugmc.economy.api.MerchantAccountService;
@@ -1423,35 +1424,35 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 		player.sendMessage(head.append(Component.text(" ")).append(yes).append(no));
 	}
 
-	void confirmOfferFromGui(Player player, String offerId) { confirm(player, offerId); }
+	void confirmOfferFromGui(Player player, String offerId) { MenuSound.result(player, confirm(player, offerId)); }
 
-	private void confirm(Player player, String offerId) {
+	private boolean confirm(Player player, String offerId) {
 		OfferBook book = store.offers();
 		OfferBook.Offer offer = book.snapshot(offerId);
 		if (offer == null || !offer.playerId.equals(player.getUniqueId().toString())) {
 			player.sendMessage(legacy("&c未找到你的这条报价，可能已过期。"));
-			return;
+			return false;
 		}
 		if ("DONE".equals(offer.status)) {
 			player.sendMessage(legacy("&7这条报价已经成交过了。"));
-			return;
+			return false;
 		}
 		if (!"OPEN".equals(offer.status)) {
 			player.sendMessage(legacy("&7这条报价已过期或正在处理，请重新问店主。"));
-			return;
+			return false;
 		}
 		long now = System.currentTimeMillis();
 		if (offer.expiresAt < now) {
 			book.expire(offerId);
 			player.sendMessage(legacy("&7报价已过期，请重新问店主。"));
-			return;
+			return false;
 		}
 		if (catalog == null || economy == null) {
 			player.sendMessage(legacy("&c经济服务不可用，暂时无法成交。"));
-			return;
+			return false;
 		}
 		Optional<ShopCatalogService.CatalogItem> itemOpt = catalog.find(offer.itemId);
-		if (itemOpt.isEmpty()) { player.sendMessage(legacy("&c该商品下架了。")); return; }
+		if (itemOpt.isEmpty()) { player.sendMessage(legacy("&c该商品下架了。")); return false; }
 		BigDecimal unit = new BigDecimal(offer.unitPrice);
 		boolean playerSells = "sell".equals(offer.side);
 		boolean pitch = offer.pitch && playerSells;
@@ -1464,21 +1465,21 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 			if (maxAccept == null || unit.signum() <= 0 || unit.compareTo(maxAccept) > 0) {
 				player.sendMessage(legacy("&c报价异常，已取消。"));
 				book.expire(offerId);
-				return;
+				return false;
 			}
 		} else if (ceiling == null || unit.compareTo(config.bargain().floorFor(ceiling)) < 0 || unit.compareTo(ceiling) > 0) {
 			player.sendMessage(legacy("&c报价异常，已取消。"));
 			book.expire(offerId);
-			return;
+			return false;
 		}
 		if (!book.claim(offerId, now)) {
 			player.sendMessage(legacy("&7这条报价已被处理或过期。"));
-			return;
+			return false;
 		}
 		if (merchantService == null) {
 			book.finish(offerId, false);
 			player.sendMessage(legacy("&c店主账户服务不可用。"));
-			return;
+			return false;
 		}
 		TradeOutcome result;
 		try {
@@ -1494,7 +1495,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 			book.finish(offerId, false);
 			getLogger().warning("议价成交异常: " + exception.getClass().getSimpleName() + ": " + exception.getMessage());
 			player.sendMessage(legacy("&c成交过程出错，没有扣款或扣货，请稍后再试。"));
-			return;
+			return false;
 		}
 		if (result.success()) {
 			book.finish(offerId, true);
@@ -1516,6 +1517,7 @@ public final class ShopkeeperPlugin extends JavaPlugin implements Listener, Shop
 			if (result.message() != null && (result.message().contains("余额不足") || result.message().contains("背包") || result.message().contains("现金不足")))
 				player.sendMessage(legacy("&7报价仍然有效，处理好后可以再点确认；过期则需重新问我。"));
 		}
+		return result.success();
 	}
 
 	private void finishWithFailure(UUID id, Player player, String message, long requestGen) {

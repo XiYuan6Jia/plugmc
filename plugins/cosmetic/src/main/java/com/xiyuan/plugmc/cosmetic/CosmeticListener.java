@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.cosmetic;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -52,6 +53,16 @@ final class CosmeticListener implements Listener {
 			return;
 		}
 
+		if (!event.isLeftClick() && !event.isRightClick()) return;
+		if (raw == holder.backSlot) {
+			plugin.getServer().getScheduler().runTask(plugin, () -> {
+				if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder(false) == holder) {
+					MenuSound.BACK.play(player);
+					player.performCommand("server-menu:menu community");
+				}
+			});
+			return;
+		}
 		CosmeticConfig.Slot slot = plugin.gui().slotAt(raw);
 		if (slot != null) {
 			handleSlot(player, slot);
@@ -62,6 +73,7 @@ final class CosmeticListener implements Listener {
 			return;
 		}
 		if (plugin.gui().isCloseButton(raw)) {
+			MenuSound.CLOSE.play(player);
 			player.closeInventory();
 		}
 	}
@@ -87,6 +99,7 @@ final class CosmeticListener implements Listener {
 
 	private void handleSlot(Player player, CosmeticConfig.Slot slot) {
 		if (slot.permission() != null && !slot.permission().isBlank() && !player.hasPermission(slot.permission())) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage(CosmeticText.component("&c这个部位还没有解锁"));
 			return;
 		}
@@ -100,6 +113,7 @@ final class CosmeticListener implements Listener {
 				for (ItemStack drop : leftovers.values()) {
 					player.getWorld().dropItemNaturally(player.getLocation(), drop);
 				}
+				MenuSound.DOWN.play(player);
 				player.sendMessage(CosmeticText.component("&e已取下 " + slot.name() + " &7的物品"));
 			}
 			plugin.attributes().refresh(player);
@@ -111,6 +125,7 @@ final class CosmeticListener implements Listener {
 		// 放入：取主手物品
 		ItemStack inHand = player.getInventory().getItemInMainHand();
 		if (inHand.getType().isAir()) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage(CosmeticText.component("&7先把要挂的物品拿在手里，再点这个部位"));
 			return;
 		}
@@ -119,6 +134,7 @@ final class CosmeticListener implements Listener {
 		try {
 			plugin.wardrobe().put(player.getUniqueId(), slot.id(), single);
 		} catch (IllegalArgumentException exception) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage(CosmeticText.component("&c放不进去：" + exception.getMessage()));
 			return;
 		}
@@ -132,6 +148,7 @@ final class CosmeticListener implements Listener {
 		plugin.wardrobe().save();
 		plugin.attributes().refresh(player);
 		plugin.refresh(player);
+		MenuSound.UP.play(player);
 		player.sendMessage(CosmeticText.component("&a已放入 " + slot.name() + " &7的物品"));
 		player.openInventory(plugin.gui().build(player));
 	}
@@ -139,6 +156,7 @@ final class CosmeticListener implements Listener {
 	private void handleClear(Player player) {
 		List<ItemStack> returned = plugin.wardrobe().clear(player.getUniqueId());
 		if (returned.isEmpty()) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage(CosmeticText.component("&7身上没有装饰"));
 			return;
 		}
@@ -151,6 +169,7 @@ final class CosmeticListener implements Listener {
 			}
 			count++;
 		}
+		MenuSound.DOWN.play(player);
 		player.sendMessage(CosmeticText.component("&e已取下 " + count + " 件装饰"));
 		plugin.attributes().refresh(player);
 		plugin.refresh(player);

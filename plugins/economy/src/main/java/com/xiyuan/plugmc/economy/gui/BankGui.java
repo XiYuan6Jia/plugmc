@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.bank.BankItems;
 import com.xiyuan.plugmc.economy.bank.BankPools;
 import com.xiyuan.plugmc.economy.bank.BankService;
@@ -40,7 +41,7 @@ public final class BankGui {
 			"&7Shift+点击只存 1 个",
 			"&7只收商店目录内的普通物品"
 		)), (p, click) -> {
-			bank.depositHand(p, click.isShiftClick() ? 1 : 0);
+			MenuSound.result(p, bank.depositHand(p, click.isShiftClick() ? 1 : 0) > 0);
 			openMain(p);
 		});
 		holder.set(22, button(Material.CHEST_MINECART, "&a批量存入", List.of(
@@ -60,7 +61,7 @@ public final class BankGui {
 		int[] slots = {28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43};
 		for (int index = 0; index < categories.size() && index < slots.length; index++) {
 			ShopCategory category = categories.get(index);
-			holder.set(slots[index], button(category.icon(), "&6" + category.displayName(), List.of(
+			holder.link(slots[index], button(category.icon(), "&6" + category.displayName(), List.of(
 				"&7本类额度：&e" + bank.format(
 					bank.creditOf(player.getUniqueId(), category.id())
 				),
@@ -69,7 +70,7 @@ public final class BankGui {
 			)), p -> openCategory(p, category, 0));
 		}
 
-		holder.set(49, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
+		holder.rootFooter();
 		player.openInventory(holder.getInventory());
 	}
 
@@ -96,13 +97,13 @@ public final class BankGui {
 		}
 
 		if (current > 0) {
-			holder.set(45, button(Material.ARROW, "&e上一页", List.of()), p ->
+			holder.set(47, button(Material.ARROW, "&e上一页", List.of()), p ->
 				openCategory(p, category, current - 1)
 			);
 		}
-		holder.set(49, button(Material.ARROW, "&e返回", List.of()), this::openMain);
+		holder.footer("建材银行", this::openMain);
 		if (current + 1 < pageCount) {
-			holder.set(53, button(Material.ARROW, "&e下一页", List.of()), p ->
+			holder.set(51, button(Material.ARROW, "&e下一页", List.of()), p ->
 				openCategory(p, category, current + 1)
 			);
 		}
@@ -112,10 +113,10 @@ public final class BankGui {
 	private void handleItemClick(Player player, ShopItem item, ClickType click) {
 		int stackSize = Math.max(1, item.material().getMaxStackSize());
 		switch (click) {
-			case LEFT -> bank.withdraw(player, item, 1);
-			case SHIFT_LEFT -> bank.withdraw(player, item, stackSize);
-			case RIGHT -> bank.deposit(player, item, 0);
-			case SHIFT_RIGHT -> bank.deposit(player, item, 1);
+			case LEFT -> MenuSound.result(player, bank.withdraw(player, item, 1) > 0);
+			case SHIFT_LEFT -> MenuSound.result(player, bank.withdraw(player, item, stackSize) > 0);
+			case RIGHT -> MenuSound.result(player, bank.deposit(player, item, 0) > 0);
+			case SHIFT_RIGHT -> MenuSound.result(player, bank.deposit(player, item, 1) > 0);
 			default -> {
 			}
 		}

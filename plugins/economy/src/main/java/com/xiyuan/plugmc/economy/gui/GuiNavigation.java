@@ -10,11 +10,11 @@ import org.bukkit.plugin.Plugin;
 import java.util.List;
 
 /**
- * 子页面导航：优先回到 server-menu 的服务器菜单，未安装该插件时退化为关闭界面。
+ * 子页面导航：优先回到 server-menu 的交易与经济分类，未安装该插件时退化为关闭界面。
  */
 public final class GuiNavigation {
 	private static final String MENU_PLUGIN = "server-menu";
-	private static final String MENU_COMMAND = "menu";
+	private static final String MENU_COMMAND = "server-menu:menu economy";
 
 	private GuiNavigation() {
 	}
@@ -25,15 +25,14 @@ public final class GuiNavigation {
 	}
 
 	public static void back(Player player) {
-		player.closeInventory();
-		if (hasParentMenu()) {
-			player.performCommand(MENU_COMMAND);
+		if (!hasParentMenu() || !player.performCommand(MENU_COMMAND)) {
+			player.closeInventory();
 		}
 	}
 
 	public static ItemStack backButton() {
 		return button(hasParentMenu()
-			? List.of("&7回到服务器菜单")
+			? List.of("&7返回交易与经济分类")
 			: List.of("&7关闭当前界面"));
 	}
 
@@ -41,7 +40,7 @@ public final class GuiNavigation {
 		ItemStack item = new ItemStack(Material.ARROW);
 		ItemMeta meta = item.getItemMeta();
 		if (meta != null) {
-			meta.displayName(MenuText.component("&e返回上一级"));
+			meta.displayName(MenuText.component(hasParentMenu() ? "&e返回交易与经济" : "&c关闭"));
 			meta.lore(MenuText.components(lore));
 			item.setItemMeta(meta);
 		}

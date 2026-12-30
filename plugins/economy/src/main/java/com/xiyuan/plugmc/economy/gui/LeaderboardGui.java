@@ -42,16 +42,15 @@ public final class LeaderboardGui {
 		}
 
 		if (current > 0) {
-			holder.set(45, item(Material.ARROW, "&e上一页", List.of()), p -> open(p, current - 1));
+			holder.set(47, item(Material.ARROW, "&e上一页", List.of()), p -> open(p, current - 1));
 		}
-		holder.set(48, GuiNavigation.backButton(), GuiNavigation::back);
-		holder.set(49, item(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
+		holder.rootFooter();
 		holder.set(50, item(Material.GOLD_INGOT, "&6你的排名", List.of(
 			"&7余额：&e" + economy.format(economy.getBalance(player.getUniqueId())),
 			"&7名次：&f" + rankOf(player, entries)
 		)), null);
 		if (current + 1 < pageCount) {
-			holder.set(53, item(Material.ARROW, "&e下一页", List.of()), p -> open(p, current + 1));
+			holder.set(51, item(Material.ARROW, "&e下一页", List.of()), p -> open(p, current + 1));
 		}
 		player.openInventory(holder.getInventory());
 	}

@@ -169,9 +169,10 @@ public final class EconomyPlugin extends JavaPlugin implements Listener {
 				this,
 				ServicePriority.Normal
 			);
-			ShopGui shopGui = new ShopGui(shopService, bankService);
+			ChatPrompt chatPrompt = new ChatPrompt(this);
+			ShopGui shopGui = new ShopGui(shopService, bankService, chatPrompt);
 			BankGui bankGui = new BankGui(bankService);
-			getServer().getPluginManager().registerEvents(new MenuListener(), this);
+			getServer().getPluginManager().registerEvents(new MenuListener(this), this);
 			registerCommand("shop", new ShopCommand(shopService, shopGui));
 			registerCommand("bank", new BankCommand(bankService, bankGui));
 
@@ -182,7 +183,6 @@ public final class EconomyPlugin extends JavaPlugin implements Listener {
 			// 结算信息不逐条发：漏斗灌料会连着触发很多次，攒起来定时合并成一条
 			vaultService.startReportTask(getConfig().getInt("vault.report-interval-seconds", 15));
 
-			ChatPrompt chatPrompt = new ChatPrompt(this);
 			getServer().getPluginManager().registerEvents(chatPrompt, this);
 
 			MailConfig mailConfig = MailConfig.load(getConfig());

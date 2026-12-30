@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.market.MarketListing;
 import com.xiyuan.plugmc.economy.market.MarketService;
 import org.bukkit.Bukkit;
@@ -29,18 +30,15 @@ public final class MarketGui {
 	}
 
 	public void openMain(Player player) {
-		openList(player, "&8玩家市场", service.listings(), 0, "");
+		openList(player, "&8玩家市场", null, 0, "");
 	}
 
 	public void openSearch(Player player, String query) {
-		openList(player, "&8市场搜索：" + query, service.search(query), 0, query);
+		openList(player, "&8市场搜索：" + query, null, 0, query);
 	}
 
 	public void openOwn(Player player) {
-		List<MarketListing> own = service.listings().stream()
-			.filter(listing -> listing.seller().equals(player.getUniqueId()))
-			.toList();
-		openList(player, "&8我的挂单", own, 0, "");
+		openList(player, "&8我的挂单", player.getUniqueId(), 0, "");
 	}
 
 	/**
@@ -61,17 +59,21 @@ public final class MarketGui {
 			return false;
 		}
 		String name = Bukkit.getOfflinePlayer(seller).getName();
-		openList(player, "&8" + (name == null ? "这个摊主" : name) + " 的在售", listings, 0, "");
+		openList(player, "&8" + (name == null ? "这个摊主" : name) + " 的在售", seller, 0, "");
 		return true;
 	}
 
 	private void openList(
 		Player player,
 		String title,
-		List<MarketListing> listings,
+		java.util.UUID seller,
 		int page,
 		String query
 	) {
+		List<MarketListing> listings = service.search(query).stream()
+			.filter(MarketListing::active)
+			.filter(listing -> seller == null || seller.equals(listing.seller()))
+			.toList();
 		int pageCount = Math.max(1, (listings.size() + PAGE_SIZE - 1) / PAGE_SIZE);
 		int current = Math.max(0, Math.min(page, pageCount - 1));
 		EconomyMenuHolder holder = new EconomyMenuHolder(
@@ -81,31 +83,37 @@ public final class MarketGui {
 		holder.fill(filler());
 
 		if (listings.isEmpty()) {
-			holder.set(22, button(Material.CHEST, "&7暂无挂单", List.of("&8使用 /market sell <单价> 上架")), null);
+			holder.set(22, button(Material.CHEST, "&7暂无挂单", List.of("&7点击下方绿宝石上架主手物品")), null);
 		} else {
 			int start = current * PAGE_SIZE;
 			for (int index = 0; index < PAGE_SIZE && start + index < listings.size(); index++) {
 				MarketListing listing = listings.get(start + index);
-				holder.set(index, icon(listing), p ->
-					openDetail(p, listing.id(), title, listings, current, query)
+				holder.link(index, icon(listing), p ->
+					openDetail(p, listing.id(), title, seller, current, query)
 				);
 			}
 		}
 
 		if (current > 0) {
-			holder.set(45, button(Material.ARROW, "&e上一页", List.of()), p ->
-				openList(p, title, listings, current - 1, query)
+			holder.set(47, button(Material.ARROW, "&e上一页", List.of()), p ->
+				openList(p, title, seller, current - 1, query)
 			);
 		}
-		holder.set(48, GuiNavigation.backButton(), GuiNavigation::back);
-		holder.set(49, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
+		if (seller == null && query.isEmpty()) {
+			holder.rootFooter();
+			holder.link(46, button(Material.PLAYER_HEAD, "&b我的挂单", List.of("&7查看或下架自己的商品")), this::openOwn);
+		} else {
+			holder.footer("玩家市场", this::openMain);
+		}
+		holder.set(48, button(Material.COMPASS, "&b搜索挂单", List.of("&7点击后在聊天栏输入关键词")),
+			p -> chatPrompt.request(p, "请输入市场搜索关键词：", text -> openSearch(p, text)));
 		holder.set(50, button(Material.EMERALD, "&a上架主手物品", List.of(
 			"&7把主手物品挂到市场出售",
 			"&8点击后输入单价"
 		)), this::startListing);
 		if (current + 1 < pageCount) {
-			holder.set(53, button(Material.ARROW, "&e下一页", List.of()), p ->
-				openList(p, title, listings, current + 1, query)
+			holder.set(51, button(Material.ARROW, "&e下一页", List.of()), p ->
+				openList(p, title, seller, current + 1, query)
 			);
 		}
 		player.openInventory(holder.getInventory());
@@ -115,14 +123,14 @@ public final class MarketGui {
 		Player player,
 		long id,
 		String title,
-		List<MarketListing> backList,
+		java.util.UUID seller,
 		int page,
 		String query
 	) {
 		MarketListing listing = service.listing(id);
 		if (listing == null || !listing.active()) {
 			player.sendMessage("该挂单已结束。");
-			openList(player, title, backList, page, query);
+			openList(player, title, seller, page, query);
 			return;
 		}
 
@@ -133,42 +141,40 @@ public final class MarketGui {
 			"&e" + service.format(service.balance(player))
 		)), null);
 
-		holder.set(20, buyButton(listing, 1), p -> {
-			service.buy(p, id, 1);
-			openDetail(p, id, title, backList, page, query);
-		});
-		holder.set(21, buyButton(listing, 16), p -> {
-			service.buy(p, id, 16);
-			openDetail(p, id, title, backList, page, query);
-		});
-		holder.set(22, buyButton(listing, 64), p -> {
-			service.buy(p, id, 64);
-			openDetail(p, id, title, backList, page, query);
-		});
-		holder.set(23, buyButton(listing, listing.amount()), p -> {
-			service.buy(p, id, listing.amount());
-			openDetail(p, id, title, backList, page, query);
-		});
-
-		if (listing.seller().equals(player.getUniqueId())) {
+		if (!listing.seller().equals(player.getUniqueId())) {
+			holder.set(20, buyButton(listing, 1), p -> {
+				MenuSound.result(p, service.buy(p, id, 1));
+				openDetail(p, id, title, seller, page, query);
+			});
+			holder.set(21, buyButton(listing, 16), p -> {
+				MenuSound.result(p, service.buy(p, id, 16));
+				openDetail(p, id, title, seller, page, query);
+			});
+			holder.set(22, buyButton(listing, 64), p -> {
+				MenuSound.result(p, service.buy(p, id, 64));
+				openDetail(p, id, title, seller, page, query);
+			});
+			holder.set(23, buyButton(listing, listing.amount()), p -> {
+				MenuSound.result(p, service.buy(p, id, listing.amount()));
+				openDetail(p, id, title, seller, page, query);
+			});
+		} else {
 			holder.set(31, button(Material.RED_STAINED_GLASS_PANE, "&c下架挂单", List.of(
 				"&7商品会退回邮箱"
 			)), p -> {
-				service.cancel(p, id);
-				openList(p, title, backList, page, query);
+				MenuSound.result(p, service.cancel(p, id));
+				openList(p, title, seller, page, query);
 			});
 		}
 
-		holder.set(36, button(Material.ARROW, "&e返回", List.of()), p ->
-			openList(p, title, backList, page, query)
-		);
-		holder.set(44, button(Material.BARRIER, "&c关闭", List.of()), Player::closeInventory);
+		holder.footer("挂单列表", p -> openList(p, title, seller, page, query));
 		player.openInventory(holder.getInventory());
 	}
 
 	private void startListing(Player player) {
 		var hand = player.getInventory().getItemInMainHand();
 		if (hand.getType().isAir() || hand.getAmount() <= 0) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage("请先把要上架的物品拿在主手。");
 			return;
 		}
@@ -177,10 +183,12 @@ public final class MarketGui {
 			try {
 				price = new BigDecimal(input);
 			} catch (NumberFormatException exception) {
+				MenuSound.FAIL.play(player);
 				player.sendMessage("单价无效：" + input);
 				return;
 			}
 			if (price.signum() <= 0) {
+				MenuSound.FAIL.play(player);
 				player.sendMessage("单价必须大于 0。");
 				return;
 			}
@@ -191,6 +199,7 @@ public final class MarketGui {
 	private void openQuantity(Player player, BigDecimal price) {
 		var hand = player.getInventory().getItemInMainHand();
 		if (hand.getType().isAir() || hand.getAmount() <= 0) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage("主手已经空了，上架取消。");
 			openMain(player);
 			return;
@@ -202,19 +211,19 @@ public final class MarketGui {
 			"&7单价：&e" + service.format(price),
 			"&7主手数量：&f" + available
 		)), null);
-		holder.set(10, quantityButton(1, price, available), p -> list(p, price, 1, false));
-		holder.set(12, quantityButton(16, price, available), p -> list(p, price, 16, false));
-		holder.set(14, quantityButton(64, price, available), p -> list(p, price, 64, false));
-		holder.set(16, button(Material.CHEST, "&a全部上架 &7(" + available + ")", List.of(
+		if (available > 1) holder.set(10, quantityButton(1, price, available), p -> list(p, price, 1, false));
+		if (available > 16) holder.set(12, quantityButton(16, price, available), p -> list(p, price, 16, false));
+		if (available > 64) holder.set(14, quantityButton(64, price, available), p -> list(p, price, 64, false));
+		holder.set(available == 1 ? 13 : 16, button(Material.CHEST, "&a全部上架 &7(" + available + ")", List.of(
 			"&7总价：&e" + service.format(price.multiply(BigDecimal.valueOf(available)))
 		)), p -> list(p, price, available, true));
-		holder.set(22, button(Material.ARROW, "&e返回市场", List.of()), this::openMain);
+		holder.footer("市场", this::openMain);
 		player.openInventory(holder.getInventory());
 	}
 
 	private void list(Player player, BigDecimal price, int amount, boolean all) {
 		player.closeInventory();
-		if (service.create(player, price, amount, all)) {
+		if (MenuSound.result(player, service.create(player, price, amount, all))) {
 			openOwn(player);
 		} else {
 			openMain(player);

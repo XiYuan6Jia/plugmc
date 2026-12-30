@@ -28,8 +28,14 @@ public final class GamesListener implements Listener {
 			return;
 		}
 		event.setCancelled(true);
+		int slot = event.getRawSlot();
+		if (slot < 0 || slot >= holder.getInventory().getSize() || (!event.isLeftClick() && !event.isRightClick())) return;
 		if (event.getWhoClicked() instanceof Player player) {
-			gui.click(player, holder, event.getRawSlot());
+			plugin.getServer().getScheduler().runTask(plugin, () -> {
+				if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder(false) == holder) {
+					gui.click(player, holder, slot);
+				}
+			});
 		}
 	}
 
@@ -57,6 +63,13 @@ public final class GamesListener implements Listener {
 			return;
 		}
 		gui.open(player, game);
+	}
+
+	@EventHandler
+	public void onClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+		if (event.getInventory().getHolder(false) instanceof GamesHolder holder && event.getPlayer() instanceof Player player) {
+			gui.leave(player, holder);
+		}
 	}
 
 	/** 供 /games build 用。 */

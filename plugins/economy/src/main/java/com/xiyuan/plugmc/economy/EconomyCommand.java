@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.api.EconomyAuditService;
 import com.xiyuan.plugmc.economy.api.EconomyService;
 import com.xiyuan.plugmc.economy.gui.LeaderboardGui;
@@ -95,7 +96,7 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
 
 	private void showBalance(CommandSender sender, String[] args) {
 		if (args.length == 1 && args[0].equalsIgnoreCase("daily") && sender instanceof Player player) {
-			rewards.claimDaily(player);
+			MenuSound.result(player, rewards.claimDaily(player));
 			return;
 		}
 		if (args.length == 0 && sender instanceof Player player) {

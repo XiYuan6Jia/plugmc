@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.servermenu;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import io.papermc.paper.event.player.AsyncChatEvent;
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -11,7 +12,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -23,7 +24,7 @@ public final class ChatPrompt implements Listener {
 	private static final long TIMEOUT_MILLIS = 30_000L;
 
 	private final ServerMenuPlugin plugin;
-	private final Map<UUID, Pending> pending = new HashMap<>();
+	private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
 
 	public ChatPrompt(ServerMenuPlugin plugin) {
 		this.plugin = plugin;
@@ -31,9 +32,12 @@ public final class ChatPrompt implements Listener {
 
 	public void request(Player player, String prompt, Consumer<String> callback) {
 		pending.put(player.getUniqueId(), new Pending(callback, System.currentTimeMillis() + TIMEOUT_MILLIS));
+		MenuSound.PROMPT.play(player);
 		player.closeInventory();
 		player.sendMessage(MenuText.component(prompt));
-		player.sendMessage(MenuText.component("&8（30 秒内输入，输入 cancel 取消）"));
+		player.sendMessage(MenuText.component("&7请在 30 秒内输入，或输入 cancel 取消。")
+			.append(MenuText.component(" &e[取消并返回主菜单]")
+				.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/server-menu:menu"))));
 	}
 
 	public void cancel(Player player) {
@@ -63,7 +67,13 @@ public final class ChatPrompt implements Listener {
 			player.sendMessage(MenuText.component("&7已取消输入。"));
 			return;
 		}
-		Bukkit.getScheduler().runTask(plugin, () -> current.callback().accept(text));
+		Bukkit.getScheduler().runTask(plugin, () -> { if (player.isOnline()) current.callback().accept(text); });
+	}
+
+	// 重新进入箱子菜单即离开文本输入，避免下次聊天提交到旧表单。
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
+		pending.remove(event.getPlayer().getUniqueId());
 	}
 
 	@EventHandler

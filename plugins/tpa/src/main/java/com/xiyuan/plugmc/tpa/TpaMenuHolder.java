@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.tpa;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -46,6 +47,9 @@ public final class TpaMenuHolder implements InventoryHolder {
 	public void handle(Player player, int slot) {
 		Consumer<Player> action = actions.get(slot);
 		if (action != null) {
+			if (slot == 45) MenuSound.BACK.play(player);
+			else if (slot == 47 || slot == 51) MenuSound.PAGE.play(player);
+			else if (slot == 49) MenuSound.CLOSE.play(player);
 			action.accept(player);
 		}
 	}

@@ -9,6 +9,22 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 
 public final class MenuListener implements Listener {
+	private final org.bukkit.plugin.Plugin plugin;
+
+	public MenuListener(org.bukkit.plugin.Plugin plugin) {
+		this.plugin = plugin;
+	}
+
+	private void dispatch(InventoryClickEvent event, Player player, org.bukkit.inventory.InventoryHolder holder, Runnable action) {
+		if (switch (event.getClick()) {
+			case LEFT, RIGHT, SHIFT_LEFT, SHIFT_RIGHT -> false;
+			default -> true;
+		}) return;
+		plugin.getServer().getScheduler().runTask(plugin, () -> {
+			if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder(false) == holder) action.run();
+		});
+	}
+
 	@EventHandler(priority = EventPriority.HIGHEST)
 	public void onInventoryClick(InventoryClickEvent event) {
 		if (event.getView().getTopInventory().getHolder(false) instanceof SellMenuHolder sell) {
@@ -24,7 +40,8 @@ public final class MenuListener implements Listener {
 		}
 		int rawSlot = event.getRawSlot();
 		if (rawSlot >= 0 && rawSlot < event.getView().getTopInventory().getSize()) {
-			holder.handle(player, rawSlot, event.getClick());
+			var click = event.getClick();
+			dispatch(event, player, holder, () -> holder.handle(player, rawSlot, click));
 		}
 	}
 
@@ -42,7 +59,7 @@ public final class MenuListener implements Listener {
 				return;
 			}
 			event.setCancelled(true);
-			sell.handle(player, rawSlot);
+			dispatch(event, player, sell, () -> sell.handle(player, rawSlot));
 			return;
 		}
 		// 点击玩家背包：允许 Shift 把整组物品放进上方输入区；

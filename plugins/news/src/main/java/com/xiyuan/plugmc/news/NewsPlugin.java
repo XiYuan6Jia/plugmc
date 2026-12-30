@@ -316,7 +316,13 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 			|| event.getRawSlot() >= top.getSize()) {
 			return;
 		}
-		gui.handleClick(player, holder, event.getRawSlot());
+		if (!event.isLeftClick() && !event.isRightClick()) return;
+		int slot = event.getRawSlot();
+		getServer().getScheduler().runTask(this, () -> {
+			if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder(false) == holder) {
+				gui.handleClick(player, holder, slot);
+			}
+		});
 	}
 
 	@EventHandler(priority = EventPriority.NORMAL)

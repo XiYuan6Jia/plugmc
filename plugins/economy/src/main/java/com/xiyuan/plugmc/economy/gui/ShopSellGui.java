@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.shop.ShopService;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -39,11 +40,13 @@ public final class ShopSellGui {
 	private void sell(Player player, SellMenuHolder holder) {
 		List<ItemStack> offered = holder.drainInput();
 		if (offered.isEmpty()) {
+			MenuSound.FAIL.play(player);
+			MenuSound.FAIL.play(player);
 			player.sendMessage("请先把要出售的物品放进上方格子。");
 			return;
 		}
 		List<ItemStack> leftovers = new ArrayList<>();
-		service.sellBatch(player, offered, leftovers);
+		MenuSound.result(player, service.sellBatch(player, offered, leftovers));
 
 		int slot = 0;
 		for (ItemStack leftover : leftovers) {

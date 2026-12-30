@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.gui;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.order.BuyOrder;
 import com.xiyuan.plugmc.economy.order.OrderService;
 import org.bukkit.Bukkit;
@@ -81,16 +82,22 @@ public final class OrderGui {
 			int start = current * PAGE_SIZE;
 			for (int index = 0; index < PAGE_SIZE && start + index < orders.size(); index++) {
 				BuyOrder order = orders.get(start + index);
-				holder.set(index, icon(order), p -> openDetail(p, order.id(), current, buyer));
+				holder.link(index, icon(order), p -> openDetail(p, order.id(), current, buyer));
 			}
 		}
 
 		if (current > 0) {
-			holder.set(45, item(Material.ARROW, "&e上一页", List.of()),
+			holder.set(47, item(Material.ARROW, "&e上一页", List.of()),
 				p -> openList(p, current - 1, buyer));
 		}
-		holder.set(49, GuiNavigation.backButton(), GuiNavigation::back);
-		holder.set(48, item(Material.COMPASS, "&b选择物品求购", List.of(
+		if (buyer == null) {
+			holder.rootFooter();
+			holder.link(46, item(Material.PLAYER_HEAD, "&b我的收购", List.of("&7只看我发布的条目")),
+				p -> openList(p, 0, p.getUniqueId()));
+		} else {
+			holder.footer("收购列表", p -> openList(p, 0));
+		}
+		holder.link(48, item(Material.COMPASS, "&b选择物品求购", List.of(
 			"&7从全部物品中选择要收购的东西",
 			"&8点击打开物品列表"
 		)), p -> openItemPicker(p, 0));
@@ -99,7 +106,7 @@ public final class OrderGui {
 			"&8点击后输入单价"
 		)), this::startCreate);
 		if (current + 1 < pageCount) {
-			holder.set(53, item(Material.ARROW, "&e下一页", List.of()),
+			holder.set(51, item(Material.ARROW, "&e下一页", List.of()),
 				p -> openList(p, current + 1, buyer));
 		}
 		player.openInventory(holder.getInventory());
@@ -124,7 +131,7 @@ public final class OrderGui {
 			holder.set(31, item(Material.RED_STAINED_GLASS_PANE, "&c取消订单", List.of(
 				"&7剩余托管资金退回余额"
 			)), p -> {
-				service.cancel(p, id);
+				MenuSound.result(p, service.cancel(p, id));
 				openList(p, backPage, buyer);
 			});
 		} else {
@@ -146,13 +153,14 @@ public final class OrderGui {
 	}
 
 	private void fill(Player player, long id, int amount, boolean all, int backPage, java.util.UUID buyer) {
-		service.fill(player, id, amount, all);
+		MenuSound.result(player, service.fill(player, id, amount, all));
 		openDetail(player, id, backPage, buyer);
 	}
 
 	private void startCreate(Player player) {
 		ItemStack hand = player.getInventory().getItemInMainHand();
 		if (hand.getType().isAir()) {
+			MenuSound.FAIL.play(player);
 			player.sendMessage("请先把要收购的物品拿在主手，或点击「选择物品求购」。");
 			return;
 		}
@@ -165,10 +173,12 @@ public final class OrderGui {
 			try {
 				price = new BigDecimal(input);
 			} catch (NumberFormatException exception) {
+				MenuSound.FAIL.play(player);
 				player.sendMessage("单价无效：" + input);
 				return;
 			}
 			if (price.signum() <= 0) {
+				MenuSound.FAIL.play(player);
 				player.sendMessage("单价必须大于 0。");
 				return;
 			}
@@ -197,27 +207,28 @@ public final class OrderGui {
 			"&7余额：&e" + service.format(service.balance(player))
 		)), null);
 		holder.set(13, item(Material.LIME_STAINED_GLASS_PANE, "&a数量：" + current, List.of(
-			"&7使用下方按钮增减数量"
+			"&7使用左右按钮增减数量"
 		)), null);
 
-		holder.set(10, quantityButton("-64", -64), p ->
-			openQuantity(p, template, price, current - 64));
-		holder.set(11, quantityButton("-16", -16), p ->
-			openQuantity(p, template, price, current - 16));
-		holder.set(12, quantityButton("-1", -1), p ->
-			openQuantity(p, template, price, current - 1));
-		holder.set(14, quantityButton("+1", 1), p ->
-			openQuantity(p, template, price, current + 1));
-		holder.set(15, quantityButton("+16", 16), p ->
-			openQuantity(p, template, price, current + 16));
-		holder.set(16, quantityButton("+64", 64), p ->
-			openQuantity(p, template, price, current + 64));
-
+		for (int delta : new int[]{-64, -16, -1, 1, 16, 64}) {
+			int distance = Math.abs(delta) == 64 ? 3 : Math.abs(delta) == 16 ? 2 : 1;
+			int slot = 13 + Integer.signum(delta) * distance;
+			holder.set(slot, quantityButton((delta > 0 ? "+" : "") + delta, delta), p -> {
+				int next = Math.clamp((long) current + delta, 1, Math.max(1, max));
+				MenuSound.change(p, current, next);
+				if (next != current) openQuantity(p, template, price, next);
+			});
+		}
 		holder.set(18, item(Material.GOLD_BLOCK, "&6最大可买：" + max, List.of(
 			"&7按当前余额与单价计算",
 			"&8点击设为最大数量"
-		)), p -> openQuantity(p, template, price, max));
-		holder.set(22, item(Material.EMERALD_BLOCK, "&a确认发布订单", List.of(
+		)), p -> {
+			MenuSound.change(p, current, Math.max(1, max));
+			if (max > current) openQuantity(p, template, price, max);
+		});
+		if (max <= 0) {
+			holder.set(22, item(Material.GRAY_DYE, "&c余额不足", List.of("&7无法支付一件商品的托管和手续费")), p -> MenuSound.FAIL.play(p));
+		} else holder.set(22, item(Material.EMERALD_BLOCK, "&a确认发布订单", List.of(
 			"&7收购 &f" + current + " 个 " + template.getType().name(),
 			"&7托管 &e" + service.format(total),
 			"&7手续费 &e" + service.format(fee)
@@ -236,7 +247,7 @@ public final class OrderGui {
 
 	private void create(Player player, ItemStack template, BigDecimal price, int amount) {
 		player.closeInventory();
-		if (service.create(player, template, price, amount)) {
+		if (MenuSound.result(player, service.create(player, template, price, amount))) {
 			openList(player, 0);
 		}
 	}
@@ -263,11 +274,11 @@ public final class OrderGui {
 		}
 
 		if (current > 0) {
-			holder.set(45, item(Material.ARROW, "&e上一页", List.of()), p -> openItemPicker(p, current - 1));
+			holder.set(47, item(Material.ARROW, "&e上一页", List.of()), p -> openItemPicker(p, current - 1));
 		}
-		holder.set(49, item(Material.ARROW, "&e返回收购列表", List.of()), p -> openList(p, 0));
+		holder.footer("收购列表", p -> openList(p, 0));
 		if (current + 1 < pageCount) {
-			holder.set(53, item(Material.ARROW, "&e下一页", List.of()), p -> openItemPicker(p, current + 1));
+			holder.set(51, item(Material.ARROW, "&e下一页", List.of()), p -> openItemPicker(p, current + 1));
 		}
 		player.openInventory(holder.getInventory());
 	}

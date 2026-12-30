@@ -293,7 +293,8 @@ public final class CloudViewModel {
 			"投入库存、取出产物、暂停/继续、停止、删除"));
 		buttons.add(btn(30, "BOOK", "§f帮助与说明", Action.OPEN_HELP, true, "图形界面各页面能做什么、如何操作，", "以及保留的旧命令对照"));
 		buttons.add(btn(32, "COMPASS", "§7刷新状态", Action.REFRESH, true, "按当前服务器时钟重新读取最新状态"));
-		buttons.add(btn(34, "BARRIER", "§7关闭", Action.CLOSE, true, "关闭界面，不执行其他操作"));
+		buttons.add(btn(45, "ARROW", "§e返回探索与资讯", Action.BACK, true, "返回服务器分类菜单"));
+		buttons.add(btn(53, "BARRIER", "§c关闭", Action.CLOSE, true, "关闭界面，不执行其他操作"));
 		return new Page(View.MAIN, "云端机器", null, 0, "NETHER_STAR", "§6云端机器 §7· §f" + name, lore, List.of(), List.of(), buttons, null, 0);
 	}
 

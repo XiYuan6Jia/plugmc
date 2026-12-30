@@ -29,7 +29,13 @@ public final class MenuListener implements Listener {
 			|| event.getRawSlot() >= event.getView().getTopInventory().getSize()) {
 			return;
 		}
-		menuManager.handleClick(player, holder, event.getRawSlot());
+		if (!event.isLeftClick() && !event.isRightClick()) return;
+		int slot = event.getRawSlot();
+		plugin.getServer().getScheduler().runTask(plugin, () -> {
+			if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder(false) == holder) {
+				menuManager.handleClick(player, holder, slot);
+			}
+		});
 	}
 
 	@EventHandler

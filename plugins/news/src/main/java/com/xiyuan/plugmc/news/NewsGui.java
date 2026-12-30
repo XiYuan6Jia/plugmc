@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.news;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.news.api.NewsIssue;
 import com.xiyuan.plugmc.news.api.NewsSection;
 import com.xiyuan.plugmc.news.api.NewsStat;
@@ -28,11 +29,12 @@ final class NewsGui {
 	static final int SLOT_GALA = 15;
 	static final int SLOT_PREV_ISSUE = 30;
 	static final int SLOT_NEXT_ISSUE = 32;
-	static final int SLOT_CHAT_REPORT = 34;
+	static final int SLOT_CHAT_REPORT = 52;
 	static final int SLOT_ARCHIVE = 40;
 	static final int SLOT_BACK = 45;
 	static final int SLOT_CLOSE = 49;
-	static final int SLOT_NEXT_PAGE = 53;
+	static final int SLOT_PREVIOUS_PAGE = 47;
+	static final int SLOT_NEXT_PAGE = 51;
 
 	private final NewsPlugin plugin;
 
@@ -135,9 +137,7 @@ final class NewsGui {
 			"&7已发布 " + plugin.publishedCount() + " 期",
 			"&e点击查看往期"));
 		if (plugin.serverMenuAvailable()) {
-			inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回服务器菜单"));
-		} else {
-			inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回关闭"));
+			inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回探索与资讯"));
 		}
 		inventory.setItem(SLOT_CLOSE, nav(Material.BARRIER, "&c关闭"));
 		player.openInventory(inventory);
@@ -181,24 +181,22 @@ final class NewsGui {
 		}
 		if (pages > 1) {
 			if (safePage > 0) {
-				inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e上一页"));
+				inventory.setItem(SLOT_PREVIOUS_PAGE, nav(Material.ARROW, "&e上一页"));
 			}
 			if (safePage + 1 < pages) {
 				inventory.setItem(SLOT_NEXT_PAGE, nav(Material.ARROW, "&e下一页"));
 			}
 		}
-		if (safePage == 0) {
-			inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回摘要"));
-		}
+		inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回摘要"));
 		inventory.setItem(SLOT_CLOSE, nav(Material.BARRIER, "&c关闭"));
 		player.openInventory(inventory);
 	}
 
-	private void openArchive(Player player, int page) {
+	private void openArchive(Player player, int page, String weekKey, boolean preview) {
 		List<NewsIssue> timeline = plugin.timeline();
 		int pages = Math.max(1, (timeline.size() + PAGE_SIZE - 1) / PAGE_SIZE);
 		int safePage = Math.max(0, Math.min(page, pages - 1));
-		Holder holder = new Holder(Screen.ARCHIVE, "", false, false, safePage,
+		Holder holder = new Holder(Screen.ARCHIVE, weekKey, preview, false, safePage,
 			"&0往期周报 &7(" + (safePage + 1) + "/" + pages + ")");
 		Inventory inventory = holder.getInventory();
 		fillBackground(inventory);
@@ -222,12 +220,12 @@ final class NewsGui {
 					: "&e本周实时数据，点击查看"));
 		}
 		if (safePage > 0) {
-			inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e上一页"));
+			inventory.setItem(SLOT_PREVIOUS_PAGE, nav(Material.ARROW, "&e上一页"));
 		}
 		if (safePage + 1 < pages) {
 			inventory.setItem(SLOT_NEXT_PAGE, nav(Material.ARROW, "&e下一页"));
 		}
-		inventory.setItem(48, nav(Material.ARROW, "&e返回服务器新闻"));
+		inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回服务器新闻"));
 		inventory.setItem(SLOT_CLOSE, nav(Material.BARRIER, "&c关闭"));
 		player.openInventory(inventory);
 	}
@@ -309,14 +307,13 @@ final class NewsGui {
 		}
 		if (pages > 1) {
 			if (safePage > 0) {
-				inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e上一页"));
+				inventory.setItem(SLOT_PREVIOUS_PAGE, nav(Material.ARROW, "&e上一页"));
 			}
 			if (safePage + 1 < pages) {
 				inventory.setItem(SLOT_NEXT_PAGE, nav(Material.ARROW, "&e下一页"));
 			}
 		}
-		int backSlot = pages > 1 ? 48 : SLOT_BACK;
-		inventory.setItem(backSlot, nav(Material.ARROW, "&e返回周报摘要"));
+		inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回周报摘要"));
 		inventory.setItem(SLOT_CLOSE, nav(Material.BARRIER, "&c关闭"));
 		player.openInventory(inventory);
 	}
@@ -362,7 +359,7 @@ final class NewsGui {
 		}
 		inventory.setItem(SLOT_CHAT_REPORT, item(Material.PAPER, "&e把这条财经新闻发到聊天栏",
 			"&7完整标题与正文发送到你的聊天栏"));
-		inventory.setItem(48, nav(Material.ARROW, "&e返回财经列表"));
+		inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回财经列表"));
 		inventory.setItem(SLOT_CLOSE, nav(Material.BARRIER, "&c关闭"));
 		player.openInventory(inventory);
 	}
@@ -397,6 +394,17 @@ final class NewsGui {
 	}
 
 	void handleClick(Player player, Holder holder, int slot) {
+		ItemStack icon = holder.inventory.getItem(slot);
+		if (icon == null || icon.getType() == Material.BLACK_STAINED_GLASS_PANE) return;
+		if (slot == SLOT_BACK) MenuSound.BACK.play(player);
+		else if (slot == SLOT_CLOSE) MenuSound.CLOSE.play(player);
+		else if (slot == SLOT_PREVIOUS_PAGE || slot == SLOT_NEXT_PAGE
+			|| ((holder.screen == Screen.HOME || holder.screen == Screen.FINANCE_DETAIL)
+				&& (slot == SLOT_PREV_ISSUE || slot == SLOT_NEXT_ISSUE))) MenuSound.PAGE.play(player);
+		else if (slot == SLOT_CHAT_REPORT || (holder.screen == Screen.HOME && slot != 4)
+			|| (holder.screen == Screen.ARCHIVE || holder.screen == Screen.FINANCE) && slot >= 9 && slot < 9 + PAGE_SIZE) {
+			MenuSound.OPEN.play(player);
+		}
 		if (holder.screen == Screen.HOME) {
 			handleHomeClick(player, holder, slot);
 			return;
@@ -453,11 +461,11 @@ final class NewsGui {
 					player.sendMessage(NewsText.component(NewsFormat.chatReport(issue, plugin.zone(), true, issue.finance())));
 				}
 			}
-			case SLOT_ARCHIVE -> openArchive(player, 0);
+			case SLOT_ARCHIVE -> openArchive(player, 0, holder.weekKey, holder.preview);
 			case SLOT_BACK -> {
 				player.closeInventory();
 				if (plugin.serverMenuAvailable()) {
-					player.performCommand("menu");
+					player.performCommand("server-menu:menu world");
 				}
 			}
 			case SLOT_CLOSE -> player.closeInventory();
@@ -475,12 +483,10 @@ final class NewsGui {
 			openDetail(player, holder.weekKey, holder.preview, holder.mineral, holder.page + 1);
 			return;
 		}
-		if (slot == SLOT_BACK) {
-			if (holder.page > 0) {
-				openDetail(player, holder.weekKey, holder.preview, holder.mineral, holder.page - 1);
-			} else {
-				openHome(player, holder.weekKey, holder.preview);
-			}
+		if (slot == SLOT_PREVIOUS_PAGE && holder.page > 0) {
+			openDetail(player, holder.weekKey, holder.preview, holder.mineral, holder.page - 1);
+		} else if (slot == SLOT_BACK) {
+			openHome(player, holder.weekKey, holder.preview);
 		}
 	}
 
@@ -489,17 +495,18 @@ final class NewsGui {
 			player.closeInventory();
 			return;
 		}
-		if (slot == 48) {
-			openDefault(player);
+		if (slot == SLOT_BACK) {
+			if (holder.weekKey == null || holder.weekKey.isEmpty()) openDefault(player);
+			else openHome(player, holder.weekKey, holder.preview);
 			return;
 		}
 		if (slot == SLOT_NEXT_PAGE) {
-			openArchive(player, holder.page + 1);
+			openArchive(player, holder.page + 1, holder.weekKey, holder.preview);
 			return;
 		}
-		if (slot == SLOT_BACK) {
+		if (slot == SLOT_PREVIOUS_PAGE) {
 			if (holder.page > 0) {
-				openArchive(player, holder.page - 1);
+				openArchive(player, holder.page - 1, holder.weekKey, holder.preview);
 			}
 			return;
 		}
@@ -528,8 +535,8 @@ final class NewsGui {
 			openFinance(player, holder.weekKey, holder.preview, holder.page + 1);
 			return;
 		}
-		if (slot == SLOT_BACK || slot == 48) {
-			if (slot == SLOT_BACK && holder.page > 0) {
+		if (slot == SLOT_BACK || slot == SLOT_PREVIOUS_PAGE) {
+			if (slot == SLOT_PREVIOUS_PAGE && holder.page > 0) {
 				openFinance(player, holder.weekKey, holder.preview, holder.page - 1);
 			} else {
 				openHome(player, holder.weekKey, holder.preview);
@@ -569,7 +576,7 @@ final class NewsGui {
 			openFinanceDetail(player, holder.weekKey, holder.preview, index + 1);
 			return;
 		}
-		if (slot == 48) {
+		if (slot == SLOT_BACK) {
 			openFinance(player, holder.weekKey, holder.preview, index / PAGE_SIZE);
 			return;
 		}

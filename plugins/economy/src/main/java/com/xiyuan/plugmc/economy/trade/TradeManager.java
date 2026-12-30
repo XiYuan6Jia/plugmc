@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.economy.trade;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.gui.MenuText;
 import com.xiyuan.plugmc.economy.internal.InventoryUtil;
 import net.kyori.adventure.text.Component;
@@ -43,18 +44,22 @@ public final class TradeManager implements Listener {
 		Player target = Bukkit.getPlayerExact(targetName);
 		if (target == null) {
 			from.sendMessage("找不到在线玩家：" + targetName);
+			MenuSound.FAIL.play(from);
 			return;
 		}
 		if (target.equals(from)) {
 			from.sendMessage("不能和自己交易。");
+			MenuSound.FAIL.play(from);
 			return;
 		}
 		if (sessions.containsKey(from.getUniqueId())) {
 			from.sendMessage("你已经在交易中。");
+			MenuSound.FAIL.play(from);
 			return;
 		}
 		if (sessions.containsKey(target.getUniqueId())) {
 			from.sendMessage("对方正在交易中。");
+			MenuSound.FAIL.play(from);
 			return;
 		}
 		requests.put(target.getUniqueId(), PendingRequest.create(from.getUniqueId(), from.getName()));
@@ -69,6 +74,7 @@ public final class TradeManager implements Listener {
 			.append(Component.text(" "))
 			.append(button("&c&l[拒绝]", "trade deny " + from.getName(), "拒绝这条交易申请")));
 		target.sendMessage(MenuText.component("&7也可以按 &fShift+F &7打开菜单，在「直接交易」里处理（60 秒内有效）。"));
+		MenuSound.SUCCESS.play(from);
 	}
 
 	/**
@@ -151,6 +157,7 @@ public final class TradeManager implements Listener {
 			target.sendMessage("没有有效" + (requesterName == null || requesterName.isBlank()
 				? ""
 				: "来自 " + requesterName + " 的") + "交易请求。");
+			MenuSound.FAIL.play(target);
 			return;
 		}
 		Player requester = Bukkit.getPlayer(request.from());
@@ -159,10 +166,12 @@ public final class TradeManager implements Listener {
 				&& !requester.getName().equalsIgnoreCase(requesterName))) {
 			target.sendMessage("发起交易的玩家已离线或请求不匹配。");
 			requests.remove(target.getUniqueId());
+			MenuSound.FAIL.play(target);
 			return;
 		}
 		if (sessions.containsKey(target.getUniqueId()) || sessions.containsKey(requester.getUniqueId())) {
 			target.sendMessage("双方中有人正在交易中。");
+			MenuSound.FAIL.play(target);
 			return;
 		}
 		requests.remove(target.getUniqueId());
@@ -175,6 +184,7 @@ public final class TradeManager implements Listener {
 		target.openInventory(session.inventoryOf(target));
 		requester.sendMessage("交易已开始：前两行放自己的物品，第三、四行显示对方的物品，双方点「确认交易」后立即交换。");
 		target.sendMessage("交易已开始：前两行放自己的物品，第三、四行显示对方的物品，双方点「确认交易」后立即交换。");
+		MenuSound.SUCCESS.play(target);
 	}
 
 	@EventHandler(priority = EventPriority.HIGHEST)
@@ -216,11 +226,15 @@ public final class TradeManager implements Listener {
 
 		if (raw == TradeSession.CANCEL_SLOT) {
 			event.setCancelled(true);
+			if (!event.isLeftClick() && !event.isRightClick()) return;
+			MenuSound.CANCEL.play(player);
 			cancel(session, player.getName() + " 取消了交易", true);
 			return;
 		}
 		if (raw == TradeSession.CONFIRM_SLOT) {
 			event.setCancelled(true);
+			if (!event.isLeftClick() && !event.isRightClick()) return;
+			(session.confirmed(player) ? MenuSound.CANCEL : MenuSound.CONFIRM).play(player);
 			toggleConfirm(session, player);
 			return;
 		}
@@ -375,7 +389,7 @@ public final class TradeManager implements Listener {
 	}
 
 	private void execute(TradeSession session, Player initiator, Player partner) {
-		if (session.finished()) {
+		if (session.finished() || !session.bothConfirmed()) {
 			return;
 		}
 		session.syncDisplay(initiator);
@@ -384,6 +398,8 @@ public final class TradeManager implements Listener {
 		List<ItemStack> initiatorItems = session.ownItems(initiator);
 		List<ItemStack> partnerItems = session.ownItems(partner);
 		if (initiatorItems.isEmpty() && partnerItems.isEmpty()) {
+			MenuSound.FAIL.play(initiator);
+			MenuSound.FAIL.play(partner);
 			session.resetConfirmations();
 			session.render();
 			initiator.sendMessage("双方都没有放入物品，交易已重置。");
@@ -391,6 +407,8 @@ public final class TradeManager implements Listener {
 			return;
 		}
 		if (!InventoryUtil.canFit(initiator, partnerItems) || !InventoryUtil.canFit(partner, initiatorItems)) {
+			MenuSound.FAIL.play(initiator);
+			MenuSound.FAIL.play(partner);
 			session.resetConfirmations();
 			session.render();
 			initiator.sendMessage("背包空间不足，交易已重置，请清理背包后重试。");
@@ -408,6 +426,8 @@ public final class TradeManager implements Listener {
 		give(initiator, partnerItems);
 		initiator.closeInventory();
 		partner.closeInventory();
+		MenuSound.SUCCESS.play(initiator);
+		MenuSound.SUCCESS.play(partner);
 		initiator.sendMessage("交易完成。");
 		partner.sendMessage("交易完成。");
 	}

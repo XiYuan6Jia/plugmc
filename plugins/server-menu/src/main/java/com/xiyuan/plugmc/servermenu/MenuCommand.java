@@ -89,8 +89,13 @@ public final class MenuCommand implements CommandExecutor {
 			}
 			return true;
 		}
+		if (args.length == 1 && sender instanceof Player player
+			&& java.util.Set.of("economy", "community", "world").contains(args[0])) {
+			menuManager.openSubmenu(player, args[0]);
+			return true;
+		}
 		if (args.length != 0) {
-			sender.sendMessage("用法：/menu [reload]、/menu click <玩家> <格号> 或（控制台）/menu <玩家>");
+			sender.sendMessage("用法：/menu [economy|community|world|reload]、/menu click <玩家> <格号> 或（控制台）/menu <玩家>");
 			return true;
 		}
 		if (!(sender instanceof Player player)) {

@@ -1,5 +1,6 @@
 package com.xiyuan.plugmc.shopkeeper;
 
+import com.xiyuan.plugmc.ui.MenuSound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
@@ -50,9 +51,12 @@ final class ShopkeeperShopGui implements Listener {
 			"&7店主库存：&f" + plugin.merchantStockKinds() + " 种 / " + plugin.merchantStockUnits() + " 件")));
 		set(h, 10, Material.EMERALD, "&a我要买", List.of("&7按默认价直接购买", "&8点击浏览出售品"), (p,c) -> openBuy(p, 0));
 		set(h, 12, Material.HOPPER, "&6我要卖", List.of("&7只展示阿福本周愿意收购的、有销路的货物", "&8按商定收购价直接卖，每周收购件数有限"), (p,c) -> openSell(p, 0));
-		set(h, 14, Material.BOOK, "&e讨价还价", List.of("&7先浏览商品，或直接聊天：", "&f/sk 我要买 8 个火把，每件0.85金币", "&7店主会在库存和底线内还价", "&7确认前不会扣款"), (p,c) -> { p.closeInventory(); p.sendMessage(LEGACY.deserialize("&e直接输入 /sk 我想买 <数量> 个 <商品>，每件 <价格> 金币，行吗？")); });
+		set(h, 14, Material.BOOK, "&e讨价还价", List.of("&7先挑选商品，再点击详情中的讨价还价", "&7确认报价前不会扣款"), (p,c) -> openBuy(p, 0));
 		set(h, 16, Material.BELL, "&d向阿福推销", List.of("&7主动向阿福推销背包里的物品，自己开价、讲理由", "&8即使本周收购页没写，也可以试着说服他", "&7阿福会根据销路与利润决定 接受/还价/拒绝"), (p,c) -> openPitch(p));
-		set(h, 18, Material.CHEST, "&b我的背包", List.of("&7查看余额和可卖物品"), (p,c) -> { p.closeInventory(); p.performCommand("sk sell"); });
+		if (plugin.getServer().getPluginManager().isPluginEnabled("server-menu")) {
+			set(h, 18, Material.ARROW, "&e返回交易与经济", List.of(), (p,c) -> p.performCommand("server-menu:menu economy"));
+		}
+		set(h, 26, Material.CHEST, "&b我的背包", List.of("&7查看余额和可卖物品"), (p,c) -> { p.closeInventory(); p.performCommand("sk sell"); });
 		set(h, 22, Material.BARRIER, "&c关闭", List.of(), (p,c) -> p.closeInventory());
 		player.openInventory(h.inventory);
 	}
@@ -88,12 +92,16 @@ final class ShopkeeperShopGui implements Listener {
 			}
 			set(h, i, materialOf(e), "&f" + e.displayName + " &8(" + e.itemId + ")", lore, (p,c) -> openItem(p, e.itemId, mode, current));
 		}
-		if (current > 0) set(h, 45, Material.ARROW, "&e上一页", List.of(), (p,c) -> openList(p, mode, current - 1));
-		else clear(h, 45);
-		set(h, 49, Material.ARROW, "&e返回", List.of(), (p,c) -> openMenu(p));
-		if (current + 1 < pageCount) set(h, 53, Material.ARROW, "&e下一页", List.of(), (p,c) -> openList(p, mode, current + 1));
-		else clear(h, 53);
+		if (current > 0) set(h, 47, Material.ARROW, "&e上一页", List.of(), (p,c) -> openList(p, mode, current - 1));
+		else clear(h, 47);
+		set(h, 45, Material.ARROW, "&e返回阿福的铺子", List.of(), (p,c) -> openMenu(p));
+		set(h, 49, Material.BARRIER, "&c关闭", List.of(), (p,c) -> p.closeInventory());
+		if (current + 1 < pageCount) set(h, 51, Material.ARROW, "&e下一页", List.of(), (p,c) -> openList(p, mode, current + 1));
+		else clear(h, 51);
 		set(h, 48, Material.GOLD_INGOT, "&6店主钱包：&e" + plugin.formatMoney(plugin.merchantBalance()), List.of("&7和店主交易会真实扣款/入账"), null);
+		if (mode.equals("buy") && entries.isEmpty()) {
+			set(h, 22, Material.GRAY_DYE, "&7暂时没有在售商品", List.of("&7可以返回铺子查看本周收购"), null);
+		}
 		if (mode.equals("sell") && entries.isEmpty()) {
 			set(h, 22, Material.BARRIER, "&c阿福本周不收购", List.of("&7他只收有把握转卖赚钱的货，不好卖的货不收"), null);
 			set(h, 24, Material.BELL, "&d向阿福推销", List.of("&7收购页没写？也可以主动说服阿福收你的货", "&8自己选物品、数量，开价讲理由"), (p,c) -> openPitch(p));
@@ -117,9 +125,9 @@ final class ShopkeeperShopGui implements Listener {
 			if (e.stock <= 0 || !e.listed) {
 				set(h, 20, Material.BARRIER, "&c缺货 / 已下架", List.of("&7店主暂时没有上架这项"), null);
 			} else {
-				set(h, 20, Material.LIME_STAINED_GLASS_PANE, "&a买 1 个", buyLore(player, e, 1), (p,c) -> directBuy(p, itemId, 1));
-				if (e.stock >= 16) set(h, 21, Material.LIME_STAINED_GLASS_PANE, "&a买 16 个", buyLore(player, e, 16), (p,c) -> directBuy(p, itemId, 16)); else clear(h, 21);
-				if (e.stock >= 64) set(h, 22, Material.LIME_STAINED_GLASS_PANE, "&a买 64 个", buyLore(player, e, 64), (p,c) -> directBuy(p, itemId, 64)); else clear(h, 22);
+				set(h, 20, Material.LIME_STAINED_GLASS_PANE, "&a买 1 个", buyLore(player, e, 1), (p,c) -> directBuy(p, itemId, 1, page));
+				if (e.stock >= 16) set(h, 21, Material.LIME_STAINED_GLASS_PANE, "&a买 16 个", buyLore(player, e, 16), (p,c) -> directBuy(p, itemId, 16, page)); else clear(h, 21);
+				if (e.stock >= 64) set(h, 22, Material.LIME_STAINED_GLASS_PANE, "&a买 64 个", buyLore(player, e, 64), (p,c) -> directBuy(p, itemId, 64, page)); else clear(h, 22);
 			}
 		} else {
 			long remaining = Math.max(0, e.buyLimit - e.boughtQty);
@@ -128,9 +136,9 @@ final class ShopkeeperShopGui implements Listener {
 			} else if (remaining <= 0) {
 				set(h, 20, Material.BARRIER, "&c本周收购名额已用完", List.of("&7这项本周最多收 " + Math.max(0, e.buyLimit) + " 件，已收 " + Math.max(0, e.boughtQty) + " 件", "&8等下周复盘后额度会重置"), null);
 			} else {
-				set(h, 20, Material.RED_STAINED_GLASS_PANE, "&6卖 1 个", sellLore(player, e, 1), (p,c) -> directSell(p, itemId, 1));
-				if (remaining >= 16) set(h, 21, Material.RED_STAINED_GLASS_PANE, "&6卖 16 个", sellLore(player, e, 16), (p,c) -> directSell(p, itemId, 16)); else clear(h, 21);
-				if (remaining >= 64) set(h, 22, Material.RED_STAINED_GLASS_PANE, "&6卖 64 个", sellLore(player, e, 64), (p,c) -> directSell(p, itemId, 64)); else clear(h, 22);
+				set(h, 20, Material.RED_STAINED_GLASS_PANE, "&6卖 1 个", sellLore(player, e, 1), (p,c) -> directSell(p, itemId, 1, page));
+				if (remaining >= 16) set(h, 21, Material.RED_STAINED_GLASS_PANE, "&6卖 16 个", sellLore(player, e, 16), (p,c) -> directSell(p, itemId, 16, page)); else clear(h, 21);
+				if (remaining >= 64) set(h, 22, Material.RED_STAINED_GLASS_PANE, "&6卖 64 个", sellLore(player, e, 64), (p,c) -> directSell(p, itemId, 64, page)); else clear(h, 22);
 			}
 		}
 		set(h, 30, Material.BOOK, "&e讨价还价", List.of("&7在聊天栏提出你的价格", "&7店主会在底线和库存内还价", "&7点击后输入数量/价"), (p,c) -> startBargain(p, e, buy));
@@ -209,12 +217,13 @@ final class ShopkeeperShopGui implements Listener {
 				set(h, i, materialOf(e), "&f" + e.displayName + " &8(" + e.itemId + ")", lore, (p, click) -> openPitchQuantity(p, e.itemId));
 			}
 		}
-		if (current > 0) set(h, 45, Material.ARROW, "&e上一页", List.of(), (p,c) -> openPitchPage(p, current - 1));
-		else clear(h, 45);
+		if (current > 0) set(h, 47, Material.ARROW, "&e上一页", List.of(), (p,c) -> openPitchPage(p, current - 1));
+		else clear(h, 47);
 		set(h, 48, Material.GOLD_INGOT, "&6店主钱包：&e" + plugin.formatMoney(plugin.merchantBalance()), List.of("&7阿福会按自己的现金和库存决定收多少"), null);
-		set(h, 49, Material.ARROW, "&e返回", List.of(), (p,c) -> openMenu(p));
-		if (current + 1 < pageCount) set(h, 53, Material.ARROW, "&e下一页", List.of(), (p,c) -> openPitchPage(p, current + 1));
-		else clear(h, 53);
+		set(h, 45, Material.ARROW, "&e返回阿福的铺子", List.of(), (p,c) -> openMenu(p));
+		set(h, 49, Material.BARRIER, "&c关闭", List.of(), (p,c) -> p.closeInventory());
+		if (current + 1 < pageCount) set(h, 51, Material.ARROW, "&e下一页", List.of(), (p,c) -> openPitchPage(p, current + 1));
+		else clear(h, 51);
 		player.openInventory(h.inventory);
 	}
 
@@ -345,7 +354,7 @@ final class ShopkeeperShopGui implements Listener {
 			set(h, 29, Material.LIME_STAINED_GLASS_PANE, buy ? "&a&l确认购买" : "&a&l确认卖给店主", List.of("&7点击立即按以上价格成交", "&8只会成交一次"), (p,c) -> { p.closeInventory(); plugin.confirmOfferFromGui(p, offerId); });
 			set(h, 33, Material.RED_STAINED_GLASS_PANE, "&c取消报价", List.of("&7放弃这张报价单"), (p,c) -> { p.closeInventory(); p.performCommand("sk cancel " + offerId); });
 		}
-		set(h, 40, Material.ARROW, "&e返回商店", List.of(), (p,c) -> openBuy(p, 0));
+		set(h, 36, Material.ARROW, "&e返回阿福的铺子", List.of(), (p,c) -> openMenu(p));
 		set(h, 44, Material.BARRIER, "&c关闭", List.of(), (p,c) -> p.closeInventory());
 		player.openInventory(h.inventory);
 	}
@@ -353,21 +362,24 @@ final class ShopkeeperShopGui implements Listener {
 	private void startBargain(Player p, MerchantBook.Entry e, boolean buy) {
 		p.closeInventory();
 		String verb = buy ? "买" : "卖";
-		p.sendMessage(LEGACY.deserialize("&e请直接打字告诉我：我想" + verb + "多少" + e.displayName + "，每件多少金币。例如："));
-		p.sendMessage(LEGACY.deserialize("&f/sk 我想" + verb + " 8 个" + e.displayName + "，每件 " + (buy ? plugin.merchantPrice(e, true) : plugin.merchantPrice(e, false)) + " 金币，便宜点行吗？"));
+		String proposal = "/sk 我想" + verb + " 8 个" + e.displayName + "，每件 " + plugin.merchantPrice(e, buy) + " 金币，行吗？";
+		p.sendMessage(LEGACY.deserialize("&e[点击填写报价] &7修改数量和单价后发送给阿福")
+			.clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand(proposal)));
 	}
 
-	private void directBuy(Player p, String itemId, int qty) {
+	private void directBuy(Player p, String itemId, int qty, int page) {
 		ShopkeeperPlugin.TradeOutcome out;
 		try { out = plugin.directBuy(p, itemId, qty); } catch (RuntimeException e) { out = new ShopkeeperPlugin.TradeOutcome(false, "交易过程出错，未成交", itemId, 0, null); }
+		MenuSound.result(p, out.success());
 		p.sendMessage(LEGACY.deserialize(out.success() ? "&a已买好。 &7" + out.message() : "&c没买成。 &7" + out.message()));
-		openItem(p, itemId, "buy", 0);
+		openItem(p, itemId, "buy", page);
 	}
-	private void directSell(Player p, String itemId, int qty) {
+	private void directSell(Player p, String itemId, int qty, int page) {
 		ShopkeeperPlugin.TradeOutcome out;
 		try { out = plugin.directSell(p, itemId, qty); } catch (RuntimeException e) { out = new ShopkeeperPlugin.TradeOutcome(false, "交易过程出错，未成交", itemId, 0, null); }
+		MenuSound.result(p, out.success());
 		p.sendMessage(LEGACY.deserialize(out.success() ? "&a已卖出。 &7" + out.message() : "&c没卖成。 &7" + out.message()));
-		openItem(p, itemId, "sell", 0);
+		openItem(p, itemId, "sell", page);
 	}
 
 	private List<String> buyLore(Player p, MerchantBook.Entry e, int qty) {
@@ -415,7 +427,21 @@ final class ShopkeeperShopGui implements Listener {
 		int raw = event.getRawSlot();
 		if (raw >= 0 && raw < h.inventory.getSize()) {
 			BiConsumer<Player, ClickType> action = h.actions.get(raw);
-			if (action != null) action.accept(p, event.getClick());
+			if (action == null || (!event.isLeftClick() && !event.isRightClick())) return;
+			ClickType click = event.getClick();
+			plugin.getServer().getScheduler().runTask(plugin, () -> {
+				if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder(false) != h) return;
+				Material icon = h.inventory.getItem(raw).getType();
+				if (icon == Material.ARROW) {
+					(raw == 47 || raw == 51 ? MenuSound.PAGE : MenuSound.BACK).play(p);
+				} else if (icon == Material.BARRIER) MenuSound.CLOSE.play(p);
+				else if (h.inventory.getSize() == 54 || h.inventory.getSize() == 27) MenuSound.OPEN.play(p);
+				else if (h.inventory.getSize() == 36) MenuSound.PROMPT.play(p);
+				else if (raw == 30 || raw == 32) MenuSound.PROMPT.play(p);
+				else if (raw == 33) MenuSound.CANCEL.play(p);
+				else if (h.mode.equals("pitch")) MenuSound.CONFIRM.play(p);
+				action.accept(p, click);
+			});
 		}
 	}
 	@EventHandler(priority = EventPriority.HIGHEST)
