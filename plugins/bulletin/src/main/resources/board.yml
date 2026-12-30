@@ -1,0 +1,204 @@
+# 时间按北京时间填写。在游戏内发布时自动增加 revision，手动更新请自行递增。
+reminders: true
+before-minutes: 60
+ending-minutes: 120
+# 仅运行此表登记的玩家命令。每行是 [插件名, 命令, 按钮标题]。
+routes:
+  flowers: ["newyear","newyear shop flowers","迎春花市"]
+  tea: ["newyear","newyear shop tea","梅影茶楼"]
+  cake: ["newyear","newyear shop cake","桂花糕铺"]
+  candy: ["newyear","newyear shop candy","糖葫芦摊"]
+  city: ["hub","hub","前往岁华城"]
+  shop: ["newyear","newyear shop","打开活动商店"]
+  coins: ["newyear","newyear shop sources","查看获取方式"]
+  snow: ["newyear","newyear shop flowers","进店兑换雪球"]
+  progress: ["newyear","newyear shop progress","我的收藏"]
+  music: ["newyear","newyear music","打开主城乐单"]
+  report: ["newyear","newyear report","阅读年度报告"]
+  special: ["newyear","newyear special","阅读新闻特刊"]
+  fireworks: ["newyear","newyear status","时间与观礼地点"]
+  mega: ["megastructures","mega","前往星际巨构"]
+  preview: ["newyear","newyear preview","开始三地预演"]
+  greeting: ["newyear","newyear greeting","听阿福致辞"]
+  news: ["news","news","查看服务器新闻"]
+  menu: ["server-menu","menu","服务器主菜单"]
+posts:
+  suihua-2027:
+    type: event
+    title: '岁华灯市 · 2027 跨年盛典'
+    summary: '来岁华城逛花市、收通宝，零点一起看烟花。'
+    intro: '从街边的第一盏灯走到年末的钟楼。就算今天只有你上线，也能领参与礼、逛遍四家店、集齐四件基础纪念品。'
+    location: '岁华城主城大厅 · 西市活动摊'
+    rules: '以北京时间为准。使用当期实物通宝，所有入口共享限购。兑换前请留背包空间。'
+    reward: '{gift}'
+    state: live
+    start: '2026-12-31 00:00'
+    end: '2027-01-02 00:00'
+    use-festival-time: true
+    revision: 1
+    pin: true
+    priority: 100
+    guides:
+      city:
+        show-reward: false
+        title: '新年主城 · 岁华城'
+        icon: LANTERN
+        intro: '逛灯市、看桥边游人，找街边小店。'
+        status: '正在开放'
+        location: '主城大厅 · 岁华城'
+        steps: '点下方前往岁华城。|原地等待传送读秒，期间不要移动或受伤。|沿大街找头顶有「右键选购」的店主，或去西市活动摊。'
+        reward: '游览本身不发币，点活动商店可领取参与礼。'
+        limit: '不限次数'
+        after: '街景人偶随节日撤场，已购纪念品保留。'
+        route: city
+      coins:
+        title: '岁华通宝 · 先领参与礼'
+        icon: GOLD_NUGGET
+        intro: '收集金色通宝，兑换跨年藏品。'
+        status: '正在开放'
+        location: '四店或西市活动摊'
+        steps: '先给背包留出一格。|打开获取方式，点击首次参与。|依次进四家店，在每家店下方点逛店礼。|通宝可叠放和赠送，支付前把它放在背包或副手。'
+        reward: '{gift}'
+        limit: '{gift_limit}'
+        after: '休市后停止支付，通宝可永久留念，不兑换金币。'
+        route: coins
+      shop:
+        title: '活动商店 · 四店收藏'
+        icon: BARREL
+        intro: '从迎春花市、梅影茶楼、桂花糕铺和糖葫芦摊收集限定纪念品。'
+        status: '正在开放'
+        location: '西市活动摊或主街柜台'
+        steps: '打开活动摊或右键店主。|进店查看价格和剩余额度。|选中商品，核对后点绿色按钮支付。|点击我的收藏，查看首兑时间和缺少的款式。'
+        reward: '{goods}'
+        limit: '按商品分别限购，街市与活动摊共享额度。'
+        after: '已购藏品永久保留，消耗品休市后仅供收藏。'
+        route: shop
+      snow:
+        title: '瑞雪迎春 · 主城雪仗'
+        icon: SNOWBALL
+        intro: '和朋友打一场只落雪花、不掉血的雪仗。'
+        status: '正在开放'
+        location: '岁华城主城大厅'
+        steps: '打开店铺，选瑞雪迎春并确认。|回到主城，手持雪球右键投掷。|命中时会有雪花和清脆的响声。'
+        reward: '{snow_price}'
+        limit: '{snow_limit}'
+        after: '活动结束后雪球不清空，停止投掷。'
+        route: snow
+      music:
+        show-reward: false
+        title: '灯市乐单 · 主城音乐'
+        icon: JUKEBOX
+        intro: '边逛街边听《花市初灯》和《万家焰火》。'
+        status: '正在开放'
+        location: '主城大厅'
+        steps: '先到主城，在聊天栏点加载音乐包并接受。|到唱片音量设置检查音量。|点击试听选曲，或点静音和恢复。'
+        reward: '仅供欣赏，无额外奖励。'
+        limit: '可反复试听，12 月 31 日自动轮播。'
+        after: '离开主城后停播，个人静音偏好保留。'
+        route: music
+      fireworks:
+        show-reward: false
+        title: '零点倒计时与三地烟花'
+        icon: FIREWORK_ROCKET
+        intro: '12 月 31 日 23:50 开始倒计时。元旦零点，三地同时放烟花。'
+        status: '正在开放'
+        location: '主城、主世界出生点、星际巨构观景台'
+        steps: '点下方观礼地点查看坐标，选择主城或巨构前往。|到出生点附近，向北仰望。|正式场外可在出生点 64 格内点预演，三地会一同开演。'
+        reward: '观赏没有物品奖励，零点红包另行开放。'
+        limit: '正式场一次。预演倒计时 10 秒，全服间隔 120 秒。'
+        after: '预演和回放不发奖励。'
+        route: fireworks
+      report:
+        show-reward: false
+        title: '我的 2026 · 个人年报'
+        icon: WRITABLE_BOOK
+        intro: '看看这一年走过多远、挖了多少矿、收获了什么。'
+        status: '正在开放'
+        location: '任意位置，只有自己能读'
+        steps: '点击阅读年度报告。|翻页查看游玩足迹和新年寄语。|零点前为预览，没有往年记录可改读年终特刊。'
+        reward: '专属私人回忆，不发实物。'
+        limit: '不限次数'
+        after: '元旦零点定格，阅读不占背包。'
+        route: report
+      special:
+        show-reward: false
+        title: '年终特刊 · 一盏灯到一条街'
+        icon: WRITTEN_BOOK
+        intro: '从第一盏灯读到交易所，回顾测试服如何一步步长大。'
+        status: '正在开放'
+        location: '任意位置，服务器新闻也有入口'
+        steps: '点击阅读新闻特刊。|翻页查看新功能如何加入服务器。|想了解本周产量和行情，可打开服务器新闻。'
+        reward: '纪念读物，不发实物。'
+        limit: '不限次数'
+        after: '读物不占背包。'
+        route: special
+      greeting:
+        show-reward: false
+        title: '阿福的新年致辞'
+        icon: VILLAGER_SPAWN_EGG
+        intro: '听阿福说说他眼中这一年的你。'
+        status: '正在开放'
+        location: '任意位置，在聊天栏查看'
+        steps: '点击听阿福致辞。|查看寄语，点消息里的读年终特刊继续阅读。'
+        reward: '新年祝福，无额外物品。'
+        limit: '手动查看不限次数'
+        after: '寄语不占背包。'
+        route: greeting
+      riddle:
+        title: '猜灯谜'
+        icon: REDSTONE_LAMP
+        intro: '在岁华城寻找藏着谜题的灯笼，猜一猜灯下的答案。'
+        status: '即将开放'
+      fortune:
+        title: '新年抽签'
+        icon: BAMBOO
+        intro: '计划在抽签亭抽取新年签文，留一张纪念签纸。'
+        status: '即将开放'
+      wish:
+        title: '新年许愿树'
+        icon: CHERRY_SAPLING
+        intro: '将新年的心愿留在树下。'
+        status: '即将开放'
+      titles:
+        title: '永久称号收藏'
+        icon: NAME_TAG
+        intro: '收集纪念称号，选择佩戴或卸下。'
+        status: '即将开放'
+      photo:
+        title: '跨年合影区'
+        icon: PAINTING
+        intro: '在灯市布景前打卡，留下一张跨年合影。'
+        status: '即将开放'
+      midnight:
+        title: '零点红包'
+        icon: RED_BUNDLE
+        intro: '和其他玩家一起迎接零点的新年祝福。'
+        status: '即将开放'
+      lion:
+        title: '舞狮巡游'
+        icon: DRAGON_HEAD
+        intro: '跟随舞狮队伍走过年街。'
+        status: '即将开放'
+      weekly:
+        title: '七日新年任务'
+        icon: CLOCK
+        intro: '计划在元旦后开放连续七日的新年挑战。'
+        status: '即将开放'
+  winter-update:
+    title: '跨年灯市开街，四家小店开张'
+    type: update
+    summary: '从服务器菜单顶部找到公告、活动和新闻。进活动摊领通宝，挑一件今年的纪念品。'
+    state: live
+    revision: 1
+    links: [city, coins, shop, music, news]
+    sections:
+      新增功能: |-
+        岁华城换上红灯笼与中式楼阁，街头、桥上和楼里共有 72 位节日人偶。
+        打开服务器菜单顶部的「当前活动」，查看每种玩法的操作步骤和个人进度。
+      功能优化: |-
+        广场扩建，商街迁到西市。主城音乐曲间停顿缩短至 10 秒，也可以单独静音。
+      问题修复: |-
+        修复部分走动的游客留下静止分身、桥上人偶重叠的问题。
+      活动更新: |-
+        四家店都能兑换活动藏品。右键店主或柜台，或在西市活动摊逛遍四家店。
+        在主城投掷「瑞雪迎春」，命中后有雪花和音效，不会伤害其他玩家。

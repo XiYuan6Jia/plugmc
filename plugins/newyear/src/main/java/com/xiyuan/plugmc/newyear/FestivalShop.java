@@ -46,7 +46,9 @@ final class FestivalShop implements Listener {
 			return;
 		}
 		if (p.getOpenInventory().getTopInventory().getHolder(false) instanceof FestivalPage) return;
-		if (args.length == 2 && SHOPS.contains(args[1])) store(p, args[1]);
+		if (args.length == 2 && args[1].equals("sources")) sources(p, "");
+		else if (args.length == 2 && args[1].equals("progress")) progress(p);
+		else if (args.length == 2 && SHOPS.contains(args[1])) store(p, args[1]);
 		else home(p);
 	}
 

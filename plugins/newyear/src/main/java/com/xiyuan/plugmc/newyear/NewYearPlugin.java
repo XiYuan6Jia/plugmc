@@ -28,6 +28,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	private Gala gala;
 	private CityMusic music;
 	private FestivalShop shop;
+	private FestivalTokens tokens;
 	private YearArchive archive;
 	private Book chronicle;
 	private NamespacedKey delivered;
@@ -40,10 +41,11 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		if (market.active() && hub != null) hub.setTime(14000);
 		gala = new Gala(this);
 		Bukkit.getPluginManager().registerEvents(this, this);
-		FestivalTokens tokens = null;
 		try {
 			tokens = new FestivalTokens(this, FestivalGoods.COINS);
 			shop = new FestivalShop(this, tokens);
+			Bukkit.getServicesManager().register(FestivalInfo.class, new FestivalInfo(tokens, () -> music != null), this,
+				org.bukkit.plugin.ServicePriority.Normal);
 			Bukkit.getPluginManager().registerEvents(shop, this);
 			Bukkit.getPluginManager().registerEvents(tokens, this);
 			Bukkit.getServicesManager().register(EventTokenService.class, tokens, this, org.bukkit.plugin.ServicePriority.Normal);
@@ -106,6 +108,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	}
 
 	private void greet(Player player) {
+		experience(player, "greeting");
 		YearRecord record = archive.get(player);
 		String line = record == null ? "初次见面，铺子门口的灯也给你留了一盏。"
 			: record.bells() > 0 ? "账上没写的事，钟声倒记得。你这一年敲了 " + record.bells() + " 次钟。"
@@ -126,6 +129,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 				.append(link("读年终特刊", "newyear special")));
 			return;
 		}
+		experience(player, "report");
 		player.openBook(YearBooks.book("你的方块时光",
 			record.pages(player.getName(), System.currentTimeMillis() < FestivalClock.MIDNIGHT)));
 	}
@@ -133,10 +137,20 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	@EventHandler
 	public void join(PlayerJoinEvent event) {
 		Player player = event.getPlayer();
-		if (System.currentTimeMillis() < WEEK_END)
+		if ("hub".equals(player.getWorld().getName())) experience(player, "city");
+		if (!Bukkit.getPluginManager().isPluginEnabled("bulletin") && System.currentTimeMillis() < WEEK_END)
 			Bukkit.getScheduler().runTaskLater(this, () -> {
 				if (player.isOnline()) invite(player);
 			}, 50);
+	}
+
+	void experience(Player p, String id) {
+		if (tokens != null) tokens.milestone(p, EventTokenService.Action.EXPERIENCE, id);
+	}
+
+	@EventHandler
+	public void enterCity(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+		if ("hub".equals(event.getPlayer().getWorld().getName())) experience(event.getPlayer(), "city");
 	}
 
 	@Override
@@ -173,7 +187,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		} else if (sender instanceof Player p) {
 			switch (action) {
 				case "report" -> report(p);
-				case "special" -> p.openBook(chronicle);
+				case "special" -> { p.openBook(chronicle); experience(p, "special"); }
 				case "greeting" -> greet(p);
 				default -> invite(p);
 			}

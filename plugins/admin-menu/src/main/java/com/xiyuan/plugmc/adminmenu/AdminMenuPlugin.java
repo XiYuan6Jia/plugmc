@@ -89,6 +89,8 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 				() -> checklist(p), progress.summary(), "主城、人偶、音乐、读物和三地烟花");
 			filters(p, page, progress, 11, 15);
 		}
+		if (p.hasPermission("bulletin.admin") && Bukkit.getPluginManager().isPluginEnabled("bulletin"))
+			page.button(24, BELL, GOLD, "活动公告管理", () -> run(p, "bulletin admin"), "专题、更新、发布、阅读统计和提醒");
 		page.button(28, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
 			page.button(22, GOLD_NUGGET, GOLD, "活动商店与通宝管理", () -> run(p, "newyear admin"), "发放、流水、限购、销量、样品及自检");

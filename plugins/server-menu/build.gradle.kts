@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+	compileOnly(project(":plugins:bulletin"))
 	testImplementation("io.papermc.paper:paper-api:" + providers.gradleProperty("paper_api_version").get())
 	testImplementation(platform("org.junit:junit-bom:5.11.4"))
 	testImplementation("org.junit.jupiter:junit-jupiter")
@@ -25,4 +26,4 @@ tasks.test {
 	useJUnitPlatform()
 }
 
-version = "0.7.2"
+version = "0.7.3"

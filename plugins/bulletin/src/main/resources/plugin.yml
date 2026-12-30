@@ -1,0 +1,16 @@
+name: bulletin
+version: '${version}'
+main: com.xiyuan.plugmc.bulletin.Bulletin
+api-version: '${api_version}'
+authors: [XiYuan6Jia]
+description: "活动专题、玩法指南和服务器更新"
+softdepend: [newyear, news]
+commands:
+  bulletin:
+    description: "活动专题、玩法指南和服务器更新"
+    usage: /bulletin
+    aliases: [announcements, events]
+permissions:
+  bulletin.admin:
+    description: 管理公告、专题和提醒
+    default: op

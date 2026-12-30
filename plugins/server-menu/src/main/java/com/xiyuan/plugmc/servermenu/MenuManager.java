@@ -640,6 +640,32 @@ public final class MenuManager {
 				break;
 			}
 		}
+		if (Bukkit.getPluginManager().isPluginEnabled("bulletin")) {
+			var notices = Bukkit.getServicesManager().load(com.xiyuan.plugmc.bulletin.BulletinService.class);
+			if (notices != null) {
+				visible = new LinkedHashMap<>(visible);
+				int unread = notices.unread(player.getUniqueId());
+				int active = notices.active();
+				var top = List.of(
+					new MenuButton(Material.BELL, "&6&l服务器公告" + (unread > 0 ? " &c● " + unread : ""),
+						List.of("&e未读 " + unread + " 条", "&7活动公告、玩法指南、服务器更新"), "player_command", "bulletin", ""),
+					new MenuButton(Material.LANTERN, "&e&l当前活动", List.of("&6正在进行 " + active + " 项", "&7查看详情与参与进度"),
+						"player_command", "bulletin current", ""),
+					new MenuButton(Material.WRITTEN_BOOK, "&b&l服务器新闻", List.of("&7每周产量统计与财经行情"), "news_panel", "", ""));
+				// 只改变本次显示布局，保留原有欢迎信息和自定义按钮。
+				for (int i = 0; i < top.size(); i++) {
+					int target = 2 + i * 2;
+					var previous = visible.get(target);
+					if (previous != null) {
+						int spare = size > 13 ? 13 : 0;
+						while (spare < size && (visible.containsKey(spare) || spare == 2 || spare == 4 || spare == 6)) spare++;
+						if (spare == size) continue;
+						visible.put(spare, previous);
+					}
+					visible.put(target, top.get(i));
+				}
+			}
+		}
 		MenuHolder holder = new MenuHolder(size, title, visible, MenuHolder.Page.MAIN, 0);
 		if (filler != null) {
 			for (int slot = 0; slot < size; slot++) {

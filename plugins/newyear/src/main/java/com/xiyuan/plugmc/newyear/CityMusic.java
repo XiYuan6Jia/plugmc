@@ -92,6 +92,7 @@ final class CityMusic implements Listener {
 	private void play(Player p, ListenerState state, Track track, long now) {
 		stop(p, state);
 		p.playSound(p, track.sound(), SoundCategory.RECORDS, track.volume(), 1);
+		plugin.experience(p, "music");
 		state.current = track;
 		state.due = now + track.seconds() * 1000L + gap;
 		state.next = (pack.tracks.indexOf(track) + 1) % pack.tracks.size();

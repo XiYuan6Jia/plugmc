@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /** 在服务器主线程调用。reference 为调用方稳定的业务单号，重复单号不重复发放或扣除。 */
 public interface EventTokenService {
-	enum Action { REWARD, ISSUE, DEBIT, REFUND, PURCHASE, RESET, SAMPLE, VISIT, TOUR, FIRST_THROW, FIRST_USE }
+	enum Action { REWARD, ISSUE, DEBIT, REFUND, PURCHASE, RESET, SAMPLE, VISIT, TOUR, FIRST_THROW, FIRST_USE, EXPERIENCE }
 	record Entry(long number, long time, UUID player, String name, Action action, String source,
 	             String shop, int amount, int balance, String reference) {}
 	record Result(boolean success, String message, Entry entry) {

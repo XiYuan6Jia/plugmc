@@ -27,6 +27,7 @@ final class NewsGui {
 	static final int SLOT_ANNUAL = 11;
 	static final int SLOT_SPECIAL = 13;
 	static final int SLOT_GALA = 15;
+	static final int SLOT_BULLETIN = 38;
 	static final int SLOT_PREV_ISSUE = 30;
 	static final int SLOT_NEXT_ISSUE = 32;
 	static final int SLOT_CHAT_REPORT = 52;
@@ -115,6 +116,8 @@ final class NewsGui {
 		inventory.setItem(SLOT_CROPS, category(Material.WHEAT, "农作物产量",
 			issue.section(NewsLedger.CROPS).orElse(null), "&e点击查看每种农作物的数量"));
 		inventory.setItem(SLOT_FINANCE, financeCategory(issue));
+		if (Bukkit.getPluginManager().isPluginEnabled("bulletin"))
+			inventory.setItem(SLOT_BULLETIN, item(Material.BELL, "&6服务器公告", "&7查看官方活动、玩法指南和更新"));
 		if (Bukkit.getPluginManager().isPluginEnabled("newyear")) {
 			inventory.setItem(SLOT_ANNUAL, item(Material.WRITABLE_BOOK, "&e我的 2026",
 				"&7查看自己的旅途、收获与年度寄语"));
@@ -428,6 +431,10 @@ final class NewsGui {
 
 	private void handleHomeClick(Player player, Holder holder, int slot) {
 		switch (slot) {
+			case SLOT_BULLETIN -> Bukkit.getScheduler().runTask(plugin, () -> {
+				if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder(false) != holder) return;
+				if (!player.performCommand("bulletin")) player.sendMessage("活动公告暂不可用。");
+			});
 			case SLOT_ANNUAL, SLOT_SPECIAL, SLOT_GALA -> {
 				if (!Bukkit.getPluginManager().isPluginEnabled("newyear")) return;
 				Bukkit.getScheduler().runTask(plugin, () -> {
