@@ -631,6 +631,15 @@ public final class MenuManager {
 				break;
 			}
 		}
+		if (Bukkit.getPluginManager().isPluginEnabled("newyear")) {
+			visible = new LinkedHashMap<>(visible);
+			for (int slot = size - 1; slot >= 0; slot--) {
+				if (visible.containsKey(slot)) continue;
+				visible.put(slot, new MenuButton(Material.LANTERN, "&6新年活动 · 活动商店",
+					List.of("&7逛四店，领岁华通宝，兑换跨年纪念品", "&e点击进入活动摊"), "player_command", "newyear shop", ""));
+				break;
+			}
+		}
 		MenuHolder holder = new MenuHolder(size, title, visible, MenuHolder.Page.MAIN, 0);
 		if (filler != null) {
 			for (int slot = 0; slot < size; slot++) {

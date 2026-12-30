@@ -90,6 +90,8 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 			filters(p, page, progress, 11, 15);
 		}
 		page.button(28, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
+		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
+			page.button(22, GOLD_NUGGET, GOLD, "活动商店与通宝管理", () -> run(p, "newyear admin"), "发放、流水、限购、销量、样品及自检");
 		page.button(30, BARREL, AQUA, "商业街状态", () -> run(p, "bazaar status"), "查看摊位分配");
 		page.button(32, GOLD_INGOT, AQUA, "经济自检", () -> run(p, "eco doctor"), "检查账本与托管");
 		page.button(34, END_CRYSTAL, AQUA, "巨构自检", () -> run(p, "mega check"), "查看维度和观景点");
@@ -110,13 +112,22 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 	}
 
 	private void checklist(Player p, ReviewProgress.Mark filter) {
+		checklist(p, filter, 0);
+	}
+
+	private void checklist(Player p, ReviewProgress.Mark filter, int offset) {
 		var progress = ReviewProgress.read(p);
 		var items = progress.items(filter);
+		if (offset >= items.size()) offset = 0;
+		final int start = offset;
 		var page = new AdminPage(filter == null ? "新年活动验收  ·  " + progress.summary()
 			: "新年活动  ·  " + filter.label + " " + items.size() + " 项");
 		page.button(4, BOOK, GOLD, items.isEmpty() ? "暂无" + filter.label + "项目" : "我的验收记录", null,
 			"点击项目进入详情，实际体验后再确认", "保留原项目编号，可随时撤销结论");
-		for (int index = 0; index < items.size(); index++) {
+		if (start > 0) page.button(46, PAPER, YELLOW, "上一页", () -> checklist(p, filter, start - 28));
+		if (start + 28 < items.size()) page.button(52, GOLD_NUGGET, YELLOW, filter == null ? "下一页 · 活动商店" : "下一页",
+			() -> checklist(p, filter, start + 28));
+		for (int index = start; index < Math.min(start + 28, items.size()); index++) {
 			Review item = items.get(index);
 			var mark = progress.get(item);
 			int slot = filter == null ? item.slot() : Review.values()[index].slot();
@@ -180,7 +191,7 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 		var all = Review.values();
 		page.button(48, PAPER, YELLOW, "上一项", () -> detail(p, all[(item.ordinal() + all.length - 1) % all.length]));
 		page.button(50, PAPER, YELLOW, "下一项", () -> detail(p, all[(item.ordinal() + 1) % all.length]));
-		page.show(p, () -> checklist(p));
+		page.show(p, () -> checklist(p, null, item.ordinal() / 28 * 28));
 	}
 
 	private void decide(Player p, Review item, ReviewProgress.Mark mark) {
@@ -211,7 +222,7 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 			return;
 		}
 		if (item.point != null || item == Review.OVERWORLD) {
-			visit(p, item);
+			if (visit(p, item) && item == Review.SNOW) p.performCommand("newyear shop");
 		} else if (item.command.startsWith("newyear music") && !p.getWorld().getName().equals("hub")) {
 			if (visit(p, Review.HUB_SKY)) p.performCommand(item.command);
 		} else if (!p.performCommand(item.command)) {

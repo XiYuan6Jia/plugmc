@@ -93,11 +93,15 @@ final class BazaarMenu implements InventoryHolder, Listener {
 		viewer.openInventory(menu.inventory);
 	}
 
-	/** 固定摊位：银行、官方商店直接开对应界面，活动摊没有界面只做提示。 */
+	/** 固定摊位直接打开对应插件的界面。 */
 	static void openFixed(Player viewer, String kind) {
 		switch (kind.toLowerCase(java.util.Locale.ROOT)) {
 			case "bank" -> Bukkit.dispatchCommand(viewer, "bank");
 			case "official" -> Bukkit.dispatchCommand(viewer, "shop");
+			case "event" -> {
+				if (Bukkit.getPluginManager().isPluginEnabled("newyear")) viewer.performCommand("newyear shop");
+				else viewer.sendMessage(BazaarText.component("&7活动摊暂未开放。"));
+			}
 			default -> {
 				viewer.sendMessage(BazaarText.component("&f&l活动摊"));
 				viewer.sendMessage(BazaarText.component("&7限时活动，具体看服务器公告。"));

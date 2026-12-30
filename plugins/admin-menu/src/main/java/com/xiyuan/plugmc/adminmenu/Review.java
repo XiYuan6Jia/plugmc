@@ -36,7 +36,17 @@ enum Review {
 	COUNTDOWN(CLOCK, "倒计时与场次", "核对北京时间、三个场地和当前状态", "newyear status"),
 	REHEARSAL(FIREWORK_ROCKET, "三地同步预演", "全服 10 秒倒计时及四幕烟花，冷却 120 秒", "newyear preview"),
 	ARCHIVE(BOOKSHELF, "年报与特刊自检", "核对归档份数、试排页数和特刊页数", "newyear check"),
-	RETURN(COMPASS, "返程与停播", "从主城返回进入前的位置，检查停播", "hub back");
+	RETURN(COMPASS, "返程与停播", "从主城返回进入前的位置，检查停播", "hub back"),
+
+	STALL(BARREL, "西市活动摊", "右键活动摊，核对四店、时间、余额和收藏进度", -56, 65, -18, 180, 0),
+	COIN(GOLD_NUGGET, "岁华通宝", "领取参与礼并检查叠放、重复领取和持有量", "newyear shop"),
+	FLOWERS(PINK_TULIP, "迎春花市", "右键花市店主或柜台，兑换花签并试用花雨", -25, 65, -10, 180, 0),
+	TEA(FLOWER_POT, "梅影茶楼", "从茶楼店主进入，检查茶盏和逛店礼", 59, 65, 11, 0, 0),
+	CAKES(CAKE, "桂花糕铺", "核对糕点、限购和首藏人信息", -38, 65, -10, 180, 0),
+	CANDY(SWEET_BERRIES, "糖葫芦摊", "体验跳跳糖，核对四店领奖情况", 38, 65, -10, 180, 0),
+	LIMITS(BOOK, "收藏与限购", "换入口检查限购、余额以及收藏进度", "newyear shop"),
+	SNOW(SNOWBALL, "瑞雪迎春", "在主城兑换并投掷，核对冷却、粒子和音效", 0, 65, 8, 180, 12),
+	TOKENS(COMPARATOR, "通宝管理与流水", "核对收支、销量、玩家记录和样品，运行自检", "newyear admin");
 
 	final Material icon;
 	final String title, hint, command;
@@ -61,6 +71,6 @@ enum Review {
 	}
 
 	int slot() {
-		return 10 + ordinal() / 7 * 9 + ordinal() % 7;
+		return 10 + ordinal() % 28 / 7 * 9 + ordinal() % 7;
 	}
 }

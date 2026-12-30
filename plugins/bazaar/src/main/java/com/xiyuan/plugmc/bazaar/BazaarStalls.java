@@ -342,7 +342,7 @@ final class BazaarStalls {
 	private static String fixedSign(String kind) {
 		return switch (kind.toLowerCase(java.util.Locale.ROOT)) {
 			case "bank" -> "&f&l银行\n&7存取、兑换、质押\n&8/bank 打开";
-			case "event" -> "&f&l活动摊\n&7限时活动\n&8公告里看详情";
+			case "event" -> "&6&l活动摊\n&e活动物品 · 纪念品\n&f右键查看";
 			case "official" -> "&f&l官方商店\n&7基础物资\n&8/shop 打开";
 			default -> "&f&l" + fixedLabel(kind) + "\n&8暂未开放";
 		};

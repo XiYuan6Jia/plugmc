@@ -27,6 +27,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	private MarketInstallation market;
 	private Gala gala;
 	private CityMusic music;
+	private FestivalShop shop;
 	private YearArchive archive;
 	private Book chronicle;
 	private NamespacedKey delivered;
@@ -39,6 +40,18 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		if (market.active() && hub != null) hub.setTime(14000);
 		gala = new Gala(this);
 		Bukkit.getPluginManager().registerEvents(this, this);
+		FestivalTokens tokens = null;
+		try {
+			tokens = new FestivalTokens(this, FestivalGoods.COINS);
+			shop = new FestivalShop(this, tokens);
+			Bukkit.getPluginManager().registerEvents(shop, this);
+			Bukkit.getPluginManager().registerEvents(tokens, this);
+			Bukkit.getServicesManager().register(EventTokenService.class, tokens, this, org.bukkit.plugin.ServicePriority.Normal);
+			getLogger().info(shop.status());
+		} catch (Exception ex) {
+			getLogger().log(Level.SEVERE, "活动摊停用，请检查 festival.yml 和流水文件", ex);
+		}
+		Bukkit.getPluginManager().registerEvents(new FestivalItems(tokens), this);
 		Bukkit.getPluginManager().registerEvents(gala, this);
 		Bukkit.getScheduler().runTaskTimer(this, gala::tick, 1, 2);
 		try {
@@ -87,6 +100,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			.append(Component.newline()).append(link("主城灯市", "hub")).append(link("星际巨构", "mega"))
 			.append(link("烟花预演／回放", "newyear preview"))
 			.append(link("主城音乐", "newyear music"))
+			.append(link("活动摊 · 纪念品", "newyear shop"))
 			.append(Component.newline()).append(link("我的年报", "newyear report"))
 			.append(link("年终特刊", "newyear special")).append(link("阿福致辞", "newyear greeting")));
 	}
@@ -127,6 +141,11 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 
 	@Override
 	public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+		if (args.length > 0 && (args[0].equalsIgnoreCase("shop") || args[0].equalsIgnoreCase("admin"))) {
+			if (shop == null) sender.sendMessage("活动摊结算暂不可用。");
+			else shop.command(sender, args);
+			return true;
+		}
 		if (args.length > 0 && args[0].equalsIgnoreCase("music")) {
 			if (music != null) music.command(sender, args);
 			else sender.sendMessage("主城音乐暂不可用。");

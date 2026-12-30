@@ -1,0 +1,208 @@
+# 北京时间，含开始、不含结束。重载用 /newyear admin reload
+start: '2026-12-31 00:00'
+end: '2027-01-02 00:00'
+snow-cooldown-ms: 450
+# 最低枚数、最高枚数、限购周期、每人每周期次数。visit 按四家店分别统计。
+rewards:
+  join: [10, 10, event, 1]
+  visit: [4, 4, daily, 1]
+  riddle: [2, 2, daily, 10]
+  fortune: [1, 5, daily, 1]
+  wish: [5, 5, event, 1]
+  photo: [5, 5, event, 1]
+  midnight: [20, 20, event, 1]
+  weekly: [0, 0, daily, 1]
+# 可增加纪念品。稳定 ID 请勿复用。stock 是全服总件/包数，-1 不限，0 下架。
+# 每个店最多 7 款独有商品。snow 四店共享。周期 event / daily / unlimited。
+products:
+  # 迎春花市
+  petals:
+    shop: flowers
+    name: 花雨笺
+    model: pink_petals
+    line: 撒一阵花雨，留住今夜的春风。
+    kind: consumable
+    quality: 普通
+    price: 1
+    period: daily
+    limit: 6
+    stock: -1
+  flower_card:
+    shop: flowers
+    name: 一枝报春
+    model: pink_tulip
+    line: 把灯市的第一朵春天夹进书页。
+    kind: souvenir
+    quality: 稀有
+    price: 5
+    period: event
+    limit: 1
+    stock: -1
+  bouquet:
+    shop: flowers
+    name: 迎春花束
+    model: peony
+    line: 愿新岁花开，所遇皆春。
+    kind: souvenir
+    quality: 史诗
+    price: 12
+    period: event
+    limit: 1
+    stock: -1
+  bonsai:
+    shop: flowers
+    name: 岁寒梅景
+    model: flowering_azalea
+    line: 小盆藏雪，红梅先报新年。
+    kind: collectible
+    quality: 特殊限定
+    price: 22
+    period: event
+    limit: 1
+    stock: -1
+  # 梅影茶楼
+  tea_sip:
+    shop: tea
+    name: 岁末清茶
+    model: honey_bottle
+    line: 听一声茶盏轻响，暖暖身子。
+    kind: consumable
+    quality: 普通
+    price: 1
+    period: daily
+    limit: 6
+    stock: -1
+  cup:
+    shop: tea
+    name: 梅雪茶盏
+    model: flower_pot
+    line: 杯中落了一瓣梅，窗外又是一年。
+    kind: souvenir
+    quality: 稀有
+    price: 5
+    period: event
+    limit: 1
+    stock: -1
+  gift_tea:
+    shop: tea
+    name: 云雾茶礼
+    model: green_bundle
+    line: 封一捧山雾，待来年与故友共饮。
+    kind: souvenir
+    quality: 史诗
+    price: 12
+    period: event
+    limit: 1
+    stock: -1
+  kettle:
+    shop: tea
+    name: 守岁金壶
+    model: bell
+    line: 铜壶续满，且把长夜慢慢煮开。
+    kind: collectible
+    quality: 特殊限定
+    price: 22
+    period: event
+    limit: 1
+    stock: -1
+  # 桂花糕铺
+  bite:
+    shop: cake
+    name: 热桂花糕
+    model: cookie
+    line: 一口桂花香，补充四点饥饿值。
+    kind: consumable
+    quality: 普通
+    price: 1
+    period: daily
+    limit: 6
+    stock: -1
+  stamp:
+    shop: cake
+    name: 金桂糕印
+    model: cake
+    line: 印下团圆二字，留一缕桂香。
+    kind: souvenir
+    quality: 稀有
+    price: 5
+    period: event
+    limit: 1
+    stock: -1
+  pastry:
+    shop: cake
+    name: 步步高
+    model: pumpkin_pie
+    line: 层层叠起，把今年的努力垫在脚下。
+    kind: souvenir
+    quality: 史诗
+    price: 12
+    period: event
+    limit: 1
+    stock: -1
+  box:
+    shop: cake
+    name: 团圆礼盒
+    model: red_bundle
+    line: 盒里留的最后一块，等你回来分。
+    kind: collectible
+    quality: 特殊限定
+    price: 22
+    period: event
+    limit: 1
+    stock: -1
+  # 糖葫芦摊
+  sugar:
+    shop: candy
+    name: 跳跳糖
+    model: sugar
+    line: 在身边爆开一小圈彩色糖星。
+    kind: consumable
+    quality: 普通
+    price: 1
+    period: daily
+    limit: 6
+    stock: -1
+  skewer:
+    shop: candy
+    name: 串串红福
+    model: sweet_berries
+    line: 一串红灯笼，映在透亮的糖衣里。
+    kind: souvenir
+    quality: 稀有
+    price: 5
+    period: event
+    limit: 1
+    stock: -1
+  koi:
+    shop: candy
+    name: 锦鲤糖画
+    model: tropical_fish
+    line: 提笔点睛，愿你游过每一道龙门。
+    kind: souvenir
+    quality: 史诗
+    price: 12
+    period: event
+    limit: 1
+    stock: -1
+  lantern:
+    shop: candy
+    name: 琥珀冰糖灯
+    model: lantern
+    line: 糖衣里封存着零点亮起的万家灯火。
+    kind: collectible
+    quality: 特殊限定
+    price: 22
+    period: event
+    limit: 1
+    stock: -1
+  snow:
+    shop: all
+    name: 瑞雪迎春
+    model: snowball
+    line: 朝朋友扔出一小片雪花。
+    kind: toy
+    quality: 普通
+    price: 1
+    period: unlimited
+    limit: 0
+    stock: -1

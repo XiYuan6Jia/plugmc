@@ -1,0 +1,184 @@
+package com.xiyuan.plugmc.newyear;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.ItemStack;
+
+import java.io.File;
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
+
+import static com.xiyuan.plugmc.newyear.EventTokenService.Action.*;
+import static com.xiyuan.plugmc.newyear.FestivalGoods.*;
+import static com.xiyuan.plugmc.newyear.EventTokenService.Result.fail;
+
+final class FestivalTokens implements EventTokenService, Listener {
+	private final NewYearPlugin plugin;
+	private final File config;
+	private final EventCurrency currency;
+	private final ItemStack coin;
+	final EventJournal journal;
+	FestivalSettings settings;
+
+	FestivalTokens(NewYearPlugin plugin, EventCurrency currency) throws Exception {
+		this.plugin = plugin;
+		this.currency = currency;
+		this.coin = currency.coin();
+		config = new File(plugin.getDataFolder(), "festival.yml");
+		if (!config.exists()) plugin.saveResource("festival.yml", false);
+		reload();
+		journal = new EventJournal(plugin.getDataFolder().toPath().resolve("transactions"), currency);
+	}
+
+	void reload() throws Exception { settings = FestivalSettings.read(config); }
+	boolean open() { return settings.open(System.currentTimeMillis()); }
+	@Override public EventCurrency currency() { return currency; }
+
+	@Override public List<Entry> history(UUID pid) {
+		return journal.all().stream().filter(e -> e.player().equals(pid)).toList();
+	}
+
+	private int count(ItemStack[] items) {
+		int total = 0;
+		for (int i = 0; i < items.length; i++) {
+			if ((i < 36 || i == 40) && coin.isSimilar(items[i])) total += items[i].getAmount();
+		}
+		return total;
+	}
+
+	@Override public int balance(Player p) { return count(p.getInventory().getContents()); }
+
+	// 先在快照上试扣、合堆、放置。没有空间时不触碰真实库存。
+	static boolean plan(ItemStack[] slots, ItemStack coin, int amount, ItemStack product) {
+		int cost = -amount;
+		for (int i = 0; cost > 0 && i < slots.length; i++) {
+			if ((i >= 36 && i != 40) || !coin.isSimilar(slots[i])) continue;
+			int size = slots[i].getAmount(), used = Math.min(cost, size);
+			slots[i] = used == size ? null : slots[i].asQuantity(size - used);
+			cost -= used;
+		}
+		if (cost > 0) return false;
+		if (amount <= 0 && product == null) return true;
+		ItemStack item = amount > 0 ? coin : product;
+		int left = amount > 0 ? amount : item.getAmount();
+		for (int i = 0; i < slots.length && left > 0; i++) {
+			if ((i >= 36 && i != 40) || !item.isSimilar(slots[i])) continue;
+			int size = slots[i].getAmount(), added = Math.min(left, Math.max(0, item.getMaxStackSize() - size));
+			slots[i] = slots[i].asQuantity(size + added);
+			left -= added;
+		}
+		for (int i = 0; i < Math.min(36, slots.length) && left > 0; i++) {
+			if (slots[i] != null && !slots[i].getType().isAir()) continue;
+			int n = Math.min(left, item.getMaxStackSize());
+			slots[i] = item.asQuantity(n);
+			left -= n;
+		}
+		return left == 0;
+	}
+
+	@EventHandler
+	public void join(PlayerJoinEvent e) {
+		try { journal.recover(e.getPlayer()); }
+		catch (Exception ex) { plugin.getLogger().log(Level.SEVERE, "活动订单恢复失败", ex); }
+	}
+
+	private Result apply(Player p, Action action, String source, String shop, int amount, String ref, FestivalGoods product) {
+		if (!Bukkit.isPrimaryThread() || !p.isOnline()) return fail("请在线操作。");
+		if (source == null || source.isBlank() || ref == null || ref.isBlank()) return fail("缺少业务单号或来源。");
+		if (action != REFUND && action != RESET && action != SAMPLE && !open()) return fail("不在活动开放时间内。");
+		if (history(p.getUniqueId()).stream().anyMatch(e -> e.action() == action && source.equals(e.source()) && ref.equals(e.reference())))
+			return fail("本次操作已经处理。");
+		var slots = p.getInventory().getContents();
+		if (count(slots) + amount < 0) return fail("岁华通宝不足，请先领取活动奖励。");
+		long number = journal.next(), now = System.currentTimeMillis();
+		ItemStack item = product == null ? null : product.issue(p, "%06d".formatted(number), now, action == SAMPLE);
+		if (!plan(slots, coin, amount, item)) return fail("背包空间不足，未扣款，整理后可重试。");
+		var e = new Entry(number, now, p.getUniqueId(), p.getName(), action, source, shop, amount, count(slots), ref);
+		try {
+			if (product == null && amount == 0) journal.record(e);
+			else journal.apply(p, e, slots);
+		} catch (Exception ex) {
+			plugin.getLogger().log(Level.SEVERE, "活动订单写入异常 #" + number, ex);
+			return fail("订单 #" + number + " 写入异常，请联系管理员核对。");
+		}
+		Bukkit.getPluginManager().callEvent(new FestivalActionEvent(currency, e));
+		return new Result(true, "订单 #" + number + " · 背包 " + e.balance() + " 枚", e);
+	}
+
+	@Override public Result grant(Player p, int amount, String source, String reference) {
+		if (amount <= 0 || amount > 1024) return fail("发放数量无效。");
+		return apply(p, ISSUE, source, "", amount, reference, null);
+	}
+
+	@Override public Result debit(Player p, int amount, String source, String reference) {
+		if (amount <= 0 || amount > 1024) return fail("扣除数量无效。");
+		return apply(p, DEBIT, source, "", -amount, reference, null);
+	}
+
+	@Override public Result refund(Player p, long debitNumber) {
+		var debit = journal.get(debitNumber);
+		if (debit == null || debit.action() != DEBIT || !debit.player().equals(p.getUniqueId())) return fail("未找到对应扣款。");
+		return apply(p, REFUND, debit.source(), "", -debit.amount(), Long.toString(debitNumber), null);
+	}
+
+	@Override public Result reward(Player p, String source, String reference) {
+		return reward(p, source, "", reference);
+	}
+
+	Result reward(Player p, String source, String shop, String reference) {
+		var rule = settings.rewards().get(source);
+		if (rule == null || rule.min() <= 0 || ("visit".equals(source) && !SHOPS.contains(shop))) return fail("奖励未开放。");
+		String key = shop.isEmpty() ? source : source + "_" + shop;
+		if (rule.period() != Period.UNLIMITED && purchased(p.getUniqueId(), REWARD, key, rule.period()) >= rule.limit())
+			return fail("本期奖励已经领取。");
+		int amount = ThreadLocalRandom.current().nextInt(rule.min(), rule.max() + 1);
+		return apply(p, REWARD, key, shop, amount, reference, null);
+	}
+
+	int purchased(UUID id, Action action, String key, Period period) {
+		return journal.count(id, action, key, period, System.currentTimeMillis());
+	}
+
+	int bought(UUID id, FestivalGoods product) {
+		return purchased(id, PURCHASE, product.id(), product.period());
+	}
+
+	String blocked(Player p, String shop, FestivalGoods g) {
+		if (!open()) return "活动已休市";
+		if (settings.goods().get(g.id()) != g || !SHOPS.contains(shop) || !settings.store(shop).contains(g)) return "商品已变更，请重新进店";
+		if (g.period() != Period.UNLIMITED && bought(p.getUniqueId(), g) >= g.limit()) return "已达个人限购";
+		if (g.stock() >= 0 && journal.sold(g.id()) >= g.stock()) return "商品已售罄";
+		if (balance(p) < g.price()) return "岁华通宝不足";
+		return null;
+	}
+
+	Result buy(Player p, String shop, FestivalGoods g) {
+		String reason = blocked(p, shop, g);
+		if (reason != null) return fail(reason);
+		return apply(p, PURCHASE, g.id(), shop, -g.price(), UUID.randomUUID().toString(), g);
+	}
+
+	void milestone(Player p, Action action, String source) {
+		if (!open() || purchased(p.getUniqueId(), action, source, Period.EVENT) > 0) return;
+		apply(p, action, source, "", 0, "first", null);
+	}
+
+	void visit(Player p, String shop) {
+		milestone(p, VISIT, shop);
+		if (SHOPS.stream().allMatch(s -> purchased(p.getUniqueId(), VISIT, s, Period.EVENT) > 0))
+			milestone(p, TOUR, "all");
+	}
+
+	Result sample(Player admin, FestivalGoods product) {
+		if (!admin.hasPermission("newyear.admin") || !product.collectible()) return fail("不可领取样品。");
+		return apply(admin, SAMPLE, product.id(), product.shop(), 0, UUID.randomUUID().toString(), product);
+	}
+
+	Result reset(Player target, String product, String operator) {
+		return apply(target, RESET, product, "", 0, operator + "/" + UUID.randomUUID(), null);
+	}
+}

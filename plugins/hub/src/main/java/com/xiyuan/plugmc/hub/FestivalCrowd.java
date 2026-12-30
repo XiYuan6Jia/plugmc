@@ -12,6 +12,9 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
@@ -228,6 +231,11 @@ final class FestivalCrowd implements Listener {
 		m.setCollidable(false);
 		m.setCustomNameVisible(false);
 		var gear = m.getEquipment();
+		var shop = FestivalStall.vendor(g.x, g.z);
+		if (shop != null) {
+			m.customName(HubText.component("&6" + shop.title + " &f· 右键选购"));
+			m.setCustomNameVisible(true);
+		}
 		if (m instanceof Mannequin model) {
 			model.setImmovable(true);
 			model.setDescription(null);
@@ -236,7 +244,8 @@ final class FestivalCrowd implements Listener {
 			if (g.color % 3 == 0) gear.setHelmet(dyed(LEATHER_HELMET, COATS[g.color]));
 		} else if (m instanceof ArmorStand stand) {
 			stand.setGravity(false);
-			stand.setMarker(true);
+			// 店主需要原生点击范围。其余人偶仍无碰撞箱。
+			stand.setMarker(shop == null);
 			stand.setArms(true);
 			stand.setBasePlate(false);
 			stand.setDisabledSlots(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
@@ -260,7 +269,28 @@ final class FestivalCrowd implements Listener {
 
 	@EventHandler
 	public void interact(PlayerInteractEntityEvent event) {
-		if (event.getRightClicked().getScoreboardTags().contains(TAG)) event.setCancelled(true);
+		var entity = event.getRightClicked();
+		if (entity.getWorld() != world || !ours(entity)) return;
+		event.setCancelled(true);
+		Guest guest = routes.get(Cell.of((LivingEntity) entity));
+		if (guest == null) return;
+		var shop = FestivalStall.vendor(guest.x, guest.z);
+		if (shop != null) shop.open(event.getPlayer(), event.getHand());
+	}
+
+	@EventHandler
+	public void interactAt(PlayerInteractAtEntityEvent event) {
+		interact(event);
+	}
+
+	@EventHandler(ignoreCancelled = true)
+	public void counter(PlayerInteractEvent event) {
+		var block = event.getClickedBlock();
+		if (event.getAction() != Action.RIGHT_CLICK_BLOCK || block == null || block.getWorld() != world) return;
+		var shop = FestivalStall.counter(block.getX(), block.getY() - floor, block.getZ());
+		if (shop == null || !active(LocalDate.now(ZONE))) return;
+		event.setCancelled(true);
+		shop.open(event.getPlayer(), event.getHand());
 	}
 
 	String check() {
