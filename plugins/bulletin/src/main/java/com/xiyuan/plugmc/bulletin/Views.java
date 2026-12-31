@@ -229,6 +229,11 @@ final class Views {
 				if (!p.performCommand(r.command())) p.sendMessage("暂时无法进入该玩法。");
 				p.sendMessage(Bulletin.link("返回专题","view " + post.id(),AQUA));
 			},"› 点击参与");
+			if (GameNight.ID.equals(post.id()) && (id.equals("builders") || id.equals("gourd_guard"))) {
+				boolean build=id.equals("builders");
+				route(page,37,FEATHER,build?"build-solo":"guard-solo",preview,null);
+				route(page,41,OAK_DOOR,build?"build-room":"guard-room",preview,null);
+			}
 			if (post.festival()) {
 				if (Set.of("music","fireworks","snow").contains(id)) route(page,37,LANTERN,"city",preview,null);
 				if (id.equals("fireworks")) {

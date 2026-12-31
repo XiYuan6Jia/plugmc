@@ -1,4 +1,10 @@
 routes:
+  builders: [arcade, arcade game builders, 进入极速建造]
+  build-solo: [arcade, arcade solo builders, 单人练习]
+  build-room: [arcade, arcade create builders, 建造公开房]
+  gourd_guard: [arcade, arcade game gourd_guard, 进入南瓜保卫战]
+  guard-solo: [arcade, arcade solo gourd_guard, 独自守村]
+  guard-room: [arcade, arcade create gourd_guard, 守村公开房]
   arcade: [arcade, arcade, 打开小游戏中心]
   pillars: [arcade, arcade games, 选择幸运之柱]
   rooms: [arcade, arcade list, 查看等待中的房间]
@@ -11,7 +17,7 @@ posts:
     intro: '先约朋友来主城。右键大厅或游艺楼的金色灯牌，选一人开房，其他人点邀请。也能从服务器菜单直接进小游戏中心。今晚散场后一起回岁华城看烟花。'
     icon: FIREWORK_STAR
     location: '岁华城大厅 (5, 8) 或东市游艺楼 (77, -3)'
-    rules: '北京时间。2～12 人，原版客户端即可。开场前请收起光标物品、离开载具。对局中不能交易或传送。游戏专用物品不会带回生存。23 点只提醒回城，不会强制终止对局。'
+    rules: '北京时间。幸运之柱 2～12 人，极速建造 1～8 人，南瓜保卫战 1～4 人，原版客户端即可。开场前请收起光标物品、离开载具。对局中不能交易或传送。游戏专用物品不会带回生存。23 点只提醒回城，不会强制终止对局。'
     reward: '留下个人排名和胜场，不发放金币或通宝。零点红包另请查看岁华灯市。'
     state: live
     pin: true
@@ -60,6 +66,40 @@ posts:
         limit: '随时可以退出。'
         after: '主城和小游戏继续开放。'
         route: arcade-home
+      builders:
+        title: '极速建造 · 天空工坊'
+        icon: BRICKS
+        status: 正在开放
+        location: '小游戏中心 → 极速建造 · 1～8 人'
+        intro: '十几秒记住作品，样板消失后凭记忆还原。一个人也能练习！'
+        steps: '点单人练习选难度，或开房邀请好友。房主可设置主题、飞行、提示和时间。|简单到专家，彩边从 5 格扩到 11 格。箭头向北，中心有灯。|左键拆除，玻璃可当支架。右键第九格星星提交、撤回或清空。|完成度等于正确数除以目标数加多余数的总和。坐标、材料、方向、形态都要对。|绿对、红错、黄缺、蓝多。随后原位展示答案。积分赛默认五轮，淘汰赛每轮淘汰一人，同分先交卷者优先。'
+        limit: '不限局数。独自开房可在设置中指定一道题反复练习。'
+        reward: '记录完成度和最快完美复原时间。单人练习和零分不加胜场。'
+        after: '常驻开放。离场恢复原角色，建筑材料留在工坊。'
+        route: builders
+      gourd_guard:
+        title: '南瓜保卫战 · 暮色南瓜镇'
+        icon: JACK_O_LANTERN
+        status: 正在开放
+        location: '小游戏中心 → 南瓜保卫战 · 1～4 人'
+        intro: '守住村中发光的大南瓜。队友分守北林、西矿和东农场三条路。'
+        steps: '单人选难度直接玩十波。开房可选快速十波、标准二十波或完整四十波。|击败怪物、打完每波可获团队糖果，大家共用，记得给修复留些糖。|右键铜座建箭塔打单体、烈焰塔灼烧、寒霜塔减速、雷霆塔连击、火炮塔打群体或祝福塔增伤。再点塔身可以升级、出售或看范围。|左键挥剑，右键弩远射。右键绿宝石买武器、蜂蜜或修核心。倒地五秒后复活。|每十波有首领。躲开重击，留意援军和冰封，最后集中火力打南瓜王。'
+        limit: '不限局数。核心被摧毁，全队失败。'
+        reward: '一同守到最后的队员共享通关，战报可查击杀、建塔和伤害。'
+        after: '常驻开放。退出恢复原角色，糖果和装备仅当局有效。'
+        route: gourd_guard
+  arcade-second:
+    type: update
+    title: '游艺楼上新 · 盖房子，守南瓜'
+    summary: '一个人也能开局。来天空工坊练记忆，或叫上朋友一起守住暮色南瓜镇！'
+    state: live
+    revision: 1
+    links: [builders, gourd_guard, rooms]
+    sections:
+      新增功能: '从主菜单进入小游戏中心。极速建造有 40 道题，南瓜保卫战可选 10、20、40 波。'
+      功能优化: '三款游戏分开看战绩和排行榜。场地空出后，已准备的房主会收到返回房间的按钮。'
+      问题修复: '修复极速建造全员交白卷也能获得胜场的问题。'
+      活动更新: '老友游戏局专题里可以直接开始练习或创建公开房。快到零点时记得预留回城看烟花的时间。'
   arcade-launch:
     type: update
     title: '游艺楼开门了 · 相约幸运之柱'

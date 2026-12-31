@@ -38,6 +38,23 @@ class HarvestTown extends Arena {
 			if(i<30) {tree(-36,i,6);tree(36,i,8);}
 			if(Math.abs(i)>6)tree(i,29,5);
 		}
+		// Orchards, hay carts and crooked garden paths beyond the three lanes.
+		for(int i=0;i<6;i++) {
+			int z=-29+4*i;
+			tree(-28,z,4+i%3);
+			if(i<4)tree(11+i*4,28,4+i%2);
+		}
+		for(int x:new int[]{-24,-20,19,24}) {
+			int z=x<0?7:14;
+			box(x-1,81,z,3,1,2,HAY_BLOCK);
+			set(x,82,z,HAY_BLOCK);
+			for(int dx:new int[]{-2,2})set(x+dx,81,z,SPRUCE_LOG);
+		}
+		for(int i=0;i<180;i++) {
+			int x=Math.floorMod(i*31,67)-33,z=Math.floorMod(i*13,57)-31;
+			if(Math.abs(x)<12 || Math.abs(z)<10 || !w.getBlockAt(x,81,z).isEmpty())continue;
+			set(x,81,z,i%4==0?POPPY:i%4==1?DANDELION:SHORT_GRASS);
+		}
 		for(int x=16;x<32;x++) for(int z=-26;z<-9;z++){
 			set(x,80,z,x%4==0?BLUE_TERRACOTTA:PODZOL);
 			if(x%4!=0&&z%2==0)set(x,Y,z,(x+z)%5==0?JACK_O_LANTERN:PUMPKIN);
@@ -80,7 +97,7 @@ class HarvestTown extends Arena {
 			for(int x:new int[]{-2,2})set(x,84,z,SHROOMLIGHT);
 		}
 		box(0,88,0,1,2,1,GREEN_TERRACOTTA);
-		box(0,89,0,3,1,1,AZALEA_LEAVES);
+		box(0,89,0,3,1,1,GREEN_WOOL);
 		sign(0,91,0,"✦ 暮色南瓜镇 · 守护灯芯 ✦");
 		for(var s:SITES){
 			box(s.x-1,80,s.z-1,3,1,3,POLISHED_BLACKSTONE_BRICKS);
@@ -120,7 +137,16 @@ class HarvestTown extends Arena {
 	void tree(int x,int z,int h){
 		for(int j=0;j<4;j++){
 			int r=2-j/2;
-			box(x-r,Y+h-3+j,z-r,2*r+1,1,2*r+1,SPRUCE_LEAVES);
+			Material leaves=switch(Math.floorMod(x+z,5)){
+				case 0->AZALEA_LEAVES;
+				case 1->FLOWERING_AZALEA_LEAVES;
+				case 2->OAK_LEAVES;
+				default->SPRUCE_LEAVES;
+			};
+			var data=(org.bukkit.block.data.type.Leaves)leaves.createBlockData();
+			data.setPersistent(true);
+			for(int dx=-r;dx<=r;dx++)for(int dz=-r;dz<=r;dz++)
+				if(dx*dx+dz*dz<=r*r+1)w.getBlockAt(x+dx,Y+h-3+j,z+dz).setBlockData(data,false);
 		}
 		box(x,Y,z,1,h,1,SPRUCE_LOG);
 	}
@@ -132,6 +158,13 @@ class HarvestTown extends Arena {
 			box(x+3*i,83,z+4*j,1,2,1,SHROOMLIGHT);
 		}
 		box(x,Y,z-4,1,3,1,AIR);
+		for(int j:new int[]{-1,1}) {
+			for(int i:new int[]{-2,2}){
+				box(x+5*j,83,z+i,1,2,1,SHROOMLIGHT);
+				set(x+6*j,82,z+i,SPRUCE_TRAPDOOR);
+			}
+			set(x+2*j,82,z-5,LANTERN);
+		}
 		for(int i=-6;i<=6;i++){
 			int top=90-Math.abs(i);
 			box(x+i,top,z-5,1,1,11,roof);

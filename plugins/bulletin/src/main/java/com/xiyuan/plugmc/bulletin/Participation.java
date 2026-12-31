@@ -9,7 +9,7 @@ final class Participation implements Listener {
 	Participation(Bulletin plugin) { this.plugin = plugin; }
 
 	@EventHandler public void result(GameResultEvent e) {
-		if (!"pillars".equals(e.game)) return;
-		e.ranks.keySet().forEach(id -> plugin.recordParticipation(id, GameNight.ID, "pillars"));
+		if (!java.util.Set.of("pillars","builders","gourd_guard").contains(e.game)) return;
+		e.ranks.keySet().forEach(id -> plugin.recordParticipation(id, GameNight.ID, e.game));
 	}
 }

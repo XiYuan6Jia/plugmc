@@ -12,7 +12,32 @@ final class GameNight {
 	static final List<String> NOTIFY = TIMES.subList(0, 5);
 
 	static void release(Board b, YamlConfiguration bundled) {
-		if (b.data.contains(ROOT + "title") && b.data.contains("posts.arcade-launch.title")) return;
+		if (b.data.contains(ROOT + "title") && b.data.contains("posts.arcade-launch.title")) {
+			if (b.data.contains("posts.arcade-second.title")) return;
+			b.change(y -> {
+				if (y.contains("drafts.arcade-second") || y.contains("posts.arcade-second"))
+					throw new IllegalArgumentException("已有同名二期内容");
+				for (String key : List.of("builders","gourd_guard","build-solo","build-room","guard-solo","guard-room")) {
+					String path="routes."+key;
+					if (y.contains(path) && !y.getStringList(path).equals(bundled.getStringList(path)))
+						throw new IllegalArgumentException("已有同名入口 "+key);
+					y.set(path,bundled.getStringList(path));
+				}
+				for (String path : List.of(ROOT+"guides.builders",ROOT+"guides.gourd_guard","posts.arcade-second")) {
+					if (y.contains(path)) throw new IllegalArgumentException("已有同名指南 "+path);
+					bundled.getConfigurationSection(path).getValues(false).forEach((key,value)->{
+						if (value instanceof ConfigurationSection section)
+							section.getValues(false).forEach((sub,v)->y.set(path+"."+key+"."+sub,v));
+						else y.set(path+"."+key,value);
+					});
+				}
+				String rules=y.getString(ROOT+"rules","");
+				y.set(ROOT+"rules",rules.replace("北京时间。2～12 人，","北京时间。幸运之柱 2～12 人，极速建造 1～8 人，南瓜保卫战 1～4 人，"));
+				y.set(ROOT+"revision",y.getInt(ROOT+"revision",1)+1);
+				y.set("posts.arcade-second.published",Board.time(System.currentTimeMillis()));
+			});
+			return;
+		}
 		b.change(y -> {
 			for (String id : Board.keys(bundled, "posts")) {
 				if (y.contains("posts." + id) || y.contains("drafts." + id))

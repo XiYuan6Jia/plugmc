@@ -128,6 +128,14 @@ final class Builders implements Game {
 				box(p.x+s*7,93,p.z+d*7,1,5,1,CHISELED_COPPER);
 				set(p.x+s*7,98,p.z+d*7,SEA_LANTERN);
 			}
+			for(int i:new int[]{-1,1}){
+				box(p.x+8*i,92,p.z,1,5,1,CUT_COPPER);
+				box(p.x+8*i,90,p.z,1,2,1,SEA_LANTERN);
+				set(p.x+8*i,89,p.z,LIGHTNING_ROD);
+				box(p.x+6*i,98,p.z-7,1,5,1,DARK_PRISMARINE);
+				box(p.x+6*i-(i<0?2:0),102,p.z-7,3,1,1,p.color);
+				set(p.x+8*i,101,p.z-7,SEA_LANTERN);
+			}
 			box(p.x,97,p.z+6,1,1,3,GOLD_BLOCK);
 			for(int i:new int[]{-1,1}) set(p.x+i,97,p.z+7,GOLD_BLOCK);
 		}
@@ -143,7 +151,7 @@ final class Builders implements Game {
 			if(answer) q.cells().forEach((c,data)->block(p,c).setBlockData(data,false));
 		}
 		public boolean practice(){return solo;}
-		public boolean won(UUID id){return !solo && !people.get(id).gone && ranks.getOrDefault(id,0)==1;}
+		public boolean won(UUID id){return !solo && !people.get(id).gone && people.get(id).sum>0 && ranks.getOrDefault(id,0)==1;}
 		public boolean takesDamage(){return false;}
 		public boolean fixedKit(){return true;}
 		public boolean down(Player p){a.sessions.relocate(p,spawn(p.getUniqueId()));return true;}
@@ -301,6 +309,7 @@ final class Builders implements Game {
 				var id=order.get(i);
 				Entry e=people.get(id);
 				if(previous!=e.points) pos=i+1;
+				if(e.sum==0)pos=0;
 				ranks.put(id,pos);
 				previous=e.points;
 				Player p=Bukkit.getPlayer(id);
@@ -341,7 +350,7 @@ final class Builders implements Game {
 		public Map<UUID,Integer> result(){return done?ranks:Map.of();}
 		public String summary(UUID id){
 			var e=people.get(id);
-			return (solo?"练习结束":"第 "+ranks.get(id)+" 名")+" · 总积分 "+e.points/1000000.0+" · 最佳 "+e.best/100.0+"%";
+			return (solo?"练习结束":ranks.get(id)==0?"未得分，不计胜场":"第 "+ranks.get(id)+" 名")+" · 总积分 "+e.points/1000000.0+" · 最佳 "+e.best/100.0+"%";
 		}
 		public Map<String,Long> metrics(UUID id){
 			var e=people.get(id);

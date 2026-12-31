@@ -99,7 +99,7 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 			page.button(20, GRASS_BLOCK, AQUA, "世界与维度管理", () -> run(p, "arcade worlds"), "查看分组、性能与保护状态");
 		if (p.hasPermission("arcade.admin") && Bukkit.getPluginManager().isPluginEnabled("arcade")) {
 			page.button(38, FIREWORK_STAR, GOLD, "小游戏管理", () -> run(p, "arcade admin"), "房间、恢复、开关与性能");
-			page.button(42, GOLDEN_HELMET, GOLD, "小游戏中心建设验收", () -> run(p, "admin-menu arcade"), "38 项 · 独立于新年活动验收");
+			page.button(42, GOLDEN_HELMET, GOLD, "小游戏中心建设验收", () -> run(p, "admin-menu arcade"), "92 项 · 独立于新年活动验收");
 		}
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
 			page.button(40, FISHING_ROD, GOLD, "锦鲤活动管理", () -> run(p, "newyear koi admin"), "概率、保底、赐福、编号、放生与统计");

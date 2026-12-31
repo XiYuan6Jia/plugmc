@@ -18,11 +18,19 @@ class GameNightTest {
 		b.change(y -> {
 			y.set(GameNight.ROOT + "published","2026-12-31 15:00");
 			y.set(path,List.of("2026-12-31 22:47","收尾"));
+			y.set(GameNight.ROOT+"guides.builders",null);
+			y.set(GameNight.ROOT+"guides.gourd_guard",null);
+			y.set("posts.arcade-second",null);
+			y.set("routes.guard-room",null);
 		});
 		GameNight.release(b,bundled);
+		GameNight.release(b,bundled);
 		b.reload();
+		assertEquals(2,b.data.getInt(GameNight.ROOT+"revision"));
+		assertNotNull(b.route("guard-room"));
+		assertEquals(4,b.post("arcade-second",false).sections().size());
 		var p = b.post(GameNight.ID,false);
-		assertEquals(3,p.guides().size());
+		assertEquals(5,p.guides().size());
 		assertTrue(GameNight.plan(p.c()).contains("22:47"));
 		long at = Board.parse("2026-12-31 22:47");
 		assertNull(GameNight.due(p,at-1));
