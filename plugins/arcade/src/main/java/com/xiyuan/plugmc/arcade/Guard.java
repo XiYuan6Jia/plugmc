@@ -5,6 +5,10 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.*;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.meta.CrossbowMeta;
+import org.bukkit.util.Vector;
+import com.xiyuan.plugmc.arcade.PumpkinCore.Upgrade;
 import net.kyori.adventure.text.Component;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 import static org.bukkit.Material.*;
@@ -22,7 +26,7 @@ final class Guard implements Game {
 	public Info info(){return new Info("gourd_guard","南瓜保卫战","暮色南瓜镇 · 合作塔防",JACK_O_LANTERN,
 		"参考 Reddev · Gourd Guard，村庄及关卡由本服原创","守住三条路，合力抵挡怪潮与首领",1,4,"2～4",true);}
 	public String reference(){return "https://www.minecraftmaps.com/53096-gourd-guard";}
-	public String[] guide(){return new String[]{"全队共享糖果 · 禁止队伤","右键铜座建塔，右键塔身升级、出售、查看范围","左键近战，右键弩瞄准射击，绿宝石开补给","守住核心直到最后一波，每十波出现首领","阵亡五秒后复活 · 点击查看参考作者"};}
+	public String[] guide(){return new String[]{"全队共享金币 · 禁止队伤","右键铜座建塔，右键塔身升级、出售、查看范围","左键挥剑，右键射弩，远射抬高准星，装填 1.25 秒","右键大南瓜或绿宝石升级团队，受伤用蜂蜜回血","守住核心直到最后一波，每十波出现首领","阵亡五秒后复活 · 点击查看参考作者"};}
 	public Option solo(){return new Option("难度",List.of("普通","轻松","困难"));}
 	public List<Option> options(){return List.of(new Option("模式",List.of("快速 10 波","标准 20 波","完整 40 波")),solo());}
 	public int limitSeconds(){return 7200;}
@@ -31,20 +35,26 @@ final class Guard implements Game {
 	}
 	static final Material[] TOP={TARGET,MAGMA_BLOCK,BLUE_ICE,AMETHYST_BLOCK,OBSIDIAN,EMERALD_BLOCK};
 	static final Particle[] FX={Particle.CRIT,Particle.FLAME,Particle.SNOWFLAKE,Particle.ELECTRIC_SPARK,Particle.EXPLOSION,Particle.HAPPY_VILLAGER};
+	static final int RELOAD = 25;
+	record Bolt(Location pos, Vector velocity, int damage, int expires) {}
 	static class Hero {
+		Bolt bolt;
+		int loadedAt, feedbackUntil;
+		String feedback = "";
 		int respawn,attack,kills,damage,built,weapon=1,boost;
 		Scoreboard old,board;
 		final BattleMix mix = new BattleMix();
 	}
 	static class Gun {
 		final Tower type;
-		int level=1,next,frozen;
+		int level=1,frozen;
+		double next;
 		Gun(Tower type){this.type=type;}
 	}
 	static class Enemy {
 		final Breed breed;
 		final int lane,max;
-		int hp,burn,ice,skill,attack,phase,ward;
+		int hp,burn,ice,skill,attack,phase,ward,flash,labelUntil;
 		double step;
 		LivingEntity mob;
 		Enemy(Breed b,int hp,int lane,double start){
@@ -58,7 +68,9 @@ final class Guard implements Game {
 		final Queue<Breed> waveQueue=new ArrayDeque<>();
 		final BossBar core=BossBar.bossBar(Component.text("南瓜核心"),1,BossBar.Color.YELLOW,BossBar.Overlay.NOTCHED_10);
 		final BossBar boss=BossBar.bossBar(Component.empty(),1,BossBar.Color.PURPLE,BossBar.Overlay.PROGRESS);
-		final int waves,difficulty,max;
+		final PumpkinCore tech = new PumpkinCore();
+		final int waves,difficulty;
+		int max;
 		int hp,candy=260,kills,towerDamage,playerDamage,built,bosses,wave,now,next=400,spawnAt,interval;
 		int startHP,startKills,earned,serial,end,peak;
 		long nanos,maxNanos;
@@ -104,29 +116,100 @@ final class Guard implements Game {
 				ob.setDisplaySlot(org.bukkit.scoreboard.DisplaySlot.SIDEBAR);
 				p.setScoreboard(h.board);
 				p.showBossBar(core);
+				noRegen(p);
 				equip(p,h);
 			});
-			tell("北林、西矿、东农场来袭！右键铜座建塔，团队共享糖果。");
-			tell("左键剑击 · 右键弩射击 · 绿宝石购买与修复 · 指南针就近建塔");
+			tell("北林、西矿、东农场来袭！右键铜座建塔，团队共享金币。");
+			tell("左键剑击 · 右键弩射击 · 指南针就近建塔 · 受伤用蜂蜜回血");
+			tell("右键大南瓜或绿宝石，升级铸币、全塔攻速和核心生命。金币仅当局有效。");
 		}
 		void equip(Player p,Hero h){
 			var inv=p.getInventory();
 			inv.setItem(0,tool(h.weapon==1?IRON_SWORD:h.weapon==2?DIAMOND_SWORD:NETHERITE_SWORD,"巡夜剑 · "+h.weapon+" 阶",1));
-			inv.setItem(1,tool(CROSSBOW,"星火弩 · 右键直射 · "+h.weapon+" 阶",1));
+			equipBow(p,h);
 			inv.setItem(7,tool(COMPASS,"最近的塔基 · 八格内",1));
-			inv.setItem(8,tool(EMERALD,"南瓜镇补给",1));
+			inv.setItem(8,tool(EMERALD,"核心升级与补给",1));
+		}
+		void noRegen(Player p){
+			p.setFoodLevel(17);
+			p.setSaturation(0);
+			p.setExhaustion(0);
+		}
+		void equipBow(Player p,Hero h){
+			var bow=tool(CROSSBOW,"星火弩 · 右键射击 · "+h.weapon+" 阶",1);
+			if(h.loadedAt==0)bow.editMeta(CrossbowMeta.class,m->m.addChargedProjectile(new ItemStack(ARROW)));
+			p.getInventory().setItem(1,bow);
+		}
+		void stopDraw(Player p){
+			if(p.hasActiveItem()&&p.getActiveItem().getType()==CROSSBOW)p.clearActiveItem();
+		}
+		void shoot(Player p,Hero h){
+			if(h.loadedAt!=0)return;
+			Location eye=p.getEyeLocation().subtract(0,.12,0);
+			h.bolt=new Bolt(eye,eye.getDirection().multiply(3.15),12*h.weapon*(h.boost>now?2:1),now+22);
+			h.loadedAt=now+RELOAD;
+			equipBow(p,h);
+			p.setCooldown(CROSSBOW,RELOAD);
+			p.playSound(p,Sound.ITEM_CROSSBOW_SHOOT,.65f,1.1f);
+			w.spawnParticle(Particle.FLAME,eye.clone().add(eye.getDirection()),5,.07,.07,.07,.02);
+			action(p,h);
+		}
+		void reload(Player p,Hero h){
+			int left=h.loadedAt-now;
+			if(left<=0){
+				stopDraw(p);
+				h.loadedAt=0;
+				equipBow(p,h);
+				p.playSound(p,Sound.ITEM_CROSSBOW_LOADING_END,.5f,1.15f);
+				action(p,h);
+			}else if(left==RELOAD-1){
+				if(p.getInventory().getHeldItemSlot()==1)p.startUsingItem(EquipmentSlot.HAND);
+				p.playSound(p,Sound.ITEM_CROSSBOW_LOADING_START,.45f,1);
+			}else if(left==12)p.playSound(p,Sound.ITEM_CROSSBOW_LOADING_MIDDLE,.45f,1);
+		}
+		// Sweep each tick's travel, including empty shots. No vanilla arrows, loot or friendly fire.
+		void fly(Hero h){
+			Bolt b=h.bolt;
+			Location from=b.pos();
+			Vector v=b.velocity();
+			var hit=w.rayTrace(from,v.clone().normalize(),v.length(),FluidCollisionMode.NEVER,true,.16,
+				entity->actors.containsKey(entity.getUniqueId()));
+			Location to=hit==null?from.clone().add(v):hit.getHitPosition().toLocation(w);
+			trail(from.clone(),to,Particle.FLAME);
+			w.spawnParticle(Particle.END_ROD,to,1,0,0,0,0);
+			if(hit!=null){
+				h.bolt=null;
+				if(hit.getHitEntity()!=null)damage(actors.get(hit.getHitEntity().getUniqueId()),b.damage(),h);
+				else w.spawnParticle(Particle.CRIT,to,7,.1,.1,.1,.09);
+			}else if(now>=b.expires()||!inside(to))h.bolt=null;
+			else{
+				from.add(v);
+				v.multiply(.99);
+				v.setY(v.getY()-.05);
+			}
+		}
+		void resetBow(Player p,Hero h){
+			h.bolt=null;
+			if(h.loadedAt!=0){
+				stopDraw(p);
+				p.setCooldown(CROSSBOW,0);
+				h.loadedAt=0;
+			}
 		}
 		public void release(UUID id){
 			Player p=Bukkit.getPlayer(id);
 			Hero h=team.get(id);
 			if(p==null||h==null)return;
+			resetBow(p,h);
 			p.hideBossBar(core);p.hideBossBar(boss);
 			if(h.old!=null&&p.getScoreboard()==h.board)p.setScoreboard(h.old);
 		}
 		public void out(UUID id){team.remove(id);}
 		public boolean down(Player p){
 			if(!ready(p.getUniqueId()))return true;
-			team.get(p.getUniqueId()).respawn=now+100;
+			Hero h=team.get(p.getUniqueId());
+			h.respawn=now+100;
+			resetBow(p,h);
 			p.closeInventory();
 			p.playSound(p,Sound.BLOCK_NOTE_BLOCK_BASS,.75f,.65f);
 			p.setGameMode(GameMode.SPECTATOR);
@@ -141,6 +224,10 @@ final class Guard implements Game {
 		}
 		public boolean interact(Player p,Block b,Material m){
 			if(!ready(p.getUniqueId()))return true;
+			if(m==CROSSBOW){shoot(p,team.get(p.getUniqueId()));return true;}
+			if(b!=null&&Math.abs(b.getX())<=3&&Math.abs(b.getZ())<=3&&b.getY()>=Y&&b.getY()<=89){
+				controls(p,p::closeInventory);return true;
+			}
 			Point site=nearest(b==null?p.getLocation():b.getLocation());
 			if(b!=null&&distance(site,b.getLocation())<4&&b.getY()>=80&&b.getY()<88){menu(p,site);return true;}
 			if(m==COMPASS){
@@ -148,18 +235,8 @@ final class Guard implements Game {
 				if(distance(site,p.getLocation())<=81)menu(p,site);
 				else p.sendMessage("请靠近发光的铜座再试");
 			}else if(m==EMERALD||b!=null&&b.getZ()==16&&Math.abs(b.getX())<=2)controls(p,p::closeInventory);
-			else if(m==CROSSBOW){
-				Hero h=team.get(p.getUniqueId());
-				if(h.attack>now)return true;
-				Location eye=p.getEyeLocation();
-				var hit=w.rayTraceEntities(eye,eye.getDirection(),32,.35,en->actors.containsKey(en.getUniqueId()));
-				if(hit!=null&&hit.getHitEntity()!=null&&p.hasLineOfSight(hit.getHitEntity())){
-					trail(eye,hit.getHitEntity().getLocation().add(0,1,0),Particle.CRIT);
-					hit(p,hit.getHitEntity(),true);
-				}else h.attack=now+8;
-				p.playSound(p,Sound.ENTITY_ARROW_SHOOT,.55f,1);
-			}else if(m==HONEY_BOTTLE){
-				if(p.getHealth()<20){p.playSound(p,Sound.ITEM_HONEY_BOTTLE_DRINK,.55f,1.25f);p.setHealth(Math.min(20,p.getHealth()+10));p.getInventory().setItem(2,null);}
+			else if(m==HONEY_BOTTLE){
+				if(p.getInventory().getHeldItemSlot()==2&&p.getHealth()<20){p.playSound(p,Sound.ITEM_HONEY_BOTTLE_DRINK,.55f,1.25f);p.setHealth(Math.min(20,p.getHealth()+10));p.getInventory().setItem(2,null);}
 			}
 			return true;
 		}
@@ -168,16 +245,16 @@ final class Guard implements Game {
 		public boolean hit(Player p,Entity target,boolean ranged){
 			Hero h=team.get(p.getUniqueId());
 			Enemy e=actors.get(target.getUniqueId());
-			if(!ready(p.getUniqueId())||e==null||h.attack>now||target.getLocation().distanceSquared(p.getLocation())>(ranged?1156:30))return false;
-			if(!ranged&&!p.getInventory().getItemInMainHand().getType().name().endsWith("_SWORD"))return false;
-			h.attack=now+(ranged?14:9);
-			if (!ranged) p.playSound(p,Sound.ENTITY_PLAYER_ATTACK_SWEEP,.45f,1.18f);
-			damage(e,(ranged?12:18)*h.weapon*(h.boost>now?2:1),h);
+			if(ranged||!ready(p.getUniqueId())||e==null||h.attack>now||target.getLocation().distanceSquared(p.getLocation())>30)return false;
+			if(!p.getInventory().getItemInMainHand().getType().name().endsWith("_SWORD"))return false;
+			h.attack=now+9;
+			p.playSound(p,Sound.ENTITY_PLAYER_ATTACK_SWEEP,.45f,1.18f);
+			damage(e,18*h.weapon*(h.boost>now?2:1),h);
 			return true;
 		}
 		boolean buy(Player p,int cost){
 			if(!ready(p.getUniqueId())||p.getWorld()!=w)return false;
-			if(candy<cost){p.sendMessage("团队糖果不足");return false;}
+			if(candy<cost){p.sendMessage("团队金币不足");return false;}
 			candy-=cost;
 			p.playSound(p,Sound.BLOCK_NOTE_BLOCK_PLING,.6f,1.4f);
 			return true;
@@ -186,51 +263,75 @@ final class Guard implements Game {
 			Hero h=team.get(p.getUniqueId());
 			if(!ready(p.getUniqueId()))return;
 			int lv=h.weapon;
-			var v=new Page("补给商人 · 团队糖果 "+candy);
-			if(lv<3)v.button(19,DIAMOND_SWORD,GOLD,"剑与弩升阶 · "+lv*85+" 糖",()->{
+			var v=new Page("核心与补给 · 团队金币 "+candy);
+			if(lv<3)v.button(19,DIAMOND_SWORD,GOLD,"剑与弩升阶 · "+lv*85+" 金币",()->{
 				if(h.weapon==lv&&buy(p,lv*85)){h.weapon++;equip(p,h);}controls(p,back);
 			},"近战 +18 · 远射 +12");
-			v.button(21,HONEY_BOTTLE,YELLOW,"蜂蜜 · 12 糖",()->{
+			v.button(21,HONEY_BOTTLE,YELLOW,"蜂蜜 · 12 金币",()->{
 				if(p.getInventory().getItem(2)==null&&buy(p,12))p.getInventory().setItem(2,tool(HONEY_BOTTLE,"右键恢复 10 生命",1));
 				p.closeInventory();
 			},"最多携带一瓶");
-			v.button(23,JACK_O_LANTERN,GOLD,"修复核心 · 50 糖",()->{
+			v.button(23,JACK_O_LANTERN,GOLD,"修复核心 · 50 金币",()->{
 				if(hp<max&&buy(p,50))hp=Math.min(max,hp+100);
 				controls(p,back);
 			},"恢复 100 点 · "+hp+" / "+max);
-			v.button(25,BLAZE_POWDER,RED,"个人爆发 · 35 糖",()->{
+			v.button(25,BLAZE_POWDER,RED,"个人爆发 · 35 金币",()->{
 				if(h.boost<=now&&buy(p,35))h.boost=now+600;
 				p.closeInventory();
 			},"30 秒双倍伤害 · 不叠加");
+			for(Upgrade key:Upgrade.values()){
+				int level=tech.level(key);
+				boolean full=level==PumpkinCore.LIMIT;
+				Material icon=switch(key){
+					case YIELD->GOLD_INGOT;
+					case SPEED->CLOCK;
+					case HASTE->SPECTRAL_ARROW;
+					case LIFE->GLISTERING_MELON_SLICE;
+				};
+				v.button(28+2*key.ordinal(),icon,full?GREEN:GOLD,key.title+" "+level+"/"+PumpkinCore.LIMIT,()->{
+					if(tech.upgrade(key,level,cost->buy(p,cost))){
+						if(key==Upgrade.LIFE){max+=PumpkinCore.HEALTH;hp+=PumpkinCore.HEALTH;startHP+=PumpkinCore.HEALTH;}
+						tell(p.getName()+" 升级了"+key.title+" · "+key.effect(level+1));
+						w.spawnParticle(Particle.TOTEM_OF_UNDYING,at(0,88,0),32,1,1,1,.1);
+					}
+					controls(p,back);
+				},"全队共享 · "+key.effect(level),full?"已满级":"下一级 · "+key.effect(level+1),
+					full?"本局有效":"升级消耗 "+key.price*(level+1)+" 金币",
+					switch(key){
+						case LIFE->"上限和当前生命同时增加";
+						case HASTE->"所有现有及新建攻击塔生效";
+						default->"核心每 "+tech.seconds()+" 秒产 "+tech.amount()+" 金币";
+					});
+			}
 			v.show(p,back);
 		}
 		void menu(Player p,Point s){
 			Gun g=towers.get(s);
 			int lv=g==null?0:g.level;
-			var v=new Page("防御塔 · 团队糖果 "+candy);
+			var v=new Page("防御塔 · 团队金币 "+candy);
 			java.util.function.BooleanSupplier valid=()->ready(p.getUniqueId())&&distance(s,p.getLocation())<=81
 				&&towers.get(s)==g&&(g==null||lv==g.level);
 			if(g==null)for(Tower type:Tower.values()){
-				v.button(19+type.ordinal(),TOP[type.ordinal()],GOLD,type.title+" · "+type.price+" 糖",()->{
+				v.button(19+type.ordinal(),TOP[type.ordinal()],GOLD,type.title+" · "+type.price+" 金币",()->{
 					if(valid.getAsBoolean()&&buy(p,type.price)){
 						towers.put(s,new Gun(type));built++;team.get(p.getUniqueId()).built++;draw(s);
 					}
 					p.closeInventory();
-				},type.stats(1),type.skill);
+				},type.stats(1,tech),type.skill);
 			}else{
 				var type=g.type;
-				v.button(4,TOP[type.ordinal()],GOLD,type.title+" · Lv."+lv,null,type.stats(lv),type.skill);
-				if(lv<3)v.button(20,ANVIL,GREEN,"升级 · "+type.cost(lv+1)+" 糖",()->{
+				v.button(4,TOP[type.ordinal()],GOLD,type.title+" · Lv."+lv,null,type.stats(lv,tech),type.skill);
+				if(lv<3)v.button(20,ANVIL,GREEN,"升级 · "+type.cost(lv+1)+" 金币",()->{
 					if(valid.getAsBoolean()&&buy(p,type.cost(lv+1))){g.level++;draw(s);}
 					menu(p,s);
-				},type.stats(lv),"升至 "+type.stats(lv+1));
+				},type.stats(lv,tech),"升至 "+type.stats(lv+1,tech));
 				v.button(22,SPYGLASS,AQUA,"查看范围",()->{
 					p.closeInventory();
 					if(!valid.getAsBoolean())return;
 					for(int i=0;i<60;i++)p.spawnParticle(Particle.END_ROD,at(s.x(),81.4,s.z()).add(Math.sin(i*Math.PI/30)*type.reach(lv),0,
 						Math.cos(i*Math.PI/30)*type.reach(lv)),1,0,0,0,0);
 				});
-				v.button(24,RED_DYE,RED,"出售 · 返还 "+type.sell(lv)+" 糖",()->a.ui.confirm(p,"出售团队防御塔",()->{
+				v.button(24,RED_DYE,RED,"出售 · 返还 "+type.sell(lv)+" 金币",()->a.ui.confirm(p,"出售团队防御塔",()->{
 					if(valid.getAsBoolean()){towers.remove(s);candy+=type.sell(lv);draw(s);}
 				},()->menu(p,s)));
 			}
@@ -307,7 +408,27 @@ final class Guard implements Game {
 			if(h==null)towerDamage+=dealt;
 			else{h.damage+=dealt;playerDamage+=dealt;}
 			var l=e.mob.getLocation().add(0,1,0);
-			w.spawnParticle(Particle.CRIT,l,3,.2,.25,.2,.04);
+			if(h!=null){
+				h.feedback=(e.hp==0?"击杀 ":"命中 ")+e.breed.title+" −"+dealt;
+				h.feedbackUntil=now+20;
+				each(p->{
+					if(team.get(p.getUniqueId())!=h)return;
+					p.playSound(p,Sound.ENTITY_ARROW_HIT_PLAYER,.5f,e.hp==0?1.8f:1.15f);
+					action(p,h);
+				});
+			}
+			if(e.flash<=now||h!=null||e.hp==0){
+				e.flash=now+5;
+				e.mob.playHurtAnimation(0);
+				if(e.hp>0){
+					e.labelUntil=now+14;
+					e.mob.customName(Component.text(e.breed.title+" ",GOLD)
+						.append(Component.text("−"+dealt+" ",RED)).append(Component.text(e.hp+" / "+e.max,WHITE)));
+					e.mob.setCustomNameVisible(true);
+				}
+				w.spawnParticle(Particle.DAMAGE_INDICATOR,l,3,.2,.25,.2,.05);
+				w.spawnParticle(Particle.CRIT,l,e.hp==0?12:5,.2,.25,.2,.08);
+			}
 			if(e.hp>0){
 				if(h!=null)cue(Cue.HURT,l,e.mob.getHurtSound(),.43f,1.07f);
 				return;
@@ -322,7 +443,7 @@ final class Guard implements Game {
 			if(e.breed.boss()){
 				bosses++;
 				each(p->p.hideBossBar(boss));
-				tell("击败 "+e.breed.title+" · 全队获得 "+e.breed.sugar+" 糖");
+				tell("击败 "+e.breed.title+" · 全队获得 "+e.breed.sugar+" 金币");
 				sound(Sound.UI_TOAST_CHALLENGE_COMPLETE,1.3f);
 				w.spawnParticle(Particle.FIREWORK,l,35,1,1,1,.12);
 			}
@@ -339,7 +460,8 @@ final class Guard implements Game {
 			Enemy target=null;
 			for(var e:targets)if(e.hp>0&&distance(site,e.mob.getLocation())<=radius*radius){target=e;break;}
 			if(target==null)return;
-			g.next=now+g.type.ticks(g.level);
+			// Carry fractional ticks between shots, without banking idle time.
+			g.next=(now-g.next<2?g.next:now)+tech.interval(g.type.ticks(g.level));
 			int aura=0;
 			Point support=null;
 			for(var pair:towers.entrySet()){
@@ -416,6 +538,11 @@ final class Guard implements Game {
 			if(!e.mob.isValid()){
 				actors.remove(e.mob.getUniqueId());create(e);actors.put(e.mob.getUniqueId(),e);
 			}
+			if(e.labelUntil>0&&now>=e.labelUntil){
+				e.labelUntil=0;
+				e.mob.customName(Component.text(e.breed.title,e.breed.boss()?GOLD:RED));
+				e.mob.setCustomNameVisible(e.breed.boss());
+			}
 			if(now%20==0&&e.burn>now)damage(e,5,null);
 			if(e.hp<=0)return;
 			skill(e);
@@ -481,29 +608,39 @@ final class Guard implements Game {
 			a.getLogger().info("暮色南瓜镇 wave="+wave+" victory="+win+" core="+hp+" kills="+kills+" towers="+built+
 				" boss="+bosses+" towerDamage="+towerDamage+" direct="+playerDamage);
 		}
+		void action(Player p,Hero h){
+			String status=fighting?"剩余 "+(actors.size()+waveQueue.size())+" 只":"准备 "+((next-now+19)/20)+" 秒";
+			if(h.feedbackUntil>now)status=h.feedback;
+			if(h.loadedAt>now){
+				int n=10-(h.loadedAt-now)*10/RELOAD;
+				status+=" · 装填 "+"▰".repeat(n)+"▱".repeat(10-n);
+			}else if(p.getInventory().getHeldItemSlot()==1)status+=" · 弩已就绪";
+			p.sendActionBar(Component.text(end>0?"战斗结束":h.respawn>now?"复活 "+((h.respawn-now+19)/20)+" 秒":
+				status+" · 金币 "+candy+" · 塔 "+towers.size(),h.feedbackUntil>now?GREEN:GOLD));
+		}
 		void hud(){
 			core.name(Component.text("南瓜核心 "+hp+" / "+max+" · 第 "+wave+"/"+waves+" 波"));
 			core.progress((float)hp/max);
 			core.color(hp<=max/4?BossBar.Color.RED:BossBar.Color.YELLOW);
 			each(p->{
 				Hero h=team.get(p.getUniqueId());
-				p.setFoodLevel(20);
+				noRegen(p);
 				if(h.respawn>0&&now>=h.respawn){
 					h.respawn=0;
 					a.sessions.relocate(p,spawn(p.getUniqueId()));
 					p.setGameMode(GameMode.SURVIVAL);
 					p.playSound(p,Sound.BLOCK_BEACON_ACTIVATE,.55f,1.4f);
+					equipBow(p,h);
 					p.setHealth(20);
 				}
-				if(end==0&&h.respawn==0&&now%40==0&&p.getHealth()<20)p.setHealth(Math.min(20,p.getHealth()+1));
-				p.sendActionBar(Component.text(h.respawn>now?"复活 "+((h.respawn-now+19)/20)+" 秒":
-					(end>0?"战斗结束":fighting?"剩余 "+(actors.size()+waveQueue.size())+" 只":"准备 "+((next-now+19)/20)+" 秒")
-					+" · 糖果 "+candy+" · 防御塔 "+towers.size(),GOLD));
+				action(p,h);
 				if(now%20==0&&p.getScoreboard()==h.board){
 					var ob=h.board.getObjective("harvest");
 					ob.getScore("波次").setScore(wave);
 					ob.getScore("核心").setScore(hp);
-					ob.getScore("糖果").setScore(candy);
+					ob.getScore("金币").setScore(candy);
+					ob.getScore("每次产金").setScore(tech.amount());
+					ob.getScore("产金间隔(秒)").setScore(tech.seconds());
 					ob.getScore("我的击杀").setScore(h.kills);
 					ob.getScore("我的伤害").setScore(h.damage);
 				}
@@ -511,6 +648,14 @@ final class Guard implements Game {
 		}
 		public void tick(int tick){
 			now=tick;
+			if(end==0)each(p->{
+				Hero h=team.get(p.getUniqueId());
+				if(h.bolt!=null)fly(h);
+				if(h.loadedAt>0){
+					reload(p,h);
+					if(now%2==0&&now%10!=0&&h.loadedAt>0)action(p,h);
+				}
+			});
 			if(now%2!=0)return;
 			long before=System.nanoTime();
 			if(end>0){
@@ -520,6 +665,11 @@ final class Guard implements Game {
 				}
 				if(now>=end)team.keySet().forEach(id->ranks.put(id,victory?1:0));
 			}else{
+				int coins=tech.pay(now);
+				if(coins>0){
+					earn(coins);
+					w.spawnParticle(Particle.WAX_OFF,at(0,88,0),14,1.6,.6,1.6,.04);
+				}
 				if(!fighting && next>now && next-now<=60 && (next-now)%20==0)
 					each(p->Rooms.countdown(p,(next-now)/20));
 				if(!fighting&&now>=next)startWave();
@@ -538,7 +688,7 @@ final class Guard implements Game {
 						towers.forEach((s,g)->fire(s,g,targets));
 						if(waveQueue.isEmpty()&&actors.isEmpty()){
 							earn(35+wave);
-							tell("第 "+wave+" 波守住 · 击杀 "+(kills-startKills)+" · 获得 "+earned+" 糖 · 核心净损失 "+Math.max(0,startHP-hp));
+							tell("第 "+wave+" 波守住 · 击杀 "+(kills-startKills)+" · 获得 "+earned+" 金币 · 核心净损失 "+Math.max(0,startHP-hp));
 							fighting=false;
 							if(wave==waves)finish(true);
 							else {sound(Sound.BLOCK_NOTE_BLOCK_BELL,1.28f);next=now+400;tell("20 秒后下一波，抓紧补给");}

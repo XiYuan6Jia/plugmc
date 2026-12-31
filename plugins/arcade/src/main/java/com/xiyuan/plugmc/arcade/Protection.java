@@ -140,6 +140,11 @@ final class Protection implements Listener {
 	@EventHandler public void recipe(PlayerRecipeDiscoverEvent e) { if (locked(e.getPlayer())) e.setCancelled(true); }
 	@EventHandler public void exp(PlayerExpChangeEvent e) { if (locked(e.getPlayer())) e.setAmount(0); }
 	@EventHandler public void drop(PlayerDropItemEvent e) { if (locked(e.getPlayer())) e.setCancelled(true); }
+	@EventHandler public void regenerate(EntityRegainHealthEvent e) {
+		if (e.getEntity() instanceof Player p && round(p) instanceof Guard.Watch
+				&& (e.getRegainReason() == EntityRegainHealthEvent.RegainReason.SATIATED
+				|| e.getRegainReason() == EntityRegainHealthEvent.RegainReason.REGEN)) e.setCancelled(true);
+	}
 	@EventHandler public void pickup(EntityPickupItemEvent e) {
 		if (e.getEntity() instanceof Player p && locked(p)) e.setCancelled(true);
 	}
@@ -149,6 +154,9 @@ final class Protection implements Listener {
 		e.setCancelled(true);
 		if (round(p)!=null && e.getRightClicked() instanceof org.bukkit.entity.Villager && e.getHand()==org.bukkit.inventory.EquipmentSlot.HAND)
 			round(p).controls(p,p::closeInventory);
+		else if (round(p) instanceof Guard.Watch watch && e.getHand()==org.bukkit.inventory.EquipmentSlot.HAND
+				&& p.getInventory().getItemInMainHand().getType()==CROSSBOW)
+			watch.interact(p,null,CROSSBOW);
 	}
 	@EventHandler public void use(PlayerInteractEvent e) {
 		if (!locked(e.getPlayer())) return;

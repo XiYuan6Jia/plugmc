@@ -39,7 +39,7 @@ final class Defence {
 		int ticks(int lv){return interval-2*(lv-1);}
 		int cost(int lv){return price*lv;}
 		int sell(int lv){return price*lv*(lv+1)/4;}
-		String stats(int lv){return (this==AURA?"增伤 "+15*lv+"%":"伤害 "+power(lv)+" · 间隔 "+ticks(lv)/20.0+"秒")+" · 范围 "+reach(lv);}
+		String stats(int lv, PumpkinCore core){return (this==AURA?"增伤 "+15*lv+"%":"伤害 "+power(lv)+" · 间隔 "+String.format(Locale.ROOT,"%.2f",core.interval(ticks(lv))/20)+"秒")+" · 范围 "+reach(lv);}
 	}
 	static List<Breed> wave(int no,int players){
 		var pool=Arrays.stream(Breed.values()).filter(b->b.first>0&&!b.boss()&&b.first<=no).toList();
