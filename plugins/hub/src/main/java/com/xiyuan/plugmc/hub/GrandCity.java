@@ -142,7 +142,8 @@ final class GrandCity {
 		PLAZA("灯市", 0, 8, 180), PALACE("承天殿", 0, -57, 180),
 		MARKET("西市商街", -77, -4, 180), GAMES("游艺楼", 77, -4, 180),
 		GARDEN("花桥", 53, 42, 0), BELL_TOWER("钟阁", 0, 39, 0), OVERLOOK("登楼", 0, 41, 180),
-		RIDDLE("入口谜灯", -14, 6, 90), WEST_LAMP("西市谜灯", -42, 6, 90), BRIDGE_LAMP("桥头谜灯", -50, 42, 0);
+		RIDDLE("入口谜灯", -14, 6, 90), WEST_LAMP("西市谜灯", -42, 6, 90), BRIDGE_LAMP("桥头谜灯", -50, 42, 0),
+		FORTUNE("茶楼签筒", 55, 14, 0);
 
 		int height() {
 			return this == OVERLOOK ? 22 : 0;

@@ -26,15 +26,18 @@ final class FestivalSpots implements Listener {
 	private static final List<Spot> SPOTS = List.of(
 		new Spot("riddle", "入口谜灯", -16.5, 6.5),
 		new Spot("riddle", "西市谜灯", -44.5, 6.5),
-		new Spot("riddle", "桥头谜灯", -49.5, 44.35)
+		new Spot("riddle", "桥头谜灯", -49.5, 44.35),
+		new Spot("fortune", "梅影签筒", 55.5, 16.5)
 	);
 	private final Map<Spot,List<Entity>> groups = new LinkedHashMap<>();
 	private final FestivalTokens tokens;
 	private final Riddles riddles;
+	private final Fortunes fortunes;
 
 	FestivalSpots(NewYearPlugin plugin, FestivalTokens tokens) {
 		this.tokens = tokens;
 		riddles = new Riddles(tokens, this);
+		fortunes = new Fortunes(tokens, this);
 		Bukkit.getPluginManager().registerEvents(this, plugin);
 		Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 10, 40);
 	}
@@ -56,6 +59,10 @@ final class FestivalSpots implements Listener {
 	}
 
 	void travel(Player p, String game) {
+		if (game.equals("fortune") && (!tokens.open() || Fortunes.received(tokens.history(p.getUniqueId()), EventJournal.day(FestivalClock.now())) != null)) {
+			fortunes.open(p);
+			return;
+		}
 		if (!tokens.open()) { p.sendMessage("活动未开放。"); return; }
 		for (var s : SPOTS) if (s.game.equals(game) && s.near(p)) {
 			activate(p, s);
@@ -68,6 +75,7 @@ final class FestivalSpots implements Listener {
 		if (!spot.near(p) || !tokens.open()) return;
 		switch (spot.game) {
 			case "riddle" -> riddles.open(p);
+			case "fortune" -> fortunes.open(p);
 		}
 	}
 
@@ -120,6 +128,16 @@ final class FestivalSpots implements Listener {
 	}
 
 	private static void decorate(Spot s, World w, List<Entity> list) {
+		if (s.game.equals("fortune")) {
+			block(list, s.at(w, 65), DARK_OAK_PLANKS, .72f, .8f, .72f);
+			block(list, s.at(w, 65.8), GOLD_BLOCK, .86f, .08f, .86f);
+			block(list, s.at(w, 65.88), RED_CONCRETE, .56f, .58f, .56f);
+			block(list, s.at(w, 66.46), GOLD_BLOCK, .6f, .07f, .6f);
+			for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+				block(list, s.at(w, 66.53).add(i * .14, 0, j * .14), BAMBOO_PLANKS, .09f, .35f + .07f * (i - j), .09f);
+			label(list, s.at(w, 67.3), "✦ 梅影签筒 · 右键抽签");
+			return;
+		}
 		block(list, s.at(w, 65.5), RED_NETHER_BRICKS, .12f, .56f, .12f);
 		block(list, s.at(w, 65.94), GOLD_BLOCK, .45f, .12f, .45f);
 		block(list, s.at(w, 66.06), RED_CONCRETE, .72f, .78f, .72f);

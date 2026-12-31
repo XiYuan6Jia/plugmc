@@ -50,6 +50,9 @@ record FestivalSettings(long start, long end, int cooldown, Map<String, Festival
 			if (r == null || r.min() < 1 || r.period() != Period.DAILY || r.limit() > Riddles.BANK.size())
 				throw new IllegalArgumentException("请检查每日奖励 " + id);
 		}
+		var fortune = rewards.get("fortune");
+		if (fortune == null || fortune.min() <= 0 || fortune.period() != Period.DAILY || fortune.limit() != 1)
+			throw new IllegalArgumentException("抽签须设为每日一次");
 		var goods = new LinkedHashMap<String, FestivalGoods>();
 		for (String id : y.getConfigurationSection("products").getKeys(false)) {
 			var c = y.getConfigurationSection("products." + id);

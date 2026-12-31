@@ -189,6 +189,13 @@ final class FestivalTokens implements EventTokenService, Listener {
 			milestone(p, TOUR, "all");
 	}
 
+	Result paper(Player p, Entry reward) {
+		var slip = Fortunes.saved(reward);
+		if (slip == null || journal.get(reward.number()) != reward || !p.getUniqueId().equals(reward.player())
+			|| reward.action() != REWARD || !"fortune".equals(reward.source())) return fail("尚未抽取这张签。");
+		return apply(p, KEEPSAKE, "fortune", "tea", 0, reward.reference(), slip.paper(EventJournal.day(reward.time())));
+	}
+
 	Result sample(Player admin, FestivalGoods product) {
 		if (!admin.hasPermission("newyear.admin") || !product.collectible()) return fail("不可领取样品。");
 		return apply(admin, SAMPLE, product.id(), product.shop(), 0, UUID.randomUUID().toString(), product);

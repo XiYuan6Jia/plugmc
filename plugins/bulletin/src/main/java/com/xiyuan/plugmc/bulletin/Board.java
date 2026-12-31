@@ -125,7 +125,7 @@ final class Board {
 		String id = g.getString("route", "");
 		var route = route(id);
 		if (route == null || !route.available()) return PAUSED;
-		if (post.festival() && Set.of("shop","coins","progress","snow","music","riddle").contains(id)
+		if (post.festival() && Set.of("shop","coins","progress","snow","music","fortune","riddle").contains(id)
 			&& (!post.linked() || !FestivalLink.available(id))) return PAUSED;
 		return LIVE;
 	}
@@ -193,7 +193,7 @@ final class Board {
 			for (String path : List.of(guide, update)) {
 				var src = Objects.requireNonNull(bundled.getConfigurationSection(path));
 				src.getValues(true).forEach((k,v) -> {
-					if (v instanceof ConfigurationSection) return;
+					if (v instanceof ConfigurationSection || k.startsWith("replaces-")) return;
 					String field = path + "." + k;
 					if (k.equals("status") || !y.contains(field) || Objects.equals(y.getString(field), src.getString("replaces-" + k, null)))
 						y.set(field, v);

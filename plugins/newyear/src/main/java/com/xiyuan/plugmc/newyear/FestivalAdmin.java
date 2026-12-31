@@ -169,7 +169,7 @@ final class FestivalAdmin {
 		int slot = 9;
 		for (var e : entries.stream().skip(offset).limit(36).toList()) {
 			String action = switch (e.action()) {
-				case REWARD -> "领奖"; case ISSUE -> "发放"; case DEBIT -> "扣款"; case REFUND -> "返还";
+				case KEEPSAKE -> "签纸"; case REWARD -> "领奖"; case ISSUE -> "发放"; case DEBIT -> "扣款"; case REFUND -> "返还";
 				case PURCHASE -> "兑换"; case RESET -> "重置"; case SAMPLE -> "样品"; case VISIT -> "逛店";
 				case TOUR -> "逛遍四店"; case FIRST_THROW -> "首次投掷"; case FIRST_USE -> "首次使用";
 				case EXPERIENCE -> "体验";

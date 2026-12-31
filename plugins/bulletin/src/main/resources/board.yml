@@ -4,6 +4,7 @@ before-minutes: 60
 ending-minutes: 120
 # 仅运行此表登记的玩家命令。每行是 [插件名, 命令, 按钮标题]。
 routes:
+  fortune: ["newyear","newyear fortune","前往茶楼或回看"]
   riddle: ["newyear","newyear riddle","前往入口谜灯"]
   flowers: ["newyear","newyear shop flowers","迎春花市"]
   tea: ["newyear","newyear shop tea","梅影茶楼"]
@@ -36,7 +37,7 @@ posts:
     start: '2026-12-31 00:00'
     end: '2027-01-02 00:00'
     use-festival-time: true
-    revision: 2
+    revision: 3
     pin: true
     priority: 100
     guides:
@@ -159,8 +160,15 @@ posts:
       fortune:
         title: '新年抽签'
         icon: BAMBOO
-        intro: '计划在抽签亭抽取新年签文，留一张纪念签纸。'
-        status: '即将开放'
+        intro: '梅影茶楼里有八种祝福，每天抽取一张，留一张纪念签纸。'
+        status: '正在开放'
+        location: '梅影茶楼 · 金边签筒'
+        steps: '第一次点前往，原地等待进城。|右键签筒，点摇一摇。背包满可整理后重试。|再点签文收下纪念签纸。当天从这里可直接回看，往日签可到茶楼查看。'
+        reward: '{fortune_reward}'
+        limit: '{fortune_limit}'
+        after: '签纸与通宝永久保留，休市后可从新年菜单回看电子签。'
+        route: fortune
+        replaces-intro: '计划在抽签亭抽取新年签文，留一张纪念签纸。'
       wish:
         title: '新年许愿树'
         icon: CHERRY_SAPLING
@@ -219,3 +227,13 @@ posts:
     sections:
       活动更新: |-
         点前往，读秒时不要移动。右键红色小灯，读中间的谜面并选四个答案之一。答错可看提示或换题，背包满时整理后再答。点去兑换，把通宝换成纪念品或雪球。
+  winter-fortune:
+    title: '茶楼来了一筒新年签'
+    type: update
+    summary: '每天收下一句祝福，一张签纸。通宝随抽签到账，签纸可以稍后领取。'
+    state: live
+    revision: 1
+    links: [fortune, shop]
+    sections:
+      活动更新: |-
+        第一次点前往，原地等待进城。右键签筒，点摇一摇。背包满可整理后重试。再点签文收下纪念签纸。当天从这里可直接回看，往日签可到茶楼查看。

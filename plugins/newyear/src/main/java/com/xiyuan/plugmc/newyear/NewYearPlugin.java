@@ -104,6 +104,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		player.sendMessage(Component.text("岁华灯市  ✦  北京时间元旦零点，朝北仰望", GOLD)
 			.append(Component.newline()).append(link("主城灯市", "hub")).append(link("星际巨构", "mega"))
 			.append(link("烟花预演／回放", "newyear preview"))
+			.append(link("新年抽签", "newyear fortune"))
 			.append(link("猜灯谜", "newyear riddle"))
 			.append(link("主城音乐", "newyear music"))
 			.append(link("活动摊 · 纪念品", "newyear shop"))
@@ -194,7 +195,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			}
 		} else if (sender instanceof Player p) {
 			switch (action) {
-				case "riddle" -> {
+				case "fortune", "riddle" -> {
 					if (spots != null) spots.travel(p, action);
 					else p.sendMessage("灯市暂不可用。");
 				}

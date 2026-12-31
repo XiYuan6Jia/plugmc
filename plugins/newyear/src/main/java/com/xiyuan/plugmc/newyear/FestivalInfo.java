@@ -55,6 +55,10 @@ public final class FestivalInfo {
 			+ " / " + SHOPS.size() + " 家 · 已兑换 " + items.stream().filter(g -> owned.contains(g.id())).count() + " / " + items.size() + " 款藏品";
 		String wallet = "背包 " + tokens.balance(p) + " 枚 · 参与礼已领 " + received + " 次 · "
 			+ (visit.period() == Period.DAILY ? "今日" : "本期") + "逛店礼 " + gifts + (visit.period() == Period.UNLIMITED ? " 次" : " / " + (visit.limit() * SHOPS.size()));
+		var fortune = cfg.rewards().get("fortune");
+		values.put("fortune", Fortunes.progress(Fortunes.received(history, EventJournal.day(FestivalClock.now()))));
+		values.put("fortune_reward", "新年签与 " + fortune.amount() + " 枚岁华通宝，签纸可另领一张。");
+		values.put("fortune_limit", limit(fortune.period(), fortune.limit()));
 		var riddle = cfg.rewards().get("riddle");
 		values.put("riddle", "今日已答对 " + tokens.purchased(id, REWARD, "riddle", riddle.period()) + "/" + riddle.limit() + " 题");
 		values.put("riddle_reward", "每答对一题获得 " + riddle.amount() + " 枚岁华通宝，答错可以再试。");
