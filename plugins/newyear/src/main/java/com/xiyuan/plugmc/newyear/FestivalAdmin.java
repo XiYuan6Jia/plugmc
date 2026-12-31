@@ -83,6 +83,7 @@ final class FestivalAdmin {
 			page.button(28 + i * 2, BARREL, GOLD, title(shop), () -> { p.closeInventory(); p.performCommand("newyear shop " + shop); },
 				lines.toArray(String[]::new));
 		}
+		if (tokens.koi!=null) page.button(22, FISHING_ROD, AQUA, "锦鲤活动管理", ()->tokens.koi.menu.admin.home(p));
 		page.button(39, COMPARATOR, GREEN, "流水自检", () -> command(p, new String[]{"admin", "check"}));
 		page.button(41, REPEATER, YELLOW, "重载 festival.yml", () -> {
 			command(p, new String[]{"admin", "reload"});
@@ -172,7 +173,7 @@ final class FestivalAdmin {
 				case KEEPSAKE -> "签纸"; case REWARD -> "领奖"; case ISSUE -> "发放"; case DEBIT -> "扣款"; case REFUND -> "返还";
 				case PURCHASE -> "兑换"; case RESET -> "重置"; case SAMPLE -> "样品"; case VISIT -> "逛店";
 				case TOUR -> "逛遍四店"; case FIRST_THROW -> "首次投掷"; case FIRST_USE -> "首次使用";
-				case EXPERIENCE -> "体验";
+				case EXPERIENCE -> "体验"; case ANGLING -> "垂钓"; case RELEASE -> "放生"; case ROD -> "领竿";
 			};
 			var g = tokens.settings.goods().get(e.source());
 			page.button(slot++, PAPER, e.amount() < 0 ? YELLOW : AQUA, "#" + e.number() + " · " + e.name() + " · " + action,

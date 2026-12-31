@@ -22,6 +22,13 @@ final class FestivalTitles implements Listener {
 	enum Badge {
 		MARKET("灯市常客", "逛遍四家活动商店", Material.BARREL),
 		SCHOLAR("灯谜才子", "北京时间单日答对十道不同灯谜", Material.LANTERN),
+		ANGLER("初尝渔乐", "首次钓到锦鲤", Material.FISHING_ROD),
+		PLENTY("年年有余", "累计钓到十条锦鲤", Material.SALMON),
+		SEASONS("四季有福", "亲手钓齐四池基础锦鲤", Material.CHERRY_LEAVES),
+		SHIMMER("流光溢彩", "钓到任意流光锦鲤", Material.GLOW_INK_SAC),
+		DRAGON("鱼跃龙门", "钓到岁华龙锦", Material.DRAGON_HEAD),
+		CHOSEN("天选锦鲤", "钓到天命锦鲤", Material.NETHER_STAR),
+		FISHER("岁华渔翁", "完成一百次有效垂钓", Material.BAMBOO),
 		WATCH("守岁人", "2027 年元旦零点正式在线", Material.CLOCK);
 
 		final String label, condition;
@@ -46,7 +53,19 @@ final class FestivalTitles implements Listener {
 	static Map<Badge, Proof> evidence(List<Entry> history, boolean present) {
 		var earned = new EnumMap<Badge, Proof>(Badge.class);
 		Map<Long,Set<String>> days = new HashMap<>();
+		KoiLog log = new KoiLog();
 		for (Entry e : history) {
+			if (e.action() == ANGLING) {
+				log.add(e);
+				var proof = new Proof(e.time(),"锦鲤迎春 #" + e.number());
+				if (log.koi >= 1) earned.putIfAbsent(Badge.ANGLER,proof);
+				if (log.koi >= 10) earned.putIfAbsent(Badge.PLENTY,proof);
+				if (log.bases() == 4) earned.putIfAbsent(Badge.SEASONS,proof);
+				if (log.found.contains(e.shop()+"4")) earned.putIfAbsent(Badge.SHIMMER,proof);
+				if (log.found.contains("5")) earned.putIfAbsent(Badge.DRAGON,proof);
+				if (log.found.contains("6")) earned.putIfAbsent(Badge.CHOSEN,proof);
+				if (log.casts >= 100) earned.putIfAbsent(Badge.FISHER,proof);
+			}
 			if (e.action() == TOUR && "all".equals(e.source()))
 				earned.putIfAbsent(Badge.MARKET, new Proof(e.time(), "四店足迹 #" + e.number()));
 			if (e.action() != REWARD || !e.source().equals("riddle") || e.amount() <= 0) continue;
@@ -117,7 +136,7 @@ final class FestivalTitles implements Listener {
 	@EventHandler
 	public void earned(FestivalActionEvent event) {
 		var e = event.entry();
-		if (!tokens.currency().equals(event.currency()) || !(e.action() == TOUR || e.action() == REWARD && e.source().equals("riddle"))) return;
+		if (!tokens.currency().equals(event.currency()) || !(e.action() == ANGLING || e.action() == TOUR || e.action() == REWARD && e.source().equals("riddle"))) return;
 		var player = Bukkit.getPlayer(e.player());
 		if (player != null) sync(player);
 	}
@@ -147,13 +166,13 @@ final class FestivalTitles implements Listener {
 		for (var badge : Badge.values()) {
 			boolean owned = badge.owned(p);
 			var data = p.getPersistentDataContainer();
-			page.button(20 + 2 * badge.ordinal(), owned ? badge.icon : Material.GRAY_DYE,
+			page.button(11 + badge.ordinal() / 5 * 18 + badge.ordinal() % 5, owned ? badge.icon : Material.GRAY_DYE,
 				owned ? GREEN : GRAY, badge.label + (badge == current ? " · 佩戴中" : owned ? " · 点击佩戴" : " · 未解锁"),
 				owned ? () -> wear(p, badge) : null, badge.condition,
 				owned ? "解锁 " + FestivalSettings.time(data.get(badge.field("at"), LONG)) : "条件达成后自动收藏",
 				owned ? data.getOrDefault(badge.field("source"), STRING, "岁华灯市") : "管理发币、样品和预演不计入");
 		}
-		page.button(40, Material.SHEARS, AQUA, "卸下称号", () -> wear(p, null), "保留所有收藏");
+		page.button(49, Material.SHEARS, AQUA, "卸下称号", () -> wear(p, null), "保留所有收藏");
 		page.show(() -> FestivalSpots.run(p, Bukkit.getPluginManager().isPluginEnabled("server-menu") ? "menu" : "newyear"));
 	}
 }

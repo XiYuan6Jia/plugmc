@@ -52,7 +52,23 @@ enum Review {
 	MIDNIGHT(RED_BUNDLE, "零点红包安排", "核对时间和守岁记录，元旦后手动领取，预演不发", "newyear midnight"),
 	TITLES(NAME_TAG, "我的称号", "核对补认、单选佩戴、公开聊天展示和卸下", "newyear titles"),
 	PHOTO(PAINTING, "合影打卡", "现场自愿倒数三秒，离场取消，重拍不重复领", "newyear photo"),
-	WISH(CHERRY_SAPLING, "新年许愿树", "树下私密录入、回看、更改、删除，复写不重领", "newyear wish");
+	WISH(CHERRY_SAPLING, "新年许愿树", "树下私密录入、回看、更改、删除，复写不重领", "newyear wish"),
+
+	KOI_SPRING(CHERRY_SAPLING, "东南 · 迎春池", "看樱色灯、游鱼和垂钓游客，右键牌匾", "hub visit spring"),
+	KOI_GOLD(GOLD_INGOT, "西南 · 聚宝池", "检查暖金灯与黄金锦鲤，谜灯保持原位", "hub visit golden"),
+	KOI_MOON(AMETHYST_SHARD, "东北 · 映月池", "检查月色灯、桥面与钓鱼人偶", "hub visit moon"),
+	KOI_JADE(EMERALD, "西北 · 纳福池", "检查翠色灯、游鱼和人偶去重", "hub visit jade"),
+	KOI_ROD(FISHING_ROD, "迎春钓竿", "免费领竿，空竿、换手、离池后不计数", "newyear koi"),
+	KOI_ODDS(PAPER, "锦鲤概率", "检查七档权重与普通小鱼、福笺、莲瓣", "newyear koi help"),
+	KOI_PITY(CLOCK, "首条与四池保底", "换池重登保留进度，提前收竿不推进", "newyear koi"),
+	KOI_ITEM(TROPICAL_FISH, "锦鲤纪念信息", "核对首藏、尺寸、时间、编号和 TEST 样品", "newyear koi admin"),
+	KOI_RETURN(LILY_PAD, "放生祈福", "史诗再次确认，四池共享额度，不足保留原鱼", "newyear koi release"),
+	KOI_BOOK(WRITABLE_BOOK, "十种锦鲤图鉴", "只认亲钓，放生或赠送不影响进度", "newyear koi book"),
+	KOI_RANK(GOLDEN_HELMET, "五项锦鲤排行", "核对体长、重量、总数、图鉴和放生", "newyear koi rank"),
+	KOI_TITLES(NAME_TAG, "锦鲤永久称号", "七项解锁条件、佩戴、重登与卸下", "newyear titles"),
+	KOI_BLESS(GLOW_INK_SAC, "赐福时刻", "核对北京时间、概率与纪念题记，不提前触发", "newyear koi help"),
+	KOI_LEDGER(COMPARATOR, "放生与经济隔离", "核对编号、通宝与蓝湾渔业无额外营收", "newyear admin check"),
+	KOI_ARCHIVE(ENDER_CHEST, "休市后收藏", "图鉴与纪念物永久保留，停止垂钓与兑换", "newyear koi history");
 
 	final Material icon;
 	final String title, hint, command;

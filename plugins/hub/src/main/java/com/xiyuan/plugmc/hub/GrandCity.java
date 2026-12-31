@@ -33,12 +33,14 @@ final class GrandCity {
 	private final World world;
 	private final int floor;
 	private final FestivalCrowd crowd;
+	private final KoiGarden garden;
 
 	GrandCity(HubPlugin plugin) {
 		this.plugin = plugin;
 		world = plugin.hubWorld().world();
 		floor = plugin.settings().floorY();
 		crowd = new FestivalCrowd(world, floor);
+		garden = new KoiGarden(plugin, world);
 	}
 
 	boolean install() {
@@ -129,12 +131,14 @@ final class GrandCity {
 	}
 
 	void start() {
+		garden.start();
 		plugin.getServer().getPluginManager().registerEvents(crowd, plugin);
 		plugin.getServer().getScheduler().runTaskTimer(plugin, crowd::tick, 30, 40);
 		plugin.getServer().getScheduler().runTaskTimer(plugin, crowd::animate, 32, 2);
 	}
 
 	void stop() {
+		garden.close();
 		crowd.clear();
 	}
 
@@ -145,7 +149,12 @@ final class GrandCity {
 		RIDDLE("入口谜灯", -14, 6, 90), WEST_LAMP("西市谜灯", -42, 6, 90), BRIDGE_LAMP("桥头谜灯", -50, 42, 0),
 		FORTUNE("茶楼签筒", 55, 14, 0),
 		PHOTO("合影区", 7, 33, 180),
-		WISH("许愿树", -31, 35, 0);
+		WISH("许愿树", -31, 35, 0),
+		SPRING(KoiPond.SPRING), GOLDEN(KoiPond.GOLDEN), MOON(KoiPond.MOON), JADE(KoiPond.JADE);
+
+		Stop(KoiPond pond) {
+			this(pond.title, pond.x, pond.bank() - Integer.signum(pond.z) * 2, pond.z > 0 ? 0 : 180);
+		}
 
 		int height() {
 			return this == OVERLOOK ? 22 : 0;
@@ -214,6 +223,7 @@ final class GrandCity {
 		}
 		lines.add((pass == Stop.values().length ? "&a✔ " : "&c✘ ") + "城内落脚点 " + pass + "/" + Stop.values().length);
 		lines.add(crowd.check());
+		lines.add(garden.status());
 		return lines;
 	}
 

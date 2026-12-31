@@ -19,7 +19,7 @@ final class FestivalLink {
 
 	static boolean available(String route) {
 		var info = api();
-		return info != null && (!"music".equals(route) || info.musicAvailable());
+		return info != null && (!"koi".equals(route) || info.koiAvailable()) && (!"music".equals(route) || info.musicAvailable());
 	}
 
 	static Map<String, String> details(Player p) {

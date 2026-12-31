@@ -47,6 +47,10 @@ final class EventJournal {
 
 	Collection<Entry> all() { return Collections.unmodifiableCollection(entries.values()); }
 	Entry get(long number) { return entries.get(number); }
+	boolean reserved(String ref) {
+		return java.util.stream.Stream.concat(entries.values().stream(), pending.values().stream())
+			.anyMatch(e -> e.action() == RELEASE && ref.equals(e.reference()));
+	}
 	int unsettled() { return pending.size(); }
 	long next() { return last + 1; }
 
@@ -141,7 +145,7 @@ final class EventJournal {
 		Set<Long> refunds = new HashSet<>();
 		for (Entry e : all()) {
 			boolean valid = switch (e.action()) {
-				case ISSUE, REWARD -> e.amount() > 0;
+				case ISSUE, REWARD, RELEASE -> e.amount() > 0;
 				case DEBIT, PURCHASE -> e.amount() < 0;
 				case REFUND -> {
 					long order = Long.parseLong(e.reference());

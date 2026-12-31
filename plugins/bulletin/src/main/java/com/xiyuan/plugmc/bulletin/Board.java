@@ -125,7 +125,7 @@ final class Board {
 		String id = g.getString("route", "");
 		var route = route(id);
 		if (route == null || !route.available()) return PAUSED;
-		if (post.festival() && Set.of("shop","coins","progress","snow","music","wish","photo","titles","midnight","fortune","riddle").contains(id)
+		if (post.festival() && Set.of("shop","coins","progress","snow","music","koi","wish","photo","titles","midnight","fortune","riddle").contains(id)
 			&& (!post.linked() || !FestivalLink.available(id))) return PAUSED;
 		return LIVE;
 	}
@@ -185,7 +185,8 @@ final class Board {
 		change(y -> {
 			int rev = y.getInt(event + ".revision");
 			String history = "history.suihua-2027.v" + rev;
-			if (!SOON.equals(y.getString(guide + ".status")) || y.contains(update) || y.contains(history)
+			boolean newKoiGuide = id.equals("koi") && !y.contains(guide);
+			if ((!newKoiGuide && !SOON.equals(y.getString(guide + ".status"))) || y.contains(update) || y.contains(history)
 				|| y.contains("drafts.winter-" + id) || y.contains(route) && !y.getStringList(route).equals(bundled.getStringList(route)))
 				throw new IllegalArgumentException("运营内容冲突，请人工核对");
 			copy(y, event, history);

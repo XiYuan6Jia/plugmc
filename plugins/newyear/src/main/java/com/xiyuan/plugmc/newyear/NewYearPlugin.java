@@ -56,6 +56,15 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			spots = new FestivalSpots(this, tokens);
 			titles = new FestivalTitles(this, tokens, midnight);
 			getLogger().info(shop.status());
+			try {
+				if (Bukkit.getPluginManager().isPluginEnabled("hub") && hub!=null
+					&& hub.getPersistentDataContainer().has(new NamespacedKey("hub","grand_city"))) {
+					tokens.koi = new KoiFestival(this,tokens);
+					getLogger().info(tokens.koi.check());
+				}
+			} catch (Exception | LinkageError ex) {
+				getLogger().log(Level.SEVERE,"锦鲤池停用，请检查 koi.yml 及主城版本",ex);
+			}
 		} catch (Exception ex) {
 			getLogger().log(Level.SEVERE, "活动摊停用，请检查 festival.yml 和流水文件", ex);
 		}
@@ -82,6 +91,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	@Override
 	public void onDisable() {
 		if (midnight != null) midnight.poll();
+		if (tokens!=null && tokens.koi!=null) { tokens.koi.fishing.close(); tokens.koi.garden.close(); }
 		if (spots != null) spots.close();
 		if (music != null) music.close();
 		if (gala != null) gala.stop();
@@ -113,6 +123,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		player.sendMessage(Component.text("岁华灯市  ✦  北京时间元旦零点，朝北仰望", GOLD)
 			.append(Component.newline()).append(link("主城灯市", "hub")).append(link("星际巨构", "mega"))
 			.append(link("烟花预演／回放", "newyear preview"))
+			.append(link("锦鲤迎春", "newyear koi")).append(link("锦鲤图鉴", "newyear koi book"))
 			.append(link("新年抽签", "newyear fortune"))
 			.append(link("零点红包安排", "newyear midnight"))
 			.append(link("我的称号", "newyear titles"))
@@ -173,6 +184,12 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 
 	@Override
 	public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+		if (args.length>0 && args[0].equalsIgnoreCase("koi")) {
+			if (tokens==null || tokens.koi==null) sender.sendMessage("锦鲤迎春暂不可用。");
+			else if (sender instanceof Player p) tokens.koi.menu.open(p,args.length>1 ? args[1] : "");
+			else sender.sendMessage(tokens.koi.check());
+			return true;
+		}
 		if (args.length > 0 && (args[0].equalsIgnoreCase("shop") || args[0].equalsIgnoreCase("admin"))) {
 			if (shop == null) sender.sendMessage("活动摊结算暂不可用。");
 			else {
@@ -180,6 +197,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 				if (args.length > 1 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("check")
 					&& sender.hasPermission("newyear.admin") && spots != null) {
 					sender.sendMessage(spots.status());
+					if (tokens.koi!=null) sender.sendMessage(tokens.koi.check());
 					sender.sendMessage(midnight.status());
 				}
 			}

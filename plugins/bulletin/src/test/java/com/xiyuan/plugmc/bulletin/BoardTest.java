@@ -17,12 +17,29 @@ class BoardTest {
 		return new Board(Files.copy(Path.of("src/main/resources/board.yml"),dir.resolve("board.yml")));
 	}
 
+	@Test void koiAppendOnlyOnce() throws Exception {
+		var b=board();
+		var bundled=YamlConfiguration.loadConfiguration(new java.io.File("src/main/resources/board.yml"));
+		b.change(y -> {
+			y.set("posts.suihua-2027.guides.koi", null);
+			y.set("routes.koi", null);
+			y.set("posts.winter-koi", null);
+			y.set("posts.suihua-2027.guides.wish.title","原有心愿签");
+		});
+		int rev=b.data.getInt("posts.suihua-2027.revision");
+		b.release(bundled,"koi");
+		b.release(bundled,"koi");
+		assertEquals(rev+1,b.data.getInt("posts.suihua-2027.revision"));
+		assertEquals("原有心愿签",b.data.getString("posts.suihua-2027.guides.wish.title"));
+		assertEquals("newyear koi",b.data.getStringList("routes.koi").get(1));
+	}
+
 	@Test void firstEditionAndEditableCopy() throws Exception {
 		var b = board();
 		assertEquals(Board.keys(b.data,"posts").size(),b.visible(Long.MAX_VALUE).size());
 		var post = b.post("suihua-2027",false);
-		assertEquals(17,post.guides().size());
-		assertEquals(15,post.guides().stream().filter(g -> LIVE.equals(post.guide(g).getString("status"))).count());
+		assertEquals(18,post.guides().size());
+		assertEquals(16,post.guides().stream().filter(g -> LIVE.equals(post.guide(g).getString("status"))).count());
 		assertEquals(LIVE,post.guide("riddle").getString("status"));
 		b.change(y -> {
 			copy(y,"posts.suihua-2027","drafts.suihua-2027");

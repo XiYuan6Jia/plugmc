@@ -21,11 +21,12 @@ public final class FestivalInfo {
 
 	public long start() { return tokens.settings.start(); }
 	public long end() { return tokens.settings.end(); }
+	public boolean koiAvailable() { return tokens.koi!=null && tokens.koi.open(); }
 	public boolean musicAvailable() { return music.getAsBoolean(); }
 
 	public Set<UUID> participants() {
 		return tokens.journal.all().stream().filter(e -> switch (e.action()) {
-			case REWARD, PURCHASE, VISIT, TOUR, FIRST_THROW, FIRST_USE, EXPERIENCE -> true;
+			case ANGLING, RELEASE, REWARD, PURCHASE, VISIT, TOUR, FIRST_THROW, FIRST_USE, EXPERIENCE -> true;
 			default -> false;
 		}).map(EventTokenService.Entry::player).collect(Collectors.toUnmodifiableSet());
 	}
@@ -56,6 +57,12 @@ public final class FestivalInfo {
 		String wallet = "背包 " + tokens.balance(p) + " 枚 · 参与礼已领 " + received + " 次 · "
 			+ (visit.period() == Period.DAILY ? "今日" : "本期") + "逛店礼 " + gifts + (visit.period() == Period.UNLIMITED ? " 次" : " / " + (visit.limit() * SHOPS.size()));
 		values.put("titles", FestivalTitles.progress(p));
+		if (tokens.koi!=null) {
+			var fish = KoiLog.of(history);
+			values.put("koi", fish.summary()+" · 今日放生 "+fish.paid(FestivalClock.now())+" 枚");
+			values.put("koi_limit", "不限竿数，四池放生每日合计最多 "+tokens.koi.rules.daily()+" 枚。");
+			values.put("koi_reward","十种锦鲤、七个永久称号。放生可得 2、5、10 或 20 枚通宝。");
+		}
 		values.put("wish", WishTree.progress(p, tokens));
 		values.put("wish_reward", "首次许愿 " + cfg.rewards().get("wish").amount() + " 枚岁华通宝");
 		values.put("photo", tokens.purchased(id, REWARD, "photo", Period.EVENT) == 0 ? "尚未领取打卡礼" : "已领取打卡礼，可再拍");

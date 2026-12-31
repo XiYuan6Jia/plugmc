@@ -23,6 +23,7 @@ final class FestivalTokens implements EventTokenService, Listener {
 	private final ItemStack coin;
 	final EventJournal journal;
 	FestivalSettings settings;
+	KoiFestival koi;
 
 	FestivalTokens(NewYearPlugin plugin, EventCurrency currency) throws Exception {
 		this.plugin = plugin;
@@ -84,6 +85,29 @@ final class FestivalTokens implements EventTokenService, Listener {
 	public void join(PlayerJoinEvent e) {
 		try { journal.recover(e.getPlayer()); }
 		catch (Exception ex) { plugin.getLogger().log(Level.SEVERE, "活动订单恢复失败", ex); }
+	}
+
+	// 垂钓、领竿、放生各自只写一张订单。放生时同时替换实物和通宝，不能分两次保存。
+	Result settle(Player p, Entry request, ItemStack award, int slot, ItemStack fish) {
+		if (!Bukkit.isPrimaryThread() || !p.isOnline() || !p.getUniqueId().equals(request.player())
+			|| request.number() != journal.next() || !settings.open(request.time())) return fail("请重新打开锦鲤迎春。");
+		ItemStack[] items = p.getInventory().getContents();
+		if (request.action() == RELEASE) {
+			if (fish == null || slot < 0 || slot >= items.length || !fish.equals(items[slot])
+				|| journal.reserved(request.reference())) return fail("锦鲤已移动或已放生。");
+			items[slot] = null;
+		} else if (request.action() != ANGLING && request.action() != ROD) return fail("无效的垂钓流水。");
+		if (!plan(items, coin, request.amount(), award)) return fail("请先腾出一个背包空位，本次未结算。");
+		var e = new Entry(request.number(),request.time(),request.player(),request.name(),request.action(),
+			request.source(),request.shop(),request.amount(),count(items),request.reference());
+		try {
+			journal.apply(p,e,items);
+		} catch (Exception ex) {
+			plugin.getLogger().log(Level.SEVERE,"请核对垂钓订单 #" + e.number(),ex);
+			return fail("订单待核对，请重登恢复，勿重复操作。");
+		}
+		Bukkit.getPluginManager().callEvent(new FestivalActionEvent(currency,e));
+		return new Result(true,"已入账",e);
 	}
 
 	private Result apply(Player p, Action action, String source, String shop, int amount, String ref, FestivalGoods product) {

@@ -110,7 +110,7 @@ final class FestivalCrowd implements Listener {
 			people.add(new Guest(s * 10, 0, 49, -s * 35, LANTERN, s + 3, WAVE));
 			// 南面两桥各两人，北面两桥各一人。桥中央留给通行。
 			people.add(new Guest(55 * s, 4, 60, 0, LANTERN, s + 3, WALK));
-			people.add(new Guest(51 * s, 4, 68, 90 * s, PAPER, s + 5, WAVE));
+			people.add(new Guest(51 * s, 4, 68, 90 * s, FISHING_ROD, s + 5, LOOK));
 			people.add(new Guest(105 * s, 4, -76, -90 * s, FISHING_ROD, s + 2, LOOK));
 			// 钟阁露台、四塔、东西市楼上和承天殿前廊。
 			people.add(new Guest(5 * s, 22, 43, 160 * s, FIREWORK_ROCKET, s + 2, s > 0 ? SHOW : WAVE));
@@ -274,6 +274,8 @@ final class FestivalCrowd implements Listener {
 		event.setCancelled(true);
 		Guest guest = routes.get(Cell.of((LivingEntity) entity));
 		if (guest == null) return;
+		if (guest.item == FISHING_ROD && event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND
+			&& org.bukkit.Bukkit.getPluginManager().isPluginEnabled("newyear")) event.getPlayer().performCommand("newyear koi");
 		var shop = FestivalStall.vendor(guest.x, guest.z);
 		if (shop != null) shop.open(event.getPlayer(), event.getHand());
 	}

@@ -78,6 +78,10 @@ final class FestivalShop implements Listener {
 		page.button(30, BOOK, AQUA, "我的收藏  " + got + " / " + total, () -> progress(p), "按本人兑换款式统计，赠送后仍保留记录", "查看各店限购及收藏记录");
 		page.button(32, SNOWBALL, AQUA, "瑞雪迎春 · 四店共售", () -> confirm(p, "flowers", tokens.settings.goods().get("snow")),
 			"每包 16 个 · 主城无伤害雪仗", "快捷进入花市兑换雪球");
+		if (tokens.koi!=null) {
+			page.button(28, FISHING_ROD, AQUA, "锦鲤迎春", () -> FestivalSpots.run(p,"newyear koi"),"免费领竿 · 四池垂钓 · 放生换通宝");
+			page.button(34, WRITABLE_BOOK, GOLD, "锦鲤图鉴", () -> FestivalSpots.run(p,"newyear koi book"),tokens.koi.stats(p).summary());
+		}
 		rewards(page, "");
 		page.show(() -> {
 			p.closeInventory();
@@ -126,6 +130,8 @@ final class FestivalShop implements Listener {
 
 	private void sources(Player p, String from) {
 		var page = page(p, "怎样获得岁华通宝");
+		if (tokens.koi!=null) page.button(42,FISHING_ROD,AQUA,"锦鲤迎春 · 放生祈福",()->FestivalSpots.run(p,"newyear koi"),
+			"四池每日合计上限 "+tokens.koi.rules.daily()+" 枚",tokens.koi.stats(p).summary());
 		var rule = tokens.settings.rewards().get("visit");
 		for (int i = 0; i < SHOPS.size(); i++) {
 			String shop = SHOPS.get(i);

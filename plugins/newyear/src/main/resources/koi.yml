@@ -1,0 +1,11 @@
+# 北京时间。范围跟随 festival.yml。权重按下列顺序，万分之一为一份。
+enabled: true
+# 小鱼、福笺、莲瓣、本池锦鲤、流光、龙锦、天命
+weights: [4500, 2000, 1000, 2000, 400, 90, 10]
+blessed-total: 5000
+daily: 20
+first: 5
+pity: 10
+pond: 12
+blessing-start: '2026-12-31 23:30'
+blessing-end: '2026-12-31 23:45'

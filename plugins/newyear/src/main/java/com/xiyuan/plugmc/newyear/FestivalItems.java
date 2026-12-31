@@ -33,6 +33,15 @@ final class FestivalItems implements Listener {
 	FestivalItems(FestivalTokens tokens) { this.tokens = tokens; }
 
 	@EventHandler
+	public void grind(PrepareGrindstoneEvent e) {
+		if (tagged(e.getInventory().getItem(0)) || tagged(e.getInventory().getItem(1))) e.setResult(null);
+	}
+
+	@EventHandler public void enchant(org.bukkit.event.enchantment.PrepareItemEnchantEvent e) {
+		if (tagged(e.getItem())) e.setCancelled(true);
+	}
+
+	@EventHandler
 	public void craft(PrepareItemCraftEvent e) {
 		for (var stack : e.getInventory().getMatrix()) if (tagged(stack)) e.getInventory().setResult(null);
 	}
@@ -62,6 +71,16 @@ final class FestivalItems implements Listener {
 	public void quit(PlayerQuitEvent e) {
 		throwsAt.remove(e.getPlayer().getUniqueId());
 		usesAt.remove(e.getPlayer().getUniqueId());
+	}
+
+	// 缺少场景服务或活动配置损坏时，也不能把已发的纪念竿当生存竿用。
+	@EventHandler(priority = EventPriority.LOWEST)
+	public void retiredRod(org.bukkit.event.player.PlayerFishEvent e) {
+		if (tokens != null && tokens.koi != null) return;
+		if (e.getState() != org.bukkit.event.player.PlayerFishEvent.State.FISHING) return;
+		var hand = e.getHand() == EquipmentSlot.OFF_HAND ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
+		if (e.getPlayer().getInventory().getItem(hand).getPersistentDataContainer().has(key("rod_order"), LONG))
+			e.setCancelled(true);
 	}
 
 	private static boolean snow(ItemStack item) {

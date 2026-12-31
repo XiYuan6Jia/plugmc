@@ -53,6 +53,7 @@ final class StockListener implements Listener {
 
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void onFish(PlayerFishEvent event) {
+		if (event.getHook().getScoreboardTags().contains("suihua_koi_hook")) return;
 		if (com.xiyuan.plugmc.ui.ArcadeGuard.active(event.getPlayer())) return;
 		if (event.getState() != PlayerFishEvent.State.CAUGHT_FISH) {
 			return;
