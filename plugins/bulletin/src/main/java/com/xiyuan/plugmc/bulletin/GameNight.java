@@ -118,6 +118,25 @@ final class GameNight {
 		});
 	}
 
+	/** 主世界出生点入口公告：仅合并启动器菜单更新，保留线上其他公告与草稿。 */
+	static void releaseMenuSpawn(Board board, YamlConfiguration notice) {
+		String id = "menu-spawn";
+		String path = "posts." + id;
+		if (board.data.contains(path)) {
+			if (!java.util.Objects.equals(board.data.getString(path + ".title"), notice.getString("title")))
+				throw new IllegalArgumentException("同名公告冲突");
+			return;
+		}
+		board.change(y -> {
+			if (y.contains("drafts." + id) || y.contains("posts." + id))
+				throw new IllegalArgumentException("已有同名公告或草稿");
+			notice.getValues(true).forEach((key, value) -> {
+				if (!(value instanceof ConfigurationSection)) y.set(path + "." + key, value);
+			});
+			y.set(path + ".published", Board.time(System.currentTimeMillis()));
+		});
+	}
+
 	static void validate(ConfigurationSection data) {
 		if (!data.contains(ROOT + "schedule")) return;
 		long prev = Long.MIN_VALUE;

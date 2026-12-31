@@ -109,4 +109,25 @@ class GameNightTest {
 		b.change(y -> y.set(GameNight.ROOT + "party-reminders",false));
 		assertNull(GameNight.due(b.post(GameNight.ID,false),at));
 	}
+
+	@Test void menuSpawnReleaseKeepsOtherPostsAndRejectsDraftConflict() throws Exception {
+		Path root = Path.of("src/main/resources");
+		Board b = new Board(Files.copy(root.resolve("board.yml"), dir.resolve("menu-spawn.yml")));
+		var notice = YamlConfiguration.loadConfiguration(root.resolve("menu-spawn.yml").toFile());
+		GameNight.releaseMenuSpawn(b, notice);
+		GameNight.releaseMenuSpawn(b, notice);
+		b.reload();
+		var post = b.post("menu-spawn", false);
+		assertNotNull(post);
+		assertEquals(List.of("新增功能", "重要通知"), post.sections());
+		assertTrue(post.c().getString("sections.新增功能").contains("前往主世界出生点"));
+		int before = Board.keys(b.data, "posts").size();
+		b.change(y -> {
+			y.set("posts.menu-spawn", null);
+			y.set("drafts.menu-spawn.title", "运营草稿");
+			y.set("drafts.menu-spawn.type", "update");
+		});
+		assertThrows(IllegalArgumentException.class, () -> GameNight.releaseMenuSpawn(b, notice));
+		assertEquals(before - 1, Board.keys(b.data, "posts").size());
+	}
 }

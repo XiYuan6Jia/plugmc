@@ -177,6 +177,14 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }
 			return true;
 		}
+		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && args[1].equals("menu-spawn")) {
+			try {
+				board.reload();
+				GameNight.releaseMenuSpawn(board, template("menu-spawn.yml"));
+				sender.sendMessage("主世界出生点更新公告已核对");
+			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }
+			return true;
+		}
 		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2) {
 			try (var in = java.util.Objects.requireNonNull(getResource(args[1].equals("arcade") ? "party.yml" : "board.yml"))) {
 				var bundled = new org.bukkit.configuration.file.YamlConfiguration();

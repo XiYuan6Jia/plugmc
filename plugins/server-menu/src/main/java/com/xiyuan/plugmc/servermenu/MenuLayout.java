@@ -13,7 +13,7 @@ final class MenuLayout {
 		Map.entry(23, "hub_world"), Map.entry(25, "shopkeeper_panel"), Map.entry(27, "cloudmachine_panel"),
 		Map.entry(29, "toggle_hud"), Map.entry(31, "balance"), Map.entry(33, "daily"), Map.entry(40, "close"),
 		Map.entry(24, "cosmetic_panel"), Map.entry(41, "plugin_list"), Map.entry(42, "vault_panel"),
-		Map.entry(45, "mega_panel"), Map.entry(46, "train_panel")
+		Map.entry(45, "mega_panel"), Map.entry(46, "train_panel"), Map.entry(20, "overworld_spawn")
 	);
 
 	static Map<Integer, MenuButton> main(int size, Map<Integer, MenuButton> configured) {
@@ -26,7 +26,7 @@ final class MenuLayout {
 		result.put(11, configured.get(19));
 		result.put(13, configured.get(21));
 		result.put(15, configured.get(23));
-		List<Integer> shortcuts = List.of(25, 42, 24, 46, 45, 27, 41).stream().filter(configured::containsKey).toList();
+		List<Integer> shortcuts = List.of(20, 25, 42, 24, 46, 45, 27, 41).stream().filter(configured::containsKey).toList();
 		for (int i = 0; i < shortcuts.size(); i++) {
 			result.put(22 - shortcuts.size() / 2 + i, configured.get(shortcuts.get(i)));
 		}

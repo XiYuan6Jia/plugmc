@@ -1,4 +1,4 @@
-config-version: 17
+config-version: 18
 menu:
   title: "&8服务器菜单"
   rows: 6
@@ -78,6 +78,13 @@ menu:
         - "&7设计机器、验证专利、调用生产"
         - "&8点击打开云端机器"
       action: cloudmachine_panel
+    "20":
+      material: GRASS_BLOCK
+      name: "&a前往主世界出生点"
+      lore:
+        - "&7回到生存世界，从出生点开始探索"
+        - "&8点击传送"
+      action: overworld_spawn
     "40":
       material: BARRIER
       name: "&c关闭菜单"

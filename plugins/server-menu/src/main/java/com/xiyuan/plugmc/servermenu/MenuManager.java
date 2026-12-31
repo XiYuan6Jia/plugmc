@@ -4,7 +4,10 @@ import com.xiyuan.plugmc.ui.MenuSound;
 import com.xiyuan.plugmc.economy.api.EconomyAuditService;
 import com.xiyuan.plugmc.economy.api.EconomyService;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -30,10 +33,11 @@ public final class MenuManager {
 		"sound", "balance", "toggle_hud", "message", "player_command", "console_command", "plugin_list",
 		"economy_admin", "hub_panel", "mega_panel", "cosmetic_panel", "prompt_command", "daily",
 		"vault_panel", "train_panel", "news_panel", "none", "close",
-		"hub_economy", "hub_community", "hub_world", "shopkeeper_panel", "stocks_panel", "cloudmachine_panel"
+		"hub_economy", "hub_community", "hub_world", "shopkeeper_panel", "stocks_panel", "cloudmachine_panel",
+		"overworld_spawn"
 	);
 	private static final int PLUGIN_PAGE_CAPACITY = 45;
-	private static final int CONFIG_VERSION = 17;
+	private static final int CONFIG_VERSION = 18;
 	private static final int PREVIOUS_PAGE_SLOT = 47;
 	private static final int MAIN_PAGE_SLOT = 49;
 	private static final int NEXT_PAGE_SLOT = 51;
@@ -146,7 +150,60 @@ public final class MenuManager {
 		// 配置版本升级时 migrateConfigVersion 会备份旧文件并用新默认布局替换。
 		migrateConfigVersion(defaults);
 		ensureCloudMachineButton(defaults);
+		ensureOverworldSpawnButton(defaults);
 		plugin.saveConfig();
+	}
+
+	/**
+	 * 「前往主世界出生点」入口：默认放在主菜单槽位 20。
+	 * 与既有 ensure* 一致，保留线上自定义按钮；默认槽位被占就找第一个空位，最多扩到 6 行。
+	 */
+	private void ensureOverworldSpawnButton(YamlConfiguration defaults) {
+		ConfigurationSection configuredButtons = plugin.getConfig().getConfigurationSection("menu.items");
+		if (configuredButtons == null) {
+			return;
+		}
+		boolean hasSpawn = configuredButtons.getKeys(false).stream()
+			.anyMatch(key -> "overworld_spawn".equalsIgnoreCase(
+				plugin.getConfig().getString("menu.items." + key + ".action", "")
+			));
+		if (hasSpawn) {
+			return;
+		}
+		ConfigurationSection defaultButtons = defaults.getConfigurationSection("menu.items");
+		if (defaultButtons == null) {
+			return;
+		}
+		Map.Entry<String, ConfigurationSection> defaultEntry = defaultButtons.getKeys(false).stream()
+			.map(key -> Map.entry(key, defaultButtons.getConfigurationSection(key)))
+			.filter(entry -> entry.getValue() != null
+				&& "overworld_spawn".equalsIgnoreCase(entry.getValue().getString("action", "")))
+			.findFirst()
+			.orElse(null);
+		if (defaultEntry == null) {
+			return;
+		}
+		int rows = plugin.getConfig().getInt("menu.rows", 3);
+		int slot = -1;
+		int defaultSlot = Integer.parseInt(defaultEntry.getKey());
+		if (!configuredButtons.getKeys(false).contains(Integer.toString(defaultSlot)) && defaultSlot < rows * 9) {
+			slot = defaultSlot;
+		}
+		for (int candidate = 0; candidate < rows * 9 && slot < 0; candidate++) {
+			if (configuredButtons.getConfigurationSection(Integer.toString(candidate)) == null) {
+				slot = candidate;
+			}
+		}
+		if (slot < 0 && rows < 6) {
+			slot = rows * 9;
+			plugin.getConfig().set("menu.rows", rows + 1);
+		}
+		if (slot < 0) {
+			plugin.getLogger().warning("菜单已满，未能自动加入「主世界出生点」按钮；请手动在 menu.items 留出空位");
+			return;
+		}
+		plugin.getConfig().set("menu.items." + slot, defaultEntry.getValue().getValues(false));
+		plugin.getLogger().info("已将「前往主世界出生点」按钮合并到菜单位置 " + slot);
 	}
 
 	/**
@@ -1045,6 +1102,7 @@ public final class MenuManager {
 			case "shopkeeper_panel" -> openShopkeeperPanel(player);
 			case "stocks_panel" -> openStocksPanel(player);
 			case "cloudmachine_panel" -> openCloudMachinePanel(player);
+			case "overworld_spawn" -> teleportToOverworldSpawn(player);
 			case "hub_economy" -> openSubmenu(player, "economy");
 			case "hub_community" -> openSubmenu(player, "community");
 			case "hub_world" -> openSubmenu(player, "world");
@@ -1093,6 +1151,36 @@ public final class MenuManager {
 		MenuSound.CONFIRM.play(player);
 		player.closeInventory();
 		player.performCommand(command);
+	}
+
+	/** 传送到原版主世界（minecraft:overworld）的当前出生点，不走 /hub 或 /spawn。 */
+	private void teleportToOverworldSpawn(Player player) {
+		World overworld = Bukkit.getWorld(NamespacedKey.minecraft("overworld"));
+		if (overworld == null) {
+			MenuSound.FAIL.play(player);
+			player.sendMessage(MenuText.component("&c主世界尚未加载，暂时无法传送。"));
+			return;
+		}
+		Location target = overworld.getSpawnLocation().clone();
+		player.closeInventory();
+		org.bukkit.GameMode mode = player.getGameMode();
+		boolean stopFlight = (mode == org.bukkit.GameMode.SURVIVAL || mode == org.bukkit.GameMode.ADVENTURE)
+			&& (player.isFlying() || player.getAllowFlight());
+		if (stopFlight) {
+			player.setFlying(false);
+			player.setAllowFlight(false);
+		}
+		if (!player.teleport(target)) {
+			if (stopFlight) {
+				player.setAllowFlight(true);
+				player.setFlying(true);
+			}
+			MenuSound.FAIL.play(player);
+			player.sendMessage(MenuText.component("&c传送未完成，请稍后再试；若正在小游戏或工坊中，请先退出。"));
+			return;
+		}
+		MenuSound.SUCCESS.play(player);
+		player.sendMessage(MenuText.component("&a已传送到 &f主世界出生点&a，可以开始生存探索了。"));
 	}
 
 	/**
@@ -1442,6 +1530,7 @@ public final class MenuManager {
 				list.add(b(Material.COMPARATOR, "&c经济管理", "&7统计、自检、财政与冻结（管理员）", "economy_admin", "", "server-menu.admin"));
 			}
 			case "community" -> {
+				list.add(b(Material.GRASS_BLOCK, "&a前往主世界出生点", "&7回到生存世界，从出生点开始探索", "overworld_spawn", "", ""));
 				list.add(b(Material.LEVER, "&d金币游艺", "&721点 / 幸运转盘 / 老虎机", "player_command", "games", "minigames.use"));
 				list.add(b(Material.COMPASS, "&a主城大厅", "&7独立虚空主城，安全无怪", "hub_panel", "", "hub.use"));
 				list.add(b(Material.ENDER_PEARL, "&b申请传送", "&7向在线玩家发送传送申请", "player_command", "tpa", "tpa.use"));
@@ -1466,6 +1555,7 @@ public final class MenuManager {
 		String hint = switch (action) {
 			case "balance" -> "&e点击在聊天栏查看";
 			case "daily" -> "&e点击领取";
+			case "overworld_spawn" -> "&e点击传送";
 			default -> "&e点击进入";
 		};
 		return new MenuButton(material, name, List.of(lore, hint), action, value, permission);
