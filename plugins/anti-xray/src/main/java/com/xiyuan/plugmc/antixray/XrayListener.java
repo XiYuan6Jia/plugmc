@@ -36,6 +36,7 @@ public final class XrayListener implements Listener {
 			return;
 		}
 		Player player = event.getPlayer();
+		if (player.getWorld().getName().startsWith("arcade_")) return;
 		GameMode mode = player.getGameMode();
 		if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
 			return;

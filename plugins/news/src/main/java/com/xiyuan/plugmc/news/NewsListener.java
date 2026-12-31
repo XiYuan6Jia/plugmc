@@ -71,7 +71,7 @@ final class NewsListener implements Listener {
 	}
 
 	private static boolean eligible(org.bukkit.entity.Player player) {
-		return player.getGameMode() == GameMode.SURVIVAL;
+		return !com.xiyuan.plugmc.ui.ArcadeGuard.active(player) && player.getGameMode() == GameMode.SURVIVAL;
 	}
 
 	private void recordDrops(java.util.List<ItemStack> drops) {

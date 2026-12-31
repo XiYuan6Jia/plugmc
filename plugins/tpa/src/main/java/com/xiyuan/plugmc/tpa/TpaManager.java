@@ -60,6 +60,10 @@ public final class TpaManager implements Listener {
 	}
 
 	public boolean request(Player from, Player target, TpaRequest.Direction direction, String homeName) {
+		if (com.xiyuan.plugmc.ui.ArcadeGuard.active(from) || com.xiyuan.plugmc.ui.ArcadeGuard.active(target)) {
+			from.sendMessage("小游戏期间暂停申请传送");
+			return false;
+		}
 		if (!config.enabled()) {
 			from.sendMessage(TpaText.of("&c申请传送暂未开放。"));
 			return false;

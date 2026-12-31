@@ -34,6 +34,7 @@ final class StockListener implements Listener {
 
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void onFurnaceExtract(FurnaceExtractEvent event) {
+		if (com.xiyuan.plugmc.ui.ArcadeGuard.active(event.getPlayer())) return;
 		try {
 			ItemStack stack = event.getItemStack();
 			if (stack == null || stack.getType() != org.bukkit.Material.IRON_INGOT) {
@@ -52,6 +53,7 @@ final class StockListener implements Listener {
 
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void onFish(PlayerFishEvent event) {
+		if (com.xiyuan.plugmc.ui.ArcadeGuard.active(event.getPlayer())) return;
 		if (event.getState() != PlayerFishEvent.State.CAUGHT_FISH) {
 			return;
 		}

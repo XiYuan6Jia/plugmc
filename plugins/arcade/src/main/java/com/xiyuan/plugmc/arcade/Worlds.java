@@ -112,11 +112,13 @@ final class Worlds implements Listener {
 
 	@EventHandler(priority = EventPriority.HIGHEST)
 	public void teleport(PlayerTeleportEvent e) {
-		if (game(e.getFrom().getWorld()) || game(e.getTo().getWorld())) e.setCancelled(true);
+		if ((plugin.playing(e.getPlayer().getUniqueId()) || game(e.getFrom().getWorld()) || game(e.getTo().getWorld()))
+				&& !plugin.sessions.permits(e.getPlayer(), e.getTo())) e.setCancelled(true);
 	}
 
 	void show(Player p, int offset) {
 		var page = new Page("世界与维度管理");
+		page.admin = true;
 		var worlds = Bukkit.getWorlds();
 		page.button(4, COMPASS, GOLD, "维度安全自检", () -> { p.sendMessage(report()); show(p, offset); },
 			"已加载 " + worlds.size() + " 个 · " + (ready() ? "隔离正常" : "禁止开局"), "最近异常 " + error);

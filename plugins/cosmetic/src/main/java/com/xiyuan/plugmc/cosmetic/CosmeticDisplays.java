@@ -90,6 +90,7 @@ final class CosmeticDisplays {
 	 * @param tick 自插件启动以来的 tick 序号，用于自转与环绕的相位
 	 */
 	void sync(Player player, long tick) {
+		if (player.getWorld().getName().startsWith("arcade_")) { removeAll(player.getUniqueId(), true); return; }
 		if (!player.isOnline() || player.isDead() || !player.isValid()) {
 			removeAll(player.getUniqueId(), false);
 			return;

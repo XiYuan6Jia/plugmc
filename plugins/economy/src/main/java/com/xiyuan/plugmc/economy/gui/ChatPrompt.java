@@ -57,7 +57,7 @@ public final class ChatPrompt implements Listener {
 		event.setCancelled(true);
 		String text = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
 		Bukkit.getScheduler().runTask(plugin, () -> {
-			if (!event.getPlayer().isOnline()) return;
+			if (!event.getPlayer().isOnline() || com.xiyuan.plugmc.ui.ArcadeGuard.active(event.getPlayer())) return;
 			if (text.isBlank() || text.equalsIgnoreCase("cancel")) {
 				event.getPlayer().sendMessage(MenuText.component("&7已取消输入。"));
 				return;

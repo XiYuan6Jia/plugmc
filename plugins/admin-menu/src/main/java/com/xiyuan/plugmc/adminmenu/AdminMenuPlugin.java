@@ -40,6 +40,10 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 			sender.sendMessage(status());
 			return true;
 		}
+		if (args.length > 0 && args[0].equalsIgnoreCase("arcade")) {
+			ArcadeReview.open(p, args);
+			return true;
+		}
 		if (active && args.length > 0 && args[0].equalsIgnoreCase("newyear")) {
 			if (args.length == 2) {
 				if ("pending".equalsIgnoreCase(args[1]) || "issues".equalsIgnoreCase(args[1])) {
@@ -93,6 +97,10 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 			page.button(24, BELL, GOLD, "活动公告管理", () -> run(p, "bulletin admin"), "专题、更新、发布、阅读统计和提醒");
 		if (p.hasPermission("arcade.admin") && Bukkit.getPluginManager().isPluginEnabled("arcade"))
 			page.button(20, GRASS_BLOCK, AQUA, "世界与维度管理", () -> run(p, "arcade worlds"), "查看分组、性能与保护状态");
+		if (p.hasPermission("arcade.admin") && Bukkit.getPluginManager().isPluginEnabled("arcade")) {
+			page.button(38, FIREWORK_STAR, GOLD, "小游戏管理", () -> run(p, "arcade admin"), "房间、恢复、开关与性能");
+			page.button(42, GOLDEN_HELMET, GOLD, "小游戏中心建设验收", () -> run(p, "admin-menu arcade"), "38 项 · 独立于新年活动验收");
+		}
 		page.button(28, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
 			page.button(22, GOLD_NUGGET, GOLD, "活动商店与通宝管理", () -> run(p, "newyear admin"), "发放、流水、限购、销量、样品及自检");

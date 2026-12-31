@@ -24,6 +24,7 @@ public final class DeathPointListener implements Listener {
 
 	@EventHandler
 	public void onDeath(PlayerDeathEvent event) {
+		if (event.getPlayer().getWorld().getName().startsWith("arcade_")) return;
 		if (!plugin.deathpointEnabled()) {
 			return;
 		}

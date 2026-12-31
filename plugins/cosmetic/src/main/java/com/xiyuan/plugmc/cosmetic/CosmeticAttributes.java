@@ -54,6 +54,7 @@ final class CosmeticAttributes {
 	 * 重新计算某玩家的透传属性。调用点：槽位变化、玩家加入、重生、换世界、插件启用。
 	 */
 	void refresh(Player player) {
+		if (player.getWorld().getName().startsWith("arcade_")) { strip(player); return; }
 		if (!config.attributesEnabled) {
 			return;
 		}

@@ -45,6 +45,7 @@ public final class HomeCommand implements CommandExecutor, TabCompleter {
 	}
 
 	private void setHome(Player player, String[] args) {
+		if (player.getWorld().getName().startsWith("arcade_")) { player.sendMessage("副本内不能设置家"); return; }
 		String name = HomeStore.normalizeName(args.length > 0 ? args[0] : null);
 		if (!HomeStore.validName(name)) {
 			send(player, "&c家园名称只能包含字母、数字、下划线、短横线或中文，最长 16 个字符。");

@@ -42,6 +42,10 @@ public final class TradeManager implements Listener {
 
 	public void request(Player from, String targetName) {
 		Player target = Bukkit.getPlayerExact(targetName);
+		if (com.xiyuan.plugmc.ui.ArcadeGuard.active(from) || target != null && com.xiyuan.plugmc.ui.ArcadeGuard.active(target)) {
+			from.sendMessage("对局期间不能交易");
+			return;
+		}
 		if (target == null) {
 			from.sendMessage("找不到在线玩家：" + targetName);
 			MenuSound.FAIL.play(from);
@@ -161,7 +165,7 @@ public final class TradeManager implements Listener {
 			return;
 		}
 		Player requester = Bukkit.getPlayer(request.from());
-		if (requester == null
+		if (requester == null || com.xiyuan.plugmc.ui.ArcadeGuard.active(target) || com.xiyuan.plugmc.ui.ArcadeGuard.active(requester)
 			|| (requesterName != null && !requesterName.isBlank()
 				&& !requester.getName().equalsIgnoreCase(requesterName))) {
 			target.sendMessage("发起交易的玩家已离线或请求不匹配。");

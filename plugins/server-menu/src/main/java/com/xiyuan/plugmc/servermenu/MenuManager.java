@@ -672,6 +672,16 @@ public final class MenuManager {
 				}
 			}
 		}
+		if (Bukkit.getPluginManager().isPluginEnabled("arcade")) {
+			if (com.xiyuan.plugmc.ui.ArcadeGuard.active(player)) { player.performCommand("arcade"); return; }
+			visible = new LinkedHashMap<>(visible);
+			for (int slot = 22; slot < size; slot++) {
+				if (visible.containsKey(slot)) continue;
+				visible.put(slot, new MenuButton(Material.FIREWORK_STAR, "&6&l小游戏中心",
+					List.of("&7游艺楼 · 组局、邀请和战绩"), "player_command", "arcade", ""));
+				break;
+			}
+		}
 		MenuHolder holder = new MenuHolder(size, title, visible, MenuHolder.Page.MAIN, 0);
 		if (filler != null) {
 			for (int slot = 0; slot < size; slot++) {
@@ -1432,7 +1442,7 @@ public final class MenuManager {
 				list.add(b(Material.COMPARATOR, "&c经济管理", "&7统计、自检、财政与冻结（管理员）", "economy_admin", "", "server-menu.admin"));
 			}
 			case "community" -> {
-				list.add(b(Material.LEVER, "&d小游戏", "&721点 / 幸运转盘 / 老虎机", "player_command", "games", "minigames.use"));
+				list.add(b(Material.LEVER, "&d金币游艺", "&721点 / 幸运转盘 / 老虎机", "player_command", "games", "minigames.use"));
 				list.add(b(Material.COMPASS, "&a主城大厅", "&7独立虚空主城，安全无怪", "hub_panel", "", "hub.use"));
 				list.add(b(Material.ENDER_PEARL, "&b申请传送", "&7向在线玩家发送传送申请", "player_command", "tpa", "tpa.use"));
 				list.add(b(Material.RED_BED, "&a我的家园", "&7回家、设置家园与返回死亡点", "homes", "", "sethome.use"));

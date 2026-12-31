@@ -17,6 +17,7 @@ import java.util.Map;
 
 /** 操作只由服务器创建，按持有者与槽位派发，不解析物品名或客户端文本。 */
 final class Page implements InventoryHolder {
+	boolean admin;
 	private final Inventory inventory;
 	private final Map<Integer, Runnable> actions = new HashMap<>();
 
