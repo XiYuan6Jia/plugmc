@@ -45,6 +45,12 @@ final class Pillars implements Game, Listener {
 		Bukkit.getPluginManager().registerEvents(this, a);
 	}
 
+	@Override public String reference() { return "https://github.com/JesKi13567/Pillars-of-Fortune"; }
+	@Override public String[] guide() {
+		return new String[]{"定时收到物品，搭路进攻，击落对手", "坠落或生命耗尽即淘汰，最后存活者获胜",
+			"组队按加入顺序轮流分队 · 中央每10秒加发物资", "右键云海竿钓取补给 · 最后一分钟缩圈",
+			"到时比生命值，相同则靠近中心者胜", "点击查看原项目"};
+	}
 	@Override public Info info() {
 		return new Info("pillars", "幸运之柱", "JK's Pillars of Fortune · 独立玩法适配", BAMBOO,
 			"玩法参考 JK137 / JesKi13567 · 场地由本服生成", "在高空搭路、争夺物资，把对手击落云海", 2, 12, "4～8", true);
@@ -84,8 +90,8 @@ final class Pillars implements Game, Listener {
 
 	@EventHandler(ignoreCancelled = true)
 	public void launch(ProjectileLaunchEvent e) {
-		if (!Worlds.game(e.getEntity().getWorld())) return;
-		if (current == null || !current.running || !(e.getEntity().getShooter() instanceof Player p)
+		if (current == null || current.world != e.getEntity().getWorld()) return;
+		if (!current.running || !(e.getEntity().getShooter() instanceof Player p)
 				|| !current.participant(p) || !(e.getEntity() instanceof AbstractArrow arrow)) {
 			e.setCancelled(true);
 			return;

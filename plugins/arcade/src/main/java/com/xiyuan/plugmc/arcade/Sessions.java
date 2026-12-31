@@ -137,6 +137,12 @@ final class Sessions {
 		note(p.getUniqueId(), ticket(p), "RUNNING");
 	}
 
+	void relocate(Player p, Location dest) {
+		if (!locked(p.getUniqueId()) || dest.getWorld() != plugin.worlds.active() || p.getWorld() != dest.getWorld())
+			throw new IllegalStateException("非本局传送");
+		try { warp(p, dest); } catch (IOException e) { throw new IllegalStateException(e); }
+	}
+
 	private void warp(Player p, Location dest) throws IOException {
 		if (!p.isOnline() || p.isDead()) throw new IOException("等待重新登录");
 		permits.put(p.getUniqueId(), dest.clone());

@@ -37,6 +37,8 @@ final class Views {
 			v.button(20, ENDER_PEARL, AQUA, "恢复并回原位", () -> a.exit(p, false));
 			v.button(24, LANTERN, GOLD, "恢复并返回主城", () -> a.exit(p, true));
 			v.button(13, SHIELD, GREEN, "继续游戏", p::closeInventory);
+			if (mine != null && mine.state == State.RUNNING && mine.round.fixedKit())
+				v.button(22, CRAFTING_TABLE, GOLD, "本局操作", () -> mine.round.controls(p, () -> home(p)));
 			if (p.hasPermission("arcade.admin")) v.button(40, REDSTONE_BLOCK, RED, "管理员结束本局", () -> confirm(p,
 				"结束本局并恢复所有角色", () -> rooms.finish("管理员结束游戏", false), () -> home(p)));
 			v.show(p, p::closeInventory);
@@ -56,7 +58,13 @@ final class Views {
 		v.button(29, WRITABLE_BOOK, AQUA, "我的游戏记录", () -> stats(p, false));
 		v.button(31, GOLDEN_HELMET, GOLD, "游戏排行榜", () -> stats(p, true));
 		v.button(33, BOOK, GREEN, "玩法帮助", () -> games(p, false), "选择游戏查看规则与作者", "加入 → 准备 → 房主开始 → 倒计时五秒", "游戏中点菜单可安全退出");
-		v.button(40, LEVER, LIGHT_PURPLE, "金币游艺", () -> p.performCommand("games"), "21 点 · 幸运转盘 · 老虎机");
+		int pos = 38;
+		for (Game g : a.games.values()) {
+			if (pos > 42) break;
+			card(v, pos, g, () -> details(p,g));
+			pos += 2;
+		}
+		v.button(49, LEVER, LIGHT_PURPLE, "金币游艺", () -> p.performCommand("games"), "21 点 · 幸运转盘 · 老虎机");
 		v.show(p, () -> p.performCommand("menu"));
 	}
 
@@ -67,7 +75,7 @@ final class Views {
 			if (open && !a.open(g)) continue;
 			card(v, slot++, g, () -> details(p, g));
 		}
-		if (slot == 10) v.button(22, CLOCK, YELLOW, "幸运之柱 · 即将开放", null, "2～12 人 · 高空生存 · 随机物品", "适配与安全检查完成后开放");
+		if (slot == 10) v.button(22, CLOCK, YELLOW, "暂无开放游戏", null, "请稍后再试");
 		v.show(p, () -> home(p));
 	}
 
@@ -75,7 +83,7 @@ final class Views {
 		var g = game.info();
 		var group = rooms.all.values().stream().filter(r -> r.game == game).toList();
 		v.button(slot, g.icon(), GOLD, g.title() + (a.open(game) ? " · 开放" : " · 暂停"), click,
-			g.original(), g.rules(), "竞技 / 生存 / 随机物品 · " + (g.teams() ? "可组队" : "个人战"),
+			g.original(), g.rules(), game.guide()[0],
 			g.minimum() + "～" + g.capacity() + " 人 · 推荐 " + g.recommended() + " 人",
 			"房间 " + group.size() + " · 对局人数 " + group.stream().filter(r -> !r.waiting()).mapToInt(r -> r.members.size()).sum(),
 			"简体中文 · 原版客户端 · 无需资源包", g.source());
@@ -93,13 +101,35 @@ final class Views {
 			}
 			v.button(25, COMPASS, GOLD, "加入游戏", () -> list(p, true, false));
 		}
+		if (a.open(g) && g.solo() != null) v.button(13, FIREWORK_ROCKET, GREEN, "单人游玩", () -> solo(p,g), "选择难度后直接开始");
 		v.button(30, COMPARATOR, AQUA, "游戏设置", () -> settings(p, g, rooms.of(p.getUniqueId())));
-		v.button(32, BOOK, YELLOW, "我的战绩", () -> stats(p, false));
+		v.button(32, BOOK, YELLOW, "我的战绩", () -> board(p, g, false));
 		v.button(40, MAP, GOLD, "玩法与来源", () -> {
 			p.closeInventory();
-			p.sendMessage(Component.text(g.info().source(), AQUA).clickEvent(ClickEvent.openUrl("https://github.com/JesKi13567/Pillars-of-Fortune")));
-		}, "定时收到物品，搭路进攻，击落对手", "坠落或生命耗尽即淘汰，最后存活者获胜", "组队按加入顺序轮流分队 · 中央每10秒加发物资", "右键云海竿钓取补给 · 最后一分钟缩圈", "到时比生命值，相同则靠近中心者胜", "点击查看原项目");
+			Component text = Component.text(g.info().source(), AQUA);
+			p.sendMessage(g.reference().isEmpty() ? text : text.clickEvent(ClickEvent.openUrl(g.reference())));
+		}, g.guide());
 		v.show(p, () -> home(p));
+	}
+
+	void solo(Player p, Game game) {
+		var option = game.solo();
+		if (option == null || !a.open(game)) { details(p,game); return; }
+		var v = new Page("单人游玩 · " + option.title());
+		for (int i=0; i<option.choices().size(); i++) {
+			int index = i;
+			v.button(10+i, game.info().icon(), GOLD, option.choices().get(i), () -> {
+				if (rooms.of(p.getUniqueId()) != null) { p.sendMessage("请先离开当前房间"); return; }
+				rooms.create(p, game, Policy.INVITE);
+				var r = rooms.of(p.getUniqueId());
+				if (r == null) return;
+				r.options.put(option.title(), index);
+				r.ready.add(r.host);
+				room(p,r);
+				rooms.start(p,r);
+			});
+		}
+		v.show(p, () -> details(p,game));
 	}
 
 	void list(Player p, boolean waiting, boolean admin) {
@@ -203,7 +233,7 @@ final class Views {
 		var v = new Page("玩法参数 · 点击轮换");
 		int slot = 10;
 		for (var o : g.options()) {
-			int idx = r == null ? 0 : r.options.getOrDefault(o.title(), 0);
+			int idx = r == null || r.game != g ? 0 : r.options.getOrDefault(o.title(), 0);
 			v.button(slot++, COMPARATOR, GOLD, o.title() + " · " + o.choices().get(idx), () -> {
 				if (r == null || r.game != g || !r.host(p) || !r.waiting()) { p.sendMessage("请由房主在等待时设置"); return; }
 				r.options.put(o.title(), (idx + 1) % o.choices().size());
@@ -216,17 +246,31 @@ final class Views {
 	}
 
 	void stats(Player p, boolean ranking) {
-		var v = new Page(ranking ? "排行榜 · 胜场" : "我的游戏记录");
+		var v = new Page(ranking ? "排行榜 · 选择游戏" : "战绩 · 选择游戏");
+		int pos=20;
+		for (Game g : a.games.values()) {
+			v.button(pos,g.info().icon(),GOLD,g.info().title(),()->board(p,g,ranking));
+			pos+=2;
+		}
+		v.show(p,()->home(p));
+	}
+
+	void board(Player p,Game game,boolean ranking) {
+		if (a.records == null) { p.sendMessage("战绩暂不可用"); return; }
+		var v = new Page(game.info().title() + (ranking ? " · 排行榜" : " · 我的战绩"));
 		int slot = 9;
-		for (Game game : a.games.values()) {
+		{
 			var rows = a.records.rows(game.info().id());
 			for (var row : rows.entrySet().stream().filter(e -> ranking || e.getKey().equals(p.getUniqueId()))
 					.sorted(Comparator.comparingInt(e -> -e.getValue().wins())).limit(27).toList()) {
 				var s = row.getValue();
 				if (slot >= 45) break;
-				v.button(slot++, game.info().icon(), GOLD, s.name() + " · " + game.info().title(), null,
-					"共 " + s.games() + " 局 · " + s.wins() + " 胜 " + (s.games() - s.wins()) + " 负",
-					"连胜 " + s.streak() + " · 上局第 " + s.rank() + " 名", "累计 " + s.seconds() + " 秒 · " + s.last());
+				var lore = new ArrayList<String>();
+				lore.add("共 " + s.games() + " 局 · 胜场 " + s.wins() + " · 连胜 " + s.streak());
+				lore.add("累计 " + s.seconds() + " 秒 · " + s.last());
+				a.records.details(game.info().id(),row.getKey()).entrySet().stream().sorted(Map.Entry.comparingByKey())
+					.forEach(e -> lore.add(e.getKey().replaceFirst("^(min|max)[.]","") + " · " + e.getValue()));
+				v.button(slot++, game.info().icon(), GOLD, s.name() + " · " + game.info().title(), null, lore.toArray(String[]::new));
 			}
 		}
 		if (slot == 9) v.button(22, PAPER, GRAY, "暂无完整对局", null);

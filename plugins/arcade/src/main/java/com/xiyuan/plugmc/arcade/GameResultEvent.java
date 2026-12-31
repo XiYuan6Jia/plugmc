@@ -12,7 +12,9 @@ public final class GameResultEvent extends Event {
 	public final UUID room;
 	public final Map<UUID, Integer> ranks;
 	public final long seconds;
-	GameResultEvent(String game, UUID room, Map<UUID, Integer> ranks, long seconds) {
+	public final java.util.Set<UUID> winners;
+	GameResultEvent(String game, UUID room, Map<UUID, Integer> ranks, long seconds, java.util.Set<UUID> winners) {
+		this.winners = java.util.Set.copyOf(winners);
 		this.game = game;
 		this.room = room;
 		this.ranks = Map.copyOf(ranks);

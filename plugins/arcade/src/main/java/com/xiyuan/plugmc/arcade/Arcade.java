@@ -109,6 +109,13 @@ public final class Arcade extends JavaPlugin implements Listener, ArcadeService 
 			case "worlds" -> { if (admin(p)) worlds.show(p, 0); }
 			case "admin" -> ui.admin(p);
 			case "accept", "deny" -> { if (args.length == 2) rooms.answer(p, args[1], op.equals("accept")); }
+			case "game", "solo", "create" -> {
+				Game g = args.length == 2 ? games.get(args[1]) : null;
+				if (g == null) ui.games(p, false);
+				else if (op.equals("solo")) ui.solo(p, g);
+				else if (op.equals("create")) rooms.create(p, g, Rooms.Policy.PUBLIC);
+				else ui.details(p, g);
+			}
 			case "stats" -> ui.stats(p, false);
 			case "games" -> ui.games(p, false);
 			case "list" -> ui.list(p, true, false);

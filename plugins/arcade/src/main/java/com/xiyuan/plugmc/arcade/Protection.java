@@ -76,7 +76,7 @@ final class Protection implements Listener {
 		Player p = e.getPlayer();
 		if (!locked(p) || e instanceof PlayerTeleportEvent || e.getTo() == null || !e.hasChangedPosition()) return;
 		var game = round(p);
-		if (game == null || !game.inside(e.getTo())) {
+		if (game == null || !game.inside(p, e.getTo())) {
 			e.setCancelled(true);
 			if (game != null && e.getTo().getY() < e.getFrom().getY()) eliminate(p);
 		}
@@ -85,15 +85,27 @@ final class Protection implements Listener {
 	private void eliminate(Player p) {
 		if (!deaths.add(p.getUniqueId())) return;
 		Bukkit.getScheduler().runTask(a, () -> {
-			if (deaths.remove(p.getUniqueId()) && round(p) != null) a.rooms.out(p.getUniqueId());
+			if (!deaths.remove(p.getUniqueId()) || round(p) == null) return;
+			try { if (!round(p).down(p)) a.rooms.out(p.getUniqueId()); }
+			catch (Exception err) { a.rooms.abort(err); }
 		});
 	}
 
 	@EventHandler(priority = EventPriority.HIGHEST)
 	public void damage(EntityDamageEvent e) {
-		if (!(e.getEntity() instanceof Player p) || !locked(p)) return;
+		if (!(e.getEntity() instanceof Player p)) {
+			if (!Worlds.game(e.getEntity().getWorld())) return;
+			e.setCancelled(true);
+			if (e instanceof EntityDamageByEntityEvent hit) {
+				Object actor = hit.getDamager() instanceof Projectile arrow ? arrow.getShooter() : hit.getDamager();
+				if (actor instanceof Player source && round(source) != null)
+					round(source).hit(source, e.getEntity(), hit.getDamager() instanceof Projectile);
+			}
+			return;
+		}
+		if (!locked(p)) return;
 		var game = round(p);
-		if (game == null || deaths.contains(p.getUniqueId())) { e.setCancelled(true); return; }
+		if (game == null || !game.takesDamage() || deaths.contains(p.getUniqueId())) { e.setCancelled(true); return; }
 		if (e instanceof EntityDamageByEntityEvent hit) {
 			Object actor = hit.getDamager() instanceof Projectile pr ? pr.getShooter() : hit.getDamager();
 			if (!(actor instanceof Player other) || round(other) != game || game.friendly(other.getUniqueId(), p.getUniqueId())) {
@@ -135,19 +147,29 @@ final class Protection implements Listener {
 	@EventHandler public void use(PlayerInteractEvent e) {
 		if (!locked(e.getPlayer())) return;
 		var game = round(e.getPlayer());
+		if (game != null && e.getAction().isRightClick() && e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND
+				&& game.interact(e.getPlayer(), e.getClickedBlock(), e.getMaterial())) { e.setCancelled(true); return; }
 		if (!e.getMaterial().isBlock()) e.setUseInteractedBlock(Event.Result.DENY);
 		if (game == null || !game.usable(e.getPlayer(), e.getMaterial())) e.setUseItemInHand(Event.Result.DENY);
 	}
 	@EventHandler public void build(BlockPlaceEvent e) {
 		if (!locked(e.getPlayer())) return;
 		var game = round(e.getPlayer());
-		if (game == null || !game.editable(e.getBlock().getLocation())) e.setCancelled(true);
+		if (game == null || !game.editable(e.getPlayer(), e.getBlock().getLocation())) e.setCancelled(true);
 		else game.changed(e.getBlock().getLocation());
+	}
+	@EventHandler public void damageBlock(BlockDamageEvent e) {
+		var game = round(e.getPlayer());
+		if (game != null && game.quickBreak(e.getPlayer(), e.getBlock())) e.setCancelled(true);
+	}
+	@EventHandler public void swap(PlayerSwapHandItemsEvent e) {
+		var game = round(e.getPlayer());
+		if (game != null && game.fixedKit()) e.setCancelled(true);
 	}
 	@EventHandler public void mine(BlockBreakEvent e) {
 		if (!locked(e.getPlayer())) return;
 		var game = round(e.getPlayer());
-		if (game == null || !game.editable(e.getBlock().getLocation())) e.setCancelled(true);
+		if (game == null || !game.editable(e.getPlayer(), e.getBlock().getLocation())) e.setCancelled(true);
 		else {
 			e.setDropItems(false);
 			e.setExpToDrop(0);
@@ -163,7 +185,7 @@ final class Protection implements Listener {
 	}
 	@EventHandler public void inventory(InventoryClickEvent e) {
 		if (!(e.getWhoClicked() instanceof Player p) || !locked(p)) return;
-		if (round(p) == null || e.getView().getType() != InventoryType.CRAFTING
+		if (round(p) == null || round(p).fixedKit() || e.getView().getType() != InventoryType.CRAFTING
 				|| e.getRawSlot() < 5 || e.isShiftClick() || e.getClick() == ClickType.DOUBLE_CLICK) e.setCancelled(true);
 	}
 	@EventHandler public void drag(InventoryDragEvent e) {

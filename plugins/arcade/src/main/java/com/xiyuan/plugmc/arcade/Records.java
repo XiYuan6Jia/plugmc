@@ -23,7 +23,9 @@ import java.time.ZoneId;
 final class Records {
 	record Row(String name, int games, int wins, int streak, int rank, long seconds, String last) {}
 	private final Path file;
-	private static class Data { Map<String,Map<UUID,Row>> scores = new HashMap<>(); }
+	private static class Data {
+		Map<String,Map<UUID,Map<String,Long>>> details = new HashMap<>();
+		 Map<String,Map<UUID,Row>> scores = new HashMap<>(); }
 	private Data data = new Data();
 
 	Records(Arcade plugin) {
@@ -35,6 +37,10 @@ final class Records {
 
 	Map<UUID,Row> rows(String game) { return data.scores.getOrDefault(game, Map.of()); }
 
+	Map<String,Long> details(String game, UUID id) {
+		return data.details.getOrDefault(game, Map.of()).getOrDefault(id, Map.of());
+	}
+
 	void settle(Rooms.Room room) throws IOException {
 		String key = room.game.info().id();
 		var ranks = Map.copyOf(room.round.result());
@@ -45,18 +51,21 @@ final class Records {
 		for (var entry : ranks.entrySet()) {
 			UUID id = entry.getKey();
 			String name = Bukkit.getOfflinePlayer(id).getName();
-			boolean win = entry.getValue() == 1;
+			boolean win = room.round.won(id);
+			var stats = data.details.computeIfAbsent(key, k -> new HashMap<>()).computeIfAbsent(id, k -> new HashMap<>());
+			room.round.metrics(id).forEach((k,v) -> stats.merge(k, v, (a,b) ->
+				k.startsWith("max.") ? Math.max(a,b) : k.startsWith("min.") ? Math.min(a,b) : a+b));
 			if (win) winners.add(name);
 			var old = rows.getOrDefault(id, new Row(name, 0, 0, 0, 0, 0, ""));
-			rows.put(id, new Row(name, old.games + 1, old.wins + (win ? 1 : 0), win ? old.streak + 1 : 0,
+			rows.put(id, new Row(name, old.games + 1, old.wins + (win ? 1 : 0), room.round.practice() ? old.streak : win ? old.streak + 1 : 0,
 				entry.getValue(), old.seconds + duration, last));
 		}
 		Disk.write(file, Disk.JSON.toJson(data));
 		for (var rank : ranks.entrySet()) {
 			var player = Bukkit.getPlayer(rank.getKey());
-			if (player != null) player.sendMessage(Component.text("冠军 " + String.join("、", winners) +
-				" · 你的名次 " + rank.getValue() + " · " + duration + " 秒 ", GOLD).append(Arcade.link("查看战绩", "stats")));
+			if (player != null) player.sendMessage(Component.text((winners.isEmpty() ? "" : "获胜 " + String.join("、", winners) + " · ") +
+				room.round.summary(rank.getKey()) + " · " + duration + " 秒 ", GOLD).append(Arcade.link("查看战绩", "stats")));
 		}
-		Bukkit.getPluginManager().callEvent(new GameResultEvent(key, room.id, ranks, duration));
+		Bukkit.getPluginManager().callEvent(new GameResultEvent(key, room.id, ranks, duration, ranks.keySet().stream().filter(room.round::won).collect(java.util.stream.Collectors.toSet())));
 	}
 }

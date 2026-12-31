@@ -170,12 +170,15 @@ final class Rooms {
 			p.sendMessage("请确认人数、全员准备、游戏开放且没有其他对局或待恢复角色");
 			return;
 		}
+		String issue = r.game.validate(r.members.size(), r.options);
+		if (!issue.isEmpty()) { p.sendMessage(issue); return; }
+		if (plugin.worlds.active() != null && !plugin.worlds.release()) { p.sendMessage("上个场地尚未清空，请稍后再试"); return; }
 		active = r;
 		r.state = State.PREPARING;
 		try {
 			List<Player> players = r.members.keySet().stream().map(Bukkit::getPlayer).map(Objects::requireNonNull).toList();
 			players.forEach(plugin.sessions::check);
-			World w = plugin.worlds.load();
+			World w = plugin.worlds.load(r.game);
 			r.round = r.game.prepare(w, List.copyOf(r.members.keySet()), Map.copyOf(r.options));
 			for (Player player : players) plugin.sessions.save(player, r.id, r.game.info().id());
 			r.state = State.COUNTDOWN;
@@ -201,7 +204,7 @@ final class Rooms {
 			} else if (r.state == State.RUNNING) {
 				r.round.tick(++r.ticks);
 				if (!r.round.result().isEmpty()) finish("本局结束", true);
-				else if (r.ticks > 20 * 1800) finish("超过最长游戏时间", false);
+				else if (r.ticks > 20 * r.game.limitSeconds()) finish("超过最长游戏时间", false);
 			}
 		} catch (Exception ex) { abort(ex); }
 	}
@@ -210,12 +213,13 @@ final class Rooms {
 		Room r = active;
 		if (r == null || r.state != State.RUNNING || !r.members.containsKey(id) || ending) return;
 		try {
+			r.round.release(id);
 			r.round.out(id);
 			String name = r.members.remove(id);
-			r.tell(name + " 已淘汰");
+			r.tell(name + " 已离场");
 			Player p = Bukkit.getPlayer(id);
 			if (p != null) {
-				p.sendMessage("本局已淘汰，正在恢复原角色");
+				p.sendMessage("正在恢复原角色");
 				plugin.sessions.recover(p);
 			}
 			if (!r.members.isEmpty() && r.host.equals(id)) r.host = r.members.keySet().iterator().next();
@@ -247,14 +251,19 @@ final class Rooms {
 			r.state = State.RESTORING;
 			for (UUID id : List.copyOf(r.members.keySet())) {
 				var player = Bukkit.getPlayer(id);
+				try { if (r.round != null) r.round.release(id); } catch (Exception err) { plugin.worlds.fail(err); }
 				if (player != null && plugin.playing(id)) plugin.sessions.recover(player);
 			}
-			try { if (r.round != null && !plugin.sessions.busy()) r.round.close(); }
+			try { if (r.round != null) r.round.close(); }
 			catch (Exception ex) { plugin.worlds.fail(ex); }
 			active = null;
 			ending = false;
 			close(r);
 			plugin.getLogger().info("房间 " + r.number + " " + reason + " · 待恢复 " + plugin.sessions.pending().size());
+			for (Room waiting : all.values()) if (waiting.canStart()) {
+				Player host = Bukkit.getPlayer(waiting.host);
+				if (host != null) host.sendMessage(Component.text("场地空出，可开局 ").append(Arcade.link("返回房间","room")));
+			}
 			if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, () -> plugin.worlds.release());
 		}
 	}
