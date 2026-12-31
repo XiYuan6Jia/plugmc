@@ -143,7 +143,13 @@ final class Protection implements Listener {
 	@EventHandler public void pickup(EntityPickupItemEvent e) {
 		if (e.getEntity() instanceof Player p && locked(p)) e.setCancelled(true);
 	}
-	@EventHandler public void interact(PlayerInteractEntityEvent e) { if (locked(e.getPlayer())) e.setCancelled(true); }
+	@EventHandler public void interact(PlayerInteractEntityEvent e) {
+		Player p=e.getPlayer();
+		if (!locked(p)) return;
+		e.setCancelled(true);
+		if (round(p)!=null && e.getRightClicked() instanceof org.bukkit.entity.Villager && e.getHand()==org.bukkit.inventory.EquipmentSlot.HAND)
+			round(p).controls(p,p::closeInventory);
+	}
 	@EventHandler public void use(PlayerInteractEvent e) {
 		if (!locked(e.getPlayer())) return;
 		var game = round(e.getPlayer());

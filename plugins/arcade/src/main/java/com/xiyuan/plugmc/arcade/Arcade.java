@@ -42,6 +42,7 @@ public final class Arcade extends JavaPlugin implements Listener, ArcadeService 
 		register(new Pillars(this));
 		try { register(new Builders(this)); }
 		catch (Exception ex) { worlds.fail(ex); }
+		register(new Guard(this));
 		lobby.install();
 		getLogger().info("小游戏中心 已启用 · " + report());
 	}

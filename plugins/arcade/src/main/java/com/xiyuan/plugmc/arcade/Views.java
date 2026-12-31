@@ -288,7 +288,7 @@ final class Views {
 				lore.add("累计 " + s.seconds() + " 秒 · " + s.last());
 				var more=a.records.details(game.info().id(),row.getKey());
 				if(more.getOrDefault("轮数",0L)>0) lore.add("平均完成度 · "+more.get("完成度总和")/more.get("轮数")/100.0+"%");
-				more.entrySet().stream().filter(e->!e.getKey().equals("完成度总和")).toList().stream().sorted(Map.Entry.comparingByKey())
+				more.entrySet().stream().filter(e->!e.getKey().equals("完成度总和")).sorted(Map.Entry.comparingByKey())
 					.forEach(e -> lore.add(e.getKey().replaceFirst("^(min|max)[.]","") + " · " + switch(e.getKey()) {
 						case "max.最佳完成度" -> e.getValue()/100.0+"%";
 						case "min.最快完美" -> e.getValue()/20.0+" 秒";
