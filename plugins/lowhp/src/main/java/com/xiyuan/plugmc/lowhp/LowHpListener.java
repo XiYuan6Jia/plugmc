@@ -1,6 +1,10 @@
 package com.xiyuan.plugmc.lowhp;
 
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -30,8 +34,18 @@ public final class LowHpListener implements Listener {
 	}
 
 	@EventHandler
+	public void world(PlayerChangedWorldEvent event) {
+		plugin.alerts().leaveSurvival(event.getPlayer());
+	}
+
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void mode(PlayerGameModeChangeEvent event) {
+		if (event.getNewGameMode() != GameMode.SURVIVAL) plugin.alerts().leaveSurvival(event.getPlayer());
+	}
+
+	@EventHandler
 	public void onQuit(PlayerQuitEvent event) {
-		plugin.alerts().stop(event.getPlayer());
+		plugin.alerts().leaveSurvival(event.getPlayer());
 	}
 
 	@EventHandler

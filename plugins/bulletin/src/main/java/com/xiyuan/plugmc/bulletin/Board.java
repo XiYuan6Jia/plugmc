@@ -175,6 +175,42 @@ final class Board {
 	}
 
 	// 只发布指定的内置玩法。冲突时保留运营版本，禁止覆盖草稿和历史。
+	void tour(YamlConfiguration city, YamlConfiguration party, YamlConfiguration update) {
+		String post = "posts.tour-jump";
+		if (data.contains(post)) {
+			if (!Objects.equals(data.getString(post + ".title"), update.getString("title")))
+				throw new IllegalArgumentException("同名公告冲突");
+			return;
+		}
+		change(y -> {
+			if (y.contains("drafts.tour-jump")) throw new IllegalArgumentException("已有同名草稿");
+			String now = time(System.currentTimeMillis());
+			for (String id : List.of("city", "pillars")) {
+				String topic = id.equals("city") ? "suihua-2027" : GameNight.ID;
+				String base = "posts." + topic;
+				String guide = base + ".guides." + id;
+				String steps = guide + ".steps";
+				String next = (id.equals("city") ? city : party).getString(steps);
+				String old = id.equals("city") ? "点下方前往岁华城。|原地等待传送读秒，期间不要移动或受伤。|沿大街找头顶有「右键选购」的店主，或去西市活动摊。" : "房主可以调柱台、补给、时限、组队和随机事件。|普通模式定时补给。幸运之钓用第九格云海竿右键取物。|靠近中央金砖还有额外补给。最后一分钟向中间靠拢。|最后一人或一队存活即胜。超时优先看生命值，再看与中心的距离。";
+				if (!id.equals(y.getString(guide + ".route")) || next == null)
+					throw new IllegalArgumentException("指南入口缺失 " + id);
+				if (next.equals(y.getString(steps))) continue;
+				int rev = y.getInt(base + ".revision");
+				String backup = "history." + topic + ".v" + rev;
+				if (y.contains(backup) || !old.equals(y.getString(steps)))
+					throw new IllegalArgumentException("已有自定义指南或历史版本 " + id);
+				copy(y, base, backup);
+				y.set(steps, next);
+				y.set(base + ".revision", rev + 1);
+				y.set(base + ".published", now);
+			}
+			update.getValues(true).forEach((key, value) -> {
+				if (!(value instanceof ConfigurationSection)) y.set(post + "." + key, value);
+			});
+			y.set(post + ".published", now);
+		});
+	}
+
 	void release(YamlConfiguration bundled, String id) {
 		if (!valid(id)) throw new IllegalArgumentException("无效指南");
 		String event = "posts.suihua-2027", guide = event + ".guides." + id;

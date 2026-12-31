@@ -21,6 +21,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -47,8 +48,8 @@ final class Pillars implements Game, Listener {
 
 	@Override public String reference() { return "https://github.com/JesKi13567/Pillars-of-Fortune"; }
 	@Override public String[] guide() {
-		return new String[]{"定时收到物品，搭路进攻，击落对手", "坠落或生命耗尽即淘汰，最后存活者获胜",
-			"组队按加入顺序轮流分队 · 中央每10秒加发物资", "右键云海竿钓取补给 · 最后一分钟缩圈",
+		return new String[]{"空手开局，首轮倒计时结束后随机补给", "坠落或生命耗尽即淘汰，最后存活者获胜",
+			"组队按加入顺序轮流分队 · 中央定期加发物资", "幸运之钓每轮按一次潜行抛竿 · 最后一分钟缩圈",
 			"到时比生命值，相同则靠近中心者胜", "点击查看原项目"};
 	}
 	@Override public Info info() {
@@ -83,9 +84,19 @@ final class Pillars implements Game, Listener {
 		if (current == null || !current.running || e.getHand() != EquipmentSlot.HAND || !e.getAction().isRightClick()
 				|| !current.participant(e.getPlayer()) || e.getItem() == null) return;
 		Material item = e.getMaterial();
-		if (item != FISHING_ROD && item != BLAZE_ROD && item != SLIME_BALL && item != ECHO_SHARD) return;
+		if (item != BLAZE_ROD && item != SLIME_BALL && item != ECHO_SHARD) return;
 		e.setCancelled(true);
 		if (e.getItem().getPersistentDataContainer().has(tag)) current.cast(e.getPlayer(), item);
+	}
+
+	@EventHandler(ignoreCancelled = true)
+	public void fish(PlayerToggleSneakEvent e) {
+		if (current == null || !current.running || !current.fishing || !e.isSneaking()) return;
+		Player p = e.getPlayer();
+		if (!current.participant(p) || !current.casts.add(p.getUniqueId())) return;
+		p.spawnParticle(Particle.BUBBLE_POP, p.getEyeLocation().add(p.getLocation().getDirection()), 12, .25, .3, .25);
+		p.playSound(p, Sound.ENTITY_FISHING_BOBBER_THROW, .65f, 1);
+		p.sendMessage("已抛出云海竿，本轮倒计时结束时收获。");
 	}
 
 	@EventHandler(ignoreCancelled = true)
@@ -109,10 +120,12 @@ final class Pillars implements Game, Listener {
 		final Map<UUID,Location> spawns = new LinkedHashMap<>();
 		final Set<Location> edits = new HashSet<>();
 		final Set<Projectile> shots = new HashSet<>();
-		final Map<UUID,Integer> castAt = new HashMap<>();
+		final Set<UUID> casts = new HashSet<>();
+		boolean bonus;
 		final Map<UUID,Integer> cooldown = new HashMap<>();
 		final boolean teams, fishing, events, powers;
-		final int interval, radius, wide, limit;
+		final SupplyClock clock;
+		final int radius, wide, limit;
 		boolean running;
 		int now;
 		double safe = SIDE;
@@ -125,7 +138,7 @@ final class Pillars implements Game, Listener {
 			fishing = s.get("物资") == 1;
 			events = s.get("随机事件") == 0;
 			powers = s.get("特殊道具") == 0;
-			interval = INTERVALS[s.get("补给间隔")] * 20;
+			clock = new SupplyClock(INTERVALS[s.get("补给间隔")] * 20);
 			radius = RADII[s.get("场地半径")];
 			wide = 1 - s.get("柱台宽度");
 			limit = LENGTHS[s.get("时限")] * 20;
@@ -186,20 +199,16 @@ final class Pillars implements Game, Listener {
 		@Override public void start() {
 			running = true;
 			for (Player p : players()) {
-				var inv = p.getInventory();
-				inv.setItem(0, item(OAK_PLANKS, 20, null));
-				inv.setItem(1, item(WOODEN_SWORD, 1, null));
-				inv.setItem(2, item(COOKED_BEEF, 3, null));
 				if (teams) {
 					boolean red = side(p.getUniqueId()) == 0;
-					inv.setHelmet(item(red ? RED_WOOL : BLUE_WOOL, 1, red ? "红队" : "蓝队"));
-					p.sendMessage(Component.text(red ? "你在红队" : "你在蓝队", red ? RED : AQUA));
+					var teammates = players().stream().filter(m -> friendly(p.getUniqueId(), m.getUniqueId()))
+						.map(Player::getName).toList();
+					p.sendMessage(Component.text((red ? "红队 · " : "蓝队 · ") + String.join("、", teammates), red ? RED : AQUA));
 				}
-				if (fishing) inv.setItem(8, item(FISHING_ROD, 1, "云海竿 · 右键垂钓"));
-				p.sendMessage(Component.text((fishing ? "右键第九格的云海竿，稍候收获。" : "随机物资会自动放入背包。")
-					+ "靠近中央金砖，每 10 秒多拿一份。最后一分钟安全区收缩。", YELLOW));
+				p.sendMessage(Component.text("空手开局 · 每 " + clock.seconds(0) + " 秒一轮。"
+					+ (fishing ? "每轮按一次潜行抛竿，到点自动收获。" : "倒计时结束后随机补给。")
+					+ "中央金砖附近定期加发。最后一分钟安全区收缩。", YELLOW));
 				p.playSound(p.getLocation(), Sound.BLOCK_BELL_USE, .65f, 1.3f);
-				if (!fishing) supply(p);
 			}
 		}
 
@@ -229,15 +238,7 @@ final class Pillars implements Game, Listener {
 			UUID id = p.getUniqueId();
 			if (cooldown.getOrDefault(id, 0) > now) return;
 			var loc = p.getLocation();
-			if (m == FISHING_ROD && fishing) {
-				cooldown.put(id, now + interval);
-				castAt.put(id, now + interval / 2);
-				p.spawnParticle(Particle.BUBBLE_POP, p.getEyeLocation().add(loc.getDirection()), 12, .25, .3, .25);
-				p.playSound(loc,Sound.ENTITY_FISHING_BOBBER_THROW,.65f,1);
-				p.sendMessage("鱼线落入云海，等待上钩…");
-				return;
-			}
-			if (!powers || m == FISHING_ROD) return;
+			if (!powers) return;
 			cooldown.put(id, now + 15);
 			p.getInventory().getItemInMainHand().subtract(1);
 			Sound effect = switch (m) {
@@ -260,10 +261,10 @@ final class Pillars implements Game, Listener {
 		void event() {
 			int k = ThreadLocalRandom.current().nextInt(3);
 			for (Player p : players()) {
-				if (k == 0) { supply(p); supply(p); }
+				if (k == 0) bonus = true;
 				if (k == 1) p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 140, 0));
 				if (k == 2) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 140, 0));
-				p.sendMessage(Component.text("云上奇遇 · " + new String[]{"双份补给","七秒轻羽","七秒疾行"}[k], GOLD));
+				p.sendMessage(Component.text("云上奇遇 · " + new String[]{"补给时加发两份","七秒轻羽","七秒疾行"}[k], GOLD));
 				p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1, .8f);
 			}
 		}
@@ -272,28 +273,30 @@ final class Pillars implements Game, Listener {
 
 		@Override public void tick(int elapsed) {
 			now = elapsed;
-			if (now % 10 != 0) return;
+			if (now <= 0 || now % 10 != 0) return;
 			if (events && now % 500 == 0) event();
 			safe = Math.max(2.5, Math.min(SIDE * 1.5, (limit - now) * (SIDE * 1.5) / 1200));
 			for (Player p : players()) {
-				if (!fishing && now % interval == 0) supply(p);
-				if (castAt.getOrDefault(p.getUniqueId(), Integer.MAX_VALUE) <= now) {
-					castAt.remove(p.getUniqueId());
-					p.playSound(p,Sound.ENTITY_FISHING_BOBBER_RETRIEVE,.75f,1.14f);
-					p.sendMessage("云海上钩！");
-					supply(p);
+				if (clock.due(now)) {
+					if (!fishing || casts.remove(p.getUniqueId())) {
+						if (fishing) p.playSound(p, Sound.ENTITY_FISHING_BOBBER_RETRIEVE, .75f, 1.14f);
+						supply(p);
+					}
+					if (bonus) { supply(p); supply(p); }
+					if (clock.central(now) && distance(p) <= 2.5 && p.getY() >= Y) supply(p);
 				}
-				if (now % 200 == 0 && distance(p) <= 2.5 && p.getY() >= Y) supply(p);
 				if (now % 20 == 0) {
 					if (distance(p) > safe) p.damage(4);
 					int remain = (limit - now) / 20;
 					if (remain == 60) p.playSound(p, Sound.BLOCK_BELL_USE, .75f, .72f);
 					if (remain > 0 && remain <= 5) Rooms.countdown(p, remain);
-					String hint = remain <= 60 ? " · 速往中心 " + (int)safe + " 格内" :
-						fishing ? " · 右键云海竿" : " · 补给 " + (interval - now % interval) / 20 + " 秒";
+					String hint = (remain <= 60 ? " · 速往中心 " + (int)safe + " 格内" : "")
+						+ (fishing ? (casts.contains(p.getUniqueId()) ? " · 已抛竿 " : " · 按潜行抛竿 ") : " · 补给 ")
+						+ clock.seconds(now) + " 秒";
 					p.sendActionBar(Component.text("存活 " + alive.size() + " · " + remain + " 秒" + hint, distance(p) > safe ? RED : GOLD));
 				}
 			}
+			if (clock.due(now)) bonus = false;
 			if (now >= limit && !alive.isEmpty()) {
 				var winner = players().stream().max(Comparator.comparingDouble((Player p) -> p.getHealth())
 					.thenComparingDouble(p -> -distance(p))).orElseThrow();

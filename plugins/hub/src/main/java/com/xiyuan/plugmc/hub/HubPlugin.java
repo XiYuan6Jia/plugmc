@@ -64,6 +64,7 @@ public final class HubPlugin extends JavaPlugin {
 		parkour.load();
 		ensureParkour(firstCity);
 		getServer().getPluginManager().registerEvents(new HubListener(this), this);
+		getServer().getPluginManager().registerEvents(new SightseeingJump(this), this);
 
 		// 敲钟与跑酷两块榜牌：都在主城维度里，跟着 hub 一起启停
 		bell = new BellRanking(this);

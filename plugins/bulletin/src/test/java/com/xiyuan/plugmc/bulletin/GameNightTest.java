@@ -9,6 +9,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GameNightTest {
 	@TempDir Path dir;
+	@Test void tourReleaseIsAtomicAndIdempotent() throws Exception {
+		Path root = Path.of("src/main/resources");
+		Board b = new Board(Files.copy(root.resolve("board.yml"),dir.resolve("tour.yml")));
+		var city = YamlConfiguration.loadConfiguration(root.resolve("board.yml").toFile());
+		var party = YamlConfiguration.loadConfiguration(root.resolve("party.yml").toFile());
+		var update = YamlConfiguration.loadConfiguration(root.resolve("tour.yml").toFile());
+		GameNight.release(b, party);
+		String key = GameNight.ROOT + "guides.pillars.steps";
+		b.change(y -> y.set(key, "运营自定义规则"));
+		assertThrows(IllegalArgumentException.class, () -> b.tour(city, party, update));
+		assertFalse(b.data.contains("posts.tour-jump"));
+		b.change(y -> y.set(key, party.getString(key)));
+		b.tour(city, party, update);
+		b.tour(city, party, update);
+		assertEquals(List.of("city","pillars"),b.data.getStringList("posts.tour-jump.links"));
+	}
+
 	@Test void soundUpdatePreservesOperatorEditsAndRejectsDraftConflict() throws Exception {
 		Path root = Path.of("src/main/resources");
 		Board b = new Board(Files.copy(root.resolve("board.yml"),dir.resolve("sounds.yml")));

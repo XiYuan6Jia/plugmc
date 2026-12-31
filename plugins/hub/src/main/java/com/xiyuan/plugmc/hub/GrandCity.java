@@ -221,6 +221,7 @@ final class GrandCity {
 				.clickEvent(ClickEvent.runCommand("hub visit " + dest.name())));
 		}
 		player.sendMessage(line);
+		if (!player.getAllowFlight()) player.sendActionBar(HubText.component("&6登高观景 &8· &f连按两次跳跃向前弹射，抬头跳得更高"));
 	}
 
 	Location landing(Stop dest) {

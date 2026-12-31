@@ -1,6 +1,8 @@
 package com.xiyuan.plugmc.lowhp;
 
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.NamespacedKey;
 import org.bukkit.SoundCategory;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -34,7 +36,7 @@ public final class AlertService {
 	private Map<String, Float> durations = Map.of();
 	private BukkitTask task;
 
-	private record Playing(Alert alert, long endAt, BukkitTask endTask) {
+	private record Playing(Alert alert, long endAt, BukkitTask endTask, boolean preview) {
 	}
 
 	public AlertService(JavaPlugin plugin, LowHpConfig config) {
@@ -131,6 +133,10 @@ public final class AlertService {
 	 * 手动播放（命令/测试用），不受血量与冷却限制。
 	 */
 	public boolean playNow(Player player, Alert alert) {
+		return play(player, alert, true);
+	}
+
+	private boolean play(Player player, Alert alert, boolean preview) {
 		stop(player);
 		if (!config.alerts().contains(alert)) {
 			player.sendMessage(LowHpText.component("&c当前配置没有启用提示音 " + alert.id()));
@@ -150,7 +156,7 @@ public final class AlertService {
 				}
 			}, ticks);
 		}
-		playing.put(player.getUniqueId(), new Playing(alert, endAt, endTask));
+		playing.put(player.getUniqueId(), new Playing(alert, endAt, endTask, preview));
 		return true;
 	}
 
@@ -214,6 +220,27 @@ public final class AlertService {
 		return attribute == null ? 20.0 : attribute.getValue();
 	}
 
+	private static final NamespacedKey SESSION = new NamespacedKey("arcade", "session");
+	private static final Set<String> SURVIVAL = Set.of("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end");
+
+	static boolean eligible(GameMode mode, String world, boolean inGame) {
+		return mode == GameMode.SURVIVAL && !inGame && SURVIVAL.contains(world);
+	}
+
+	static boolean eligible(Player player) {
+		return eligible(player.getGameMode(), player.getWorld().getKey().toString(),
+			inGame(player));
+	}
+
+	static boolean inGame(Player player) {
+		return player.getPersistentDataContainer().has(SESSION);
+	}
+
+	void leaveSurvival(Player player) {
+		stop(player);
+		nextAllowed.remove(player.getUniqueId());
+	}
+
 	private void tick() {
 		LowHpConfig settings = config;
 		if (!settings.enabled()) {
@@ -221,12 +248,18 @@ public final class AlertService {
 		}
 		long now = System.currentTimeMillis();
 		for (Player player : Bukkit.getOnlinePlayers()) {
+			Playing active = playing.get(player.getUniqueId());
+			// 菜单试听单独计时，不受自动提醒的血量、模式或世界筛选影响。
+			if (active != null && active.preview() && !inGame(player)) continue;
+			if (!eligible(player)) {
+				leaveSurvival(player);
+				continue;
+			}
 			if (player.isDead() || player.getHealth() <= 0) {
 				continue;
 			}
 			UUID id = player.getUniqueId();
-			Playing current = playing.get(id);
-			if (current != null) {
+			if (active != null) {
 				if (settings.stopWhenHealed() && player.getHealth() > healLine(player)) {
 					stop(player);
 					nextAllowed.remove(id);
@@ -237,7 +270,8 @@ public final class AlertService {
 				// 血量恢复后重置冷却，下一次掉血能立刻听到提示
 				nextAllowed.remove(id);
 				continue;
-			}			if (muted.contains(id) || !player.hasPermission("lowhp.alerts")) {
+			}
+			if (muted.contains(id) || !player.hasPermission("lowhp.alerts")) {
 				continue;
 			}
 			long allowedAt = nextAllowed.getOrDefault(id, 0L);
@@ -249,7 +283,7 @@ public final class AlertService {
 				continue;
 			}
 			Alert alert = alerts.get(random.nextInt(alerts.size()));
-			if (!playNow(player, alert)) {
+			if (!play(player, alert, false)) {
 				continue;
 			}
 			nextAllowed.put(id, now + settings.cooldownSeconds() * 1000L);

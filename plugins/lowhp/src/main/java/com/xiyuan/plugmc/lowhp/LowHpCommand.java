@@ -83,6 +83,10 @@ public final class LowHpCommand implements CommandExecutor, TabCompleter {
 			sender.sendMessage("只有玩家可以试听提示音。");
 			return;
 		}
+		if (AlertService.inGame(player)) {
+			player.sendMessage("请先退出小游戏再试听。");
+			return;
+		}
 		Alert alert = args.length > 1 ? Alert.byId(args[1]) : null;
 		if (args.length > 1 && alert == null) {
 			player.sendMessage(LowHpText.component("&c没有这段提示音：" + args[1] + "（可选 a / b）"));

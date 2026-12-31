@@ -147,10 +147,26 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 		} catch (Exception e) { sender.sendMessage("保留原公告，重载失败 · " + e.getMessage()); }
 	}
 
+	private org.bukkit.configuration.file.YamlConfiguration template(String name) throws Exception {
+		try (var in = java.util.Objects.requireNonNull(getResource(name))) {
+			var y = new org.bukkit.configuration.file.YamlConfiguration();
+			y.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+			return y;
+		}
+	}
+
 	@Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
 		String op = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
 		if (Set.of("admin","reload","check","cancel","input").contains(op) && !sender.hasPermission(ADMIN)) {
 			sender.sendMessage("没有公告管理权限。");
+			return true;
+		}
+		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && args[1].equals("tour")) {
+			try {
+				board.reload();
+				board.tour(template("board.yml"), template("party.yml"), template("tour.yml"));
+				sender.sendMessage("登高观景与空手开局公告已核对");
+			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }
 			return true;
 		}
 		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2) {
