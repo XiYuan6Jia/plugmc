@@ -191,7 +191,8 @@ final class CityRoofs {
 		roof(0, 16, 58, 20, 18, 7, false);
 		hall(0, 19, 58, 11, 9, 10, 8, false);
 		roof(0, 31, 58, 16, 14, 9, true);
-		p.plaque(0, 12, 43, 180, "鸣 钟 阁", 5);
+		p.plaque(CityPlan.BELL_NORTH);
+		p.plaque(CityPlan.BELL_SOUTH);
 		// 北露台正对灯市和烟花，前排矮栏不遮挡视野。
 		p.box(-8, 22, 40, 8, 22, 48, SPRUCE_PLANKS);
 		p.box(-8, 23, 40, 8, 23, 40, RED_NETHER_BRICKS);

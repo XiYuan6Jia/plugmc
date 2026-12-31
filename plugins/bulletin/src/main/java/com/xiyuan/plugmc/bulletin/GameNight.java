@@ -13,7 +13,10 @@ final class GameNight {
 
 	static void release(Board b, YamlConfiguration bundled) {
 		if (b.data.contains(ROOT + "title") && b.data.contains("posts.arcade-launch.title")) {
-			if (b.data.contains("posts.arcade-second.title")) return;
+			if (b.data.contains("posts.arcade-second.title")) {
+				if (!b.data.contains("posts.arcade-sounds.title")) b.change(y -> addSounds(y, bundled));
+				return;
+			}
 			b.change(y -> {
 				if (y.contains("drafts.arcade-second") || y.contains("posts.arcade-second"))
 					throw new IllegalArgumentException("已有同名二期内容");
@@ -35,6 +38,7 @@ final class GameNight {
 				y.set(ROOT+"rules",rules.replace("北京时间。2～12 人，","北京时间。幸运之柱 2～12 人，极速建造 1～8 人，南瓜保卫战 1～4 人，"));
 				y.set(ROOT+"revision",y.getInt(ROOT+"revision",1)+1);
 				y.set("posts.arcade-second.published",Board.time(System.currentTimeMillis()));
+				if (!y.contains("posts.arcade-sounds.title")) addSounds(y, bundled);
 			});
 			return;
 		}
@@ -54,6 +58,23 @@ final class GameNight {
 			for (String id : Board.keys(bundled, "posts"))
 				y.set("posts." + id + ".published", Board.time(System.currentTimeMillis()));
 		});
+	}
+
+	private static void addSounds(YamlConfiguration y, YamlConfiguration bundled) {
+		String update = "posts.arcade-sounds";
+		if (y.contains(update) || y.contains("drafts.arcade-sounds"))
+			throw new IllegalArgumentException("已有同名音效公告或草稿");
+		var src = java.util.Objects.requireNonNull(bundled.getConfigurationSection(update));
+		src.getValues(true).forEach((k,v) -> {
+			if (!(v instanceof ConfigurationSection)) y.set(update + "." + k, v);
+		});
+		y.set(update + ".published", Board.time(System.currentTimeMillis()));
+		for (String id : List.of("pillars","builders","gourd_guard")) {
+			String guide = ROOT + "guides." + id;
+			String key = guide + ".sound-tip";
+			if (y.contains(guide) && !y.contains(key)) y.set(key, bundled.getString(key));
+		}
+		y.set(ROOT+"revision", y.getInt(ROOT+"revision",1)+1);
 	}
 
 	static void validate(ConfigurationSection data) {

@@ -45,7 +45,17 @@ final class GrandCity {
 
 	boolean install() {
 		world.setTime(14000);
-		if (world.getPersistentDataContainer().has(KEY, PersistentDataType.INTEGER)) return false;
+		var version = world.getPersistentDataContainer().get(KEY, PersistentDataType.INTEGER);
+		if (version != null) {
+			if (version == 1) {
+				// 旧城只补南匾，保留其余建筑和展示实体。
+				var south = CityPlan.BELL_SOUTH;
+				south.backing((x, y, z, m) -> world.getBlockAt(x, floor + y, z).setType(m, false));
+				if (signCount(south) == 0) plaque(south);
+				finishEntrance();
+			}
+			return false;
+		}
 		if (!world.getName().equals("hub") || floor != 64 || plugin.settings().radius() != 24)
 			throw new IllegalStateException("新城仅适配 hub 原点 Y64 的测试服布局");
 		long begin = System.currentTimeMillis();
@@ -78,10 +88,30 @@ final class GrandCity {
 			}
 		}
 		for (var sign : plan.signs) plaque(sign);
-		world.getPersistentDataContainer().set(KEY, PersistentDataType.INTEGER, 1);
+		finishEntrance();
 		plugin.getLogger().info("岁华城建成，铺设 " + placed + " 格，匾额 " + plan.signs.size()
 			+ " 块，清理旧展示 " + removed + " 个，用时 " + (System.currentTimeMillis() - begin) + " ms");
 		return true;
+	}
+
+	private void finishEntrance() {
+		HubConfig old = plugin.settings();
+		if (old.spawnX() == .5 && old.spawnY() == 65 && old.spawnZ() == 8.5
+				&& old.spawnYaw() == 180 && old.spawnPitch() == 0) {
+			Location entry = new Location(world, .422, floor + 1, 127.102, -179.2f, -8.8f);
+			if (!safe(entry)) {
+				plugin.getLogger().warning("南门入口受阻，继续使用原主城落点");
+				return;
+			}
+			plugin.setHubSpawn(entry);
+		}
+		world.getPersistentDataContainer().set(KEY, PersistentDataType.INTEGER, 2);
+	}
+
+	private boolean safe(Location at) {
+		var feet = at.getBlock();
+		return feet.getRelative(0, -1, 0).getType().isSolid() && feet.isPassable()
+			&& feet.getRelative(0, 1, 0).isPassable();
 	}
 
 	private static BlockData data(Material m) {
@@ -114,12 +144,25 @@ final class GrandCity {
 		return removed;
 	}
 
-	private void plaque(CityPlan.Sign sign) {
+	private Location signPosition(CityPlan.Sign sign) {
 		double dz = sign.yaw() == 0 ? .54 : -.54;
 		double height = sign.scale() * .13 * sign.words().lines().count();
-		var at = new Location(world, sign.x() + .5, floor + sign.y() + .5 - height,
+		return new Location(world, sign.x() + .5, floor + sign.y() + .5 - height,
 			sign.z() + .5 + dz, sign.yaw(), 0);
-		world.spawn(at, TextDisplay.class, text -> {
+	}
+
+	private int signCount(CityPlan.Sign sign) {
+		var at = signPosition(sign);
+		int count = 0;
+		for (var e : at.getChunk().getEntities()) {
+			if (e instanceof TextDisplay && e.getScoreboardTags().contains(SIGN)
+					&& e.getLocation().distanceSquared(at) < .01) count++;
+		}
+		return count;
+	}
+
+	private void plaque(CityPlan.Sign sign) {
+		world.spawn(signPosition(sign), TextDisplay.class, text -> {
 			text.addScoreboardTag(SIGN);
 			text.text(Component.text(sign.words(), TextColor.color(0xffdf88)));
 			text.setBrightness(new Display.Brightness(15, 15));
@@ -212,6 +255,13 @@ final class GrandCity {
 		verify(lines, "西市廊柱", -107, 1, 1, CHISELED_DEEPSLATE);
 		verify(lines, "东市柜台", 77, 1, -21, LODESTONE);
 		verify(lines, "钟阁", 0, 2, 58, BELL);
+		var entry = plugin.hubWorld().spawn(plugin.settings());
+		lines.add((safe(entry) ? "&a✔ " : "&c✘ ") + "主城落点 " + entry.getX() + "," + entry.getY() + "," + entry.getZ());
+		for (var sign : List.of(CityPlan.BELL_SOUTH, CityPlan.BELL_NORTH)) {
+			int count = signCount(sign);
+			boolean backed = world.getBlockAt(sign.x(), floor + sign.y(), sign.z()).getType() == POLISHED_BLACKSTONE;
+			lines.add((count == 1 && backed ? "&a✔ " : "&c✘ ") + "鸣钟阁" + (sign.yaw() == 0 ? "南" : "北") + "匾 ×" + count);
+		}
 		verify(lines, "花桥", 53, 4, 63, STRIPPED_DARK_OAK_WOOD);
 		for (int s : CityPlan.SIDES) {
 			verify(lines, "外郭", 150 * s, 3, 0, POLISHED_BLACKSTONE_BRICKS);

@@ -275,14 +275,7 @@ public final class HubCommand implements CommandExecutor, TabCompleter {
 			player.sendMessage(HubText.component("&c请站在主城大厅里再执行该命令。"));
 			return;
 		}
-		plugin.hubWorld().world().setSpawnLocation(player.getLocation());
-		plugin.getConfig().set("spawn.x", player.getLocation().getX());
-		plugin.getConfig().set("spawn.y", player.getLocation().getY());
-		plugin.getConfig().set("spawn.z", player.getLocation().getZ());
-		plugin.getConfig().set("spawn.yaw", (double) player.getLocation().getYaw());
-		plugin.getConfig().set("spawn.pitch", (double) player.getLocation().getPitch());
-		plugin.saveConfig();
-		plugin.reloadSettings();
+		plugin.setHubSpawn(player.getLocation());
 		player.sendMessage(HubText.component("&a主城出生点已更新。"));
 	}
 

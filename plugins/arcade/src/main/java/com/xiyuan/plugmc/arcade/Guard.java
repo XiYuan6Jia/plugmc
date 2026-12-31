@@ -10,6 +10,7 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 import static org.bukkit.Material.*;
 
 import static com.xiyuan.plugmc.arcade.Defence.*;
+import com.xiyuan.plugmc.arcade.BattleMix.Cue;
 import static com.xiyuan.plugmc.arcade.Defence.Breed.*;
 import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.scoreboard.Scoreboard;
@@ -33,6 +34,7 @@ final class Guard implements Game {
 	static class Hero {
 		int respawn,attack,kills,damage,built,weapon=1,boost;
 		Scoreboard old,board;
+		final BattleMix mix = new BattleMix();
 	}
 	static class Gun {
 		final Tower type;
@@ -85,7 +87,15 @@ final class Guard implements Game {
 		}
 		void tell(String text){each(p->p.sendMessage(Component.text(text,GOLD)));}
 		void sound(Sound s,float pitch){each(p->p.playSound(p,s,.8f,pitch));}
+		void cue(Cue cue, Location source, Sound s, float gain, float pitch) {
+			each(p -> team.get(p.getUniqueId()).mix.offer(p, now, cue, source, s, SoundCategory.HOSTILE, gain, pitch));
+		}
+		void growl(Enemy enemy) {
+			var pos = enemy.mob.getLocation();
+			each(p -> team.get(p.getUniqueId()).mix.voice(p, now, enemy.breed, pos));
+		}
 		public void start(){
+			sound(Sound.BLOCK_NOTE_BLOCK_PLING, 1.65f);
 			each(p->{
 				Hero h=team.get(p.getUniqueId());
 				h.old=p.getScoreboard();
@@ -118,6 +128,7 @@ final class Guard implements Game {
 			if(!ready(p.getUniqueId()))return true;
 			team.get(p.getUniqueId()).respawn=now+100;
 			p.closeInventory();
+			p.playSound(p,Sound.BLOCK_NOTE_BLOCK_BASS,.75f,.65f);
 			p.setGameMode(GameMode.SPECTATOR);
 			a.sessions.relocate(p,spawn(p.getUniqueId()));
 			return true;
@@ -148,7 +159,7 @@ final class Guard implements Game {
 				}else h.attack=now+8;
 				p.playSound(p,Sound.ENTITY_ARROW_SHOOT,.55f,1);
 			}else if(m==HONEY_BOTTLE){
-				if(p.getHealth()<20){p.setHealth(Math.min(20,p.getHealth()+10));p.getInventory().setItem(2,null);}
+				if(p.getHealth()<20){p.playSound(p,Sound.ITEM_HONEY_BOTTLE_DRINK,.55f,1.25f);p.setHealth(Math.min(20,p.getHealth()+10));p.getInventory().setItem(2,null);}
 			}
 			return true;
 		}
@@ -160,6 +171,7 @@ final class Guard implements Game {
 			if(!ready(p.getUniqueId())||e==null||h.attack>now||target.getLocation().distanceSquared(p.getLocation())>(ranged?1156:30))return false;
 			if(!ranged&&!p.getInventory().getItemInMainHand().getType().name().endsWith("_SWORD"))return false;
 			h.attack=now+(ranged?14:9);
+			if (!ranged) p.playSound(p,Sound.ENTITY_PLAYER_ATTACK_SWEEP,.45f,1.18f);
 			damage(e,(ranged?12:18)*h.weapon*(h.boost>now?2:1),h);
 			return true;
 		}
@@ -228,6 +240,8 @@ final class Guard implements Game {
 			Gun g=towers.get(s);
 			box(s.x(),82,s.z(),1,5,1,AIR);
 			var label=labels.get(s);
+			each(p -> p.playSound(at(s.x(),82,s.z()),g==null?Sound.BLOCK_CHAIN_BREAK:Sound.BLOCK_ANVIL_USE,
+				SoundCategory.BLOCKS,.42f,g==null?1.2f:.8f+.2f*g.level));
 			if(g==null){label.teleport(at(s.x(),82.5,s.z()));label.text(Component.text("右键建塔",GOLD));return;}
 			box(s.x(),82,s.z(),1,g.level,1,g.level==1?TUFF_BRICKS:g.level==2?POLISHED_BLACKSTONE_BRICKS:GOLD_BLOCK);
 			set(s.x(),82+g.level,s.z(),TOP[g.type.ordinal()]);
@@ -241,6 +255,7 @@ final class Guard implements Game {
 			create(e);
 			actors.put(e.mob.getUniqueId(),e);
 			peak=Math.max(peak,actors.size());
+			growl(e);
 			if(b.boss()){
 				tell("首领登场 · "+b.title);
 				sound(Sound.ENTITY_WITHER_SPAWN,.8f);
@@ -273,6 +288,7 @@ final class Guard implements Game {
 			e.mob.setRemoveWhenFarAway(false);
 			e.mob.setGravity(false);
 			e.mob.setCollidable(false);
+			// No vanilla AI, damage or loot. BattleMix supplies bounded, positional voices instead.
 			e.mob.setSilent(true);
 			if(e.mob instanceof Slime s)s.setSize(e.breed==TINY?1:2);
 			if(e.mob instanceof Zombie z){z.setAdult();z.getEquipment().setHelmet(new ItemStack(e.breed==IRON?IRON_HELMET:e.breed==BOOM?JACK_O_LANTERN:CARVED_PUMPKIN));}
@@ -292,7 +308,11 @@ final class Guard implements Game {
 			else{h.damage+=dealt;playerDamage+=dealt;}
 			var l=e.mob.getLocation().add(0,1,0);
 			w.spawnParticle(Particle.CRIT,l,3,.2,.25,.2,.04);
-			if(e.hp>0)return;
+			if(e.hp>0){
+				if(h!=null)cue(Cue.HURT,l,e.mob.getHurtSound(),.43f,1.07f);
+				return;
+			}
+			cue(Cue.DEATH,l,e.mob.getDeathSound(),.48f,1);
 			actors.remove(e.mob.getUniqueId());
 			e.mob.remove();
 			kills++;
@@ -321,15 +341,26 @@ final class Guard implements Game {
 			if(target==null)return;
 			g.next=now+g.type.ticks(g.level);
 			int aura=0;
+			Point support=null;
 			for(var pair:towers.entrySet()){
 				Gun other=pair.getValue();
-				if(other.type==Tower.AURA&&other.frozen<=now&&site.distance(pair.getKey())<=Math.pow(other.type.reach(other.level),2))
-					aura=Math.max(aura,other.level);
+				if(other.type==Tower.AURA && other.frozen<=now && other.level>aura
+						&& site.distance(pair.getKey())<=Math.pow(other.type.reach(other.level),2)){
+					aura=other.level;
+					support=pair.getKey();
+				}
 			}
 			int hit=g.type.power(g.level)*(100+aura*15)/100;
 			var impact=target.mob.getLocation().add(0,1,0);
 			var fx=FX[g.type.ordinal()];
-			trail(at(site.x(),83+g.level,site.z()),impact,g.type==Tower.BOMB?Particle.SMOKE:fx);
+			var muzzle=at(site.x(),83+g.level,site.z());
+			var blessing=support==null?null:at(support.x(),83+aura,support.z());
+			each(p -> {
+				var mix=team.get(p.getUniqueId()).mix;
+				mix.tower(p,now,g.type,muzzle,impact);
+				if(blessing!=null)mix.tower(p,now,Tower.AURA,blessing,impact);
+			});
+			trail(muzzle,impact,g.type==Tower.BOMB?Particle.SMOKE:fx);
 			if(g.type==Tower.BOMB)w.spawnParticle(fx,impact,1);
 			int n=0;
 			for(Enemy e:targets){
@@ -365,6 +396,8 @@ final class Guard implements Game {
 			}
 			if(now<e.skill)return;
 			e.skill=now+180-20*e.phase;
+			sound(b==ROOT?Sound.ENTITY_EVOKER_CAST_SPELL:b==Breed.ICE?Sound.BLOCK_GLASS_BREAK:Sound.ENTITY_RAVAGER_ROAR,
+				b==Breed.ICE?1.45f:.82f);
 			if(b==ROOT){
 				for(int i=0;i<3;i++)spawnEnemy(WALK,i,4);
 				w.spawnParticle(Particle.HAPPY_VILLAGER,center,30,2,1,2);
@@ -404,9 +437,12 @@ final class Guard implements Game {
 				}
 				int before=hp;
 				hp=Math.max(0,hp-e.breed.leak);
-				sound(Sound.BLOCK_WOOD_BREAK,.7f);
+				cue(Cue.BREACH,at(0,84,0),e.breed==BOOM?Sound.ENTITY_GENERIC_EXPLODE:Sound.BLOCK_WOOD_BREAK,.87f,.7f);
 				w.spawnParticle(Particle.FLAME,at(0,85,0),32,2,2,2,.06);
-				if(before>max/4&&hp<=max/4)tell("核心不足四分之一，右键绿宝石修复！");
+				if(before>max/4&&hp<=max/4&&hp>0){
+					sound(Sound.BLOCK_ANVIL_LAND,.55f);
+					tell("核心不足四分之一，右键绿宝石修复！");
+				}
 				if(hp==0)finish(false);
 				return;
 			}
@@ -418,6 +454,7 @@ final class Guard implements Game {
 				if(p==null||!ready(id))continue;
 				boolean ranged=e.breed==Breed.BONE;
 				if(p.getLocation().distanceSquared(loc)>(ranged?64:4))continue;
+				cue(Cue.ATTACK,loc,ranged?Sound.ENTITY_SKELETON_SHOOT:Sound.ENTITY_PLAYER_ATTACK_STRONG,.60f,.86f);
 				if(ranged)trail(loc.clone().add(0,1,0),p.getEyeLocation(),Particle.SMOKE);
 				hurt(p,ranged?2:3);
 				e.attack=now+50;break;
@@ -455,6 +492,7 @@ final class Guard implements Game {
 					h.respawn=0;
 					a.sessions.relocate(p,spawn(p.getUniqueId()));
 					p.setGameMode(GameMode.SURVIVAL);
+					p.playSound(p,Sound.BLOCK_BEACON_ACTIVATE,.55f,1.4f);
 					p.setHealth(20);
 				}
 				if(end==0&&h.respawn==0&&now%40==0&&p.getHealth()<20)p.setHealth(Math.min(20,p.getHealth()+1));
@@ -482,6 +520,8 @@ final class Guard implements Game {
 				}
 				if(now>=end)team.keySet().forEach(id->ranks.put(id,victory?1:0));
 			}else{
+				if(!fighting && next>now && next-now<=60 && (next-now)%20==0)
+					each(p->Rooms.countdown(p,(next-now)/20));
 				if(!fighting&&now>=next)startWave();
 				if(fighting){
 					if(now>=spawnAt&&!waveQueue.isEmpty()&&actors.size()<48){
@@ -489,7 +529,10 @@ final class Guard implements Game {
 						spawnAt=now+interval;
 					}
 					var targets=new ArrayList<>(actors.values());
-					for(Enemy e:targets)move(e);
+					for(Enemy e:targets){
+						move(e);
+						if(now%60==0 && end==0 && e.hp>0 && e.mob.isValid())growl(e);
+					}
 					if(end==0){
 						targets.sort(Comparator.comparingDouble(e->lanes.get(e.lane).size()-e.step));
 						towers.forEach((s,g)->fire(s,g,targets));
@@ -498,11 +541,12 @@ final class Guard implements Game {
 							tell("第 "+wave+" 波守住 · 击杀 "+(kills-startKills)+" · 获得 "+earned+" 糖 · 核心净损失 "+Math.max(0,startHP-hp));
 							fighting=false;
 							if(wave==waves)finish(true);
-							else {next=now+400;tell("20 秒后下一波，抓紧补给");}
+							else {sound(Sound.BLOCK_NOTE_BLOCK_BELL,1.28f);next=now+400;tell("20 秒后下一波，抓紧补给");}
 						}
 					}
 				}
 			}
+			if(end==0)each(p->team.get(p.getUniqueId()).mix.flush(p,now));
 			if(now%10==0)hud();
 			long dt=System.nanoTime()-before;
 			nanos+=dt;maxNanos=Math.max(maxNanos,dt);

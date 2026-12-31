@@ -176,7 +176,9 @@ final class Builders implements Game {
 			if (!editable(p,b.getLocation())||b.isEmpty()) return false;
 			Material m=b.getType();
 			int count=b.getBlockData() instanceof org.bukkit.block.data.type.Slab s&&s.getType()==org.bukkit.block.data.type.Slab.Type.DOUBLE?2:1;
+			var sounds = b.getBlockData().getSoundGroup();
 			b.setType(AIR,false);
+			p.playSound(b.getLocation(),sounds.getBreakSound(),SoundCategory.BLOCKS,.48f,sounds.getPitch());
 			p.getInventory().addItem(item(m,count));
 			return true;
 		}
@@ -203,14 +205,20 @@ final class Builders implements Game {
 			java.util.function.BooleanSupplier ok=()->stage==Stage.BUILD&&round==number&&active(e)&&p.getWorld()==w;
 			var page=new Page("天空工坊 · "+q.name());
 			page.button(20,EMERALD,GREEN,e.time<0?"完成并锁定":"撤回继续修改",()->{
-				if(ok.getAsBoolean()) e.time=e.time<0?now-start:-1;
+				if(ok.getAsBoolean()){
+					e.time=e.time<0?now-start:-1;
+					p.playSound(p,Sound.BLOCK_WOODEN_BUTTON_CLICK_ON,.7f,e.time<0?.7f:1.5f);
+				}
 				p.closeInventory();
 			},"全员提交后立刻评分");
 			if(e.time<0) page.button(24,TNT,RED,"清空重建",()->a.ui.confirm(p,"清空本轮作品",()->{
-				if(ok.getAsBoolean()&&e.time<0){a.sessions.relocate(p,spawn(p.getUniqueId()));paint(e.pad,false);kit(p);}
+				if(ok.getAsBoolean()&&e.time<0){a.sessions.relocate(p,spawn(p.getUniqueId()));paint(e.pad,false);kit(p);p.playSound(p,Sound.ENTITY_BREEZE_SHOOT,.5f,1.6f);}
 			},()->controls(p,back)));
 			if(opt.get("提示")==0) page.button(31,GLOWSTONE_DUST,YELLOW,"提示缺失位置",()->{
-				if(ok.getAsBoolean()) q.cells().keySet().stream().filter(c->block(e.pad,c).isEmpty()).limit(5).forEach(c->dot(p,e,c,2));
+				if(ok.getAsBoolean()){
+					p.playSound(p,Sound.BLOCK_AMETHYST_BLOCK_CHIME,.6f,1.5f);
+					q.cells().keySet().stream().filter(c->block(e.pad,c).isEmpty()).limit(5).forEach(c->dot(p,e,c,2));
+				}
 				p.closeInventory();
 			});
 			page.show(p,back);
@@ -285,6 +293,7 @@ final class Builders implements Game {
 				p.closeInventory();
 				p.getInventory().clear();
 				var s=e.last;
+				p.playSound(p,s.basis()==10000?Sound.ENTITY_PLAYER_LEVELUP:Sound.BLOCK_NOTE_BLOCK_BELL,.72f,1.22f);
 				p.sendMessage("第 "+number+" 轮 · "+q.name()+" · 第 "+(order.indexOf(id)+1)+" 名\n绿 正确 "+s.correct()
 					+"  红 错误 "+s.wrong()+"  黄 缺少 "+s.missing()+"  蓝 多余 "+s.extra()
 					+"\n完成度 "+s.basis()/100.0+"% · "+s.ticks()/20.0+" 秒 · 稍后原位展示答案");
@@ -295,6 +304,7 @@ final class Builders implements Game {
 				ranks.put(id,order.size());
 				people.get(id).watching=true;
 				Player p=Bukkit.getPlayer(id);
+				p.playSound(p,Sound.BLOCK_NOTE_BLOCK_BASS,.7f,.64f);
 				p.setGameMode(GameMode.SPECTATOR);
 				p.sendMessage(Component.text("本轮淘汰 · 可自由旁观 ").append(Arcade.link("离场","leave")));
 			}
@@ -314,7 +324,7 @@ final class Builders implements Game {
 				previous=e.points;
 				Player p=Bukkit.getPlayer(id);
 				a.sessions.relocate(p,i<3?at(new int[]{0,-3,3}[i],new int[]{101,100,99}[i],12):at(i-5,98,14));
-				p.playSound(p,Sound.ENTITY_PLAYER_LEVELUP,1,1);
+				p.playSound(p,won(id)?Sound.ENTITY_PLAYER_LEVELUP:Sound.BLOCK_NOTE_BLOCK_CHIME,.78f,1);
 				p.sendMessage(summary(id));
 			}
 		}
@@ -336,6 +346,10 @@ final class Builders implements Game {
 				var e=people.get(id);
 				Player p=Bukkit.getPlayer(id);
 				p.setFoodLevel(20);
+				int left=until-now;
+				if((stage==Stage.WATCH || stage==Stage.BUILD && e.time<0) && left>0 && left<=60 && left%20==0)
+					Rooms.countdown(p,left/20);
+				if(stage==Stage.REVIEW && left==80)p.playSound(p,Sound.BLOCK_NOTE_BLOCK_PLING,.5f,1.4f);
 				p.sendActionBar(Component.text(line+(stage==Stage.BUILD&&e.time>=0?" · 已锁定":""),GOLD));
 				if(stage==Stage.REVIEW&&now<until-80)e.marks.entrySet().stream().limit(120).forEach(m->dot(p,e,m.getKey(),m.getValue()));
 			}

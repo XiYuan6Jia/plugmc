@@ -1,6 +1,7 @@
 package com.xiyuan.plugmc.hub;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -114,6 +115,17 @@ public final class HubPlugin extends JavaPlugin {
 
 	GrandCity city() {
 		return city;
+	}
+
+	void setHubSpawn(Location at) {
+		hubWorld.world().setSpawnLocation(at);
+		getConfig().set("spawn.x", at.getX());
+		getConfig().set("spawn.y", at.getY());
+		getConfig().set("spawn.z", at.getZ());
+		getConfig().set("spawn.yaw", (double) at.getYaw());
+		getConfig().set("spawn.pitch", (double) at.getPitch());
+		saveConfig();
+		reloadSettings();
 	}
 
 	public void reloadSettings() {

@@ -233,12 +233,19 @@ final class Pillars implements Game, Listener {
 				cooldown.put(id, now + interval);
 				castAt.put(id, now + interval / 2);
 				p.spawnParticle(Particle.BUBBLE_POP, p.getEyeLocation().add(loc.getDirection()), 12, .25, .3, .25);
+				p.playSound(loc,Sound.ENTITY_FISHING_BOBBER_THROW,.65f,1);
 				p.sendMessage("鱼线落入云海，等待上钩…");
 				return;
 			}
 			if (!powers || m == FISHING_ROD) return;
 			cooldown.put(id, now + 15);
 			p.getInventory().getItemInMainHand().subtract(1);
+			Sound effect = switch (m) {
+				case SLIME_BALL -> Sound.ENTITY_SLIME_JUMP;
+				case ECHO_SHARD -> Sound.ITEM_SHIELD_BLOCK;
+				default -> Sound.ENTITY_BREEZE_SHOOT;
+			};
+			for (Player listener : players()) listener.playSound(loc, effect, .72f, 1.12f);
 			if (m == SLIME_BALL) p.setVelocity(loc.getDirection().multiply(.85).setY(.86));
 			if (m == ECHO_SHARD) p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 120, 1));
 			if (m == BLAZE_ROD) for (Player other : players()) {
@@ -272,6 +279,7 @@ final class Pillars implements Game, Listener {
 				if (!fishing && now % interval == 0) supply(p);
 				if (castAt.getOrDefault(p.getUniqueId(), Integer.MAX_VALUE) <= now) {
 					castAt.remove(p.getUniqueId());
+					p.playSound(p,Sound.ENTITY_FISHING_BOBBER_RETRIEVE,.75f,1.14f);
 					p.sendMessage("云海上钩！");
 					supply(p);
 				}
@@ -279,6 +287,8 @@ final class Pillars implements Game, Listener {
 				if (now % 20 == 0) {
 					if (distance(p) > safe) p.damage(4);
 					int remain = (limit - now) / 20;
+					if (remain == 60) p.playSound(p, Sound.BLOCK_BELL_USE, .75f, .72f);
+					if (remain > 0 && remain <= 5) Rooms.countdown(p, remain);
 					String hint = remain <= 60 ? " · 速往中心 " + (int)safe + " 格内" :
 						fishing ? " · 右键云海竿" : " · 补给 " + (interval - now % interval) / 20 + " 秒";
 					p.sendActionBar(Component.text("存活 " + alive.size() + " · " + remain + " 秒" + hint, distance(p) > safe ? RED : GOLD));
@@ -292,6 +302,8 @@ final class Pillars implements Game, Listener {
 		}
 
 		private void win(int winner) {
+			for (Player p : players()) p.playSound(p,
+				side(p.getUniqueId()) == winner ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS, .8f, 1);
 			for (UUID id : roster) {
 				if (side(id) == winner) ranks.put(id, 1);
 				else ranks.putIfAbsent(id, 2);
@@ -300,6 +312,8 @@ final class Pillars implements Game, Listener {
 
 		@Override public void out(UUID id) {
 			if (!alive.remove(id)) return;
+			Player out = Bukkit.getPlayer(id);
+			if (out != null && out.getWorld() == world) out.playSound(out,Sound.BLOCK_NOTE_BLOCK_BASS,.7f,.65f);
 			ranks.put(id, alive.size() + 1);
 			if (alive.stream().map(this::side).distinct().count() == 1) win(side(alive.getFirst()));
 		}

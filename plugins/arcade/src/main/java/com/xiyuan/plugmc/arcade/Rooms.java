@@ -187,12 +187,20 @@ final class Rooms {
 		} catch (Exception ex) { abort(ex); }
 	}
 
+	static void countdown(Player p, int seconds) {
+		p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BIT, .62f, 1.0f + (5 - seconds) * .12f);
+	}
+
 	private void tick() {
 		Room r = active;
 		if (r == null) return;
 		try {
 			if (r.state == State.COUNTDOWN) {
-				if (r.ticks % 20 == 0 && r.ticks < 100) r.tell((5 - r.ticks / 20) + " 秒后进入 " + r.game.info().title());
+				if (r.ticks % 20 == 0 && r.ticks < 100) {
+					int seconds = 5 - r.ticks / 20;
+					r.tell(seconds + " 秒后进入 " + r.game.info().title());
+					r.each(p -> countdown(p, seconds));
+				}
 				if (++r.ticks <= 100) return;
 				for (UUID id : r.members.keySet())
 					plugin.sessions.enter(Objects.requireNonNull(Bukkit.getPlayer(id)), r.round.spawn(id));

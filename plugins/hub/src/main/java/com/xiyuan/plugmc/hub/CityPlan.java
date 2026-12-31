@@ -16,7 +16,22 @@ final class CityPlan {
 	private static final int SIZE = EDGE * 2 + 1;
 	private final Material[][] columns = new Material[SIZE * SIZE][];
 	final List<Sign> signs = new ArrayList<>();
-	record Sign(int x, int y, int z, int yaw, String words, float scale) {}
+	record Sign(int x, int y, int z, int yaw, String words, float scale) {
+		void backing(Placement out) {
+			int width = (int) Math.ceil(words.length() * scale * .095);
+			for (int dx = -width - 1; dx <= width + 1; dx++)
+				for (int dy = -1; dy <= 1; dy++)
+					out.put(x + dx, y + dy, z, Math.abs(dx) > width ? GOLD_BLOCK : POLISHED_BLACKSTONE);
+		}
+	}
+
+	@FunctionalInterface
+	interface Placement {
+		void put(int x, int h, int z, Material material);
+	}
+
+	static final Sign BELL_SOUTH = new Sign(0, 12, 73, 0, "鸣 钟 阁", 5);
+	static final Sign BELL_NORTH = new Sign(0, 12, 43, 180, "鸣 钟 阁", 5);
 
 	CityPlan() {
 		CityGardens gardens = new CityGardens(this);
@@ -58,11 +73,12 @@ final class CityPlan {
 	}
 
 	void plaque(int x, int h, int z, int yaw, String label, float size) {
-		int width = (int) Math.ceil(label.length() * size * .095);
-		for (int dx = -width - 1; dx <= width + 1; dx++)
-			for (int dy = -1; dy <= 1; dy++)
-				put(x + dx, h + dy, z, Math.abs(dx) > width ? GOLD_BLOCK : POLISHED_BLACKSTONE);
-		signs.add(new Sign(x, h, z, yaw, label, size));
+		plaque(new Sign(x, h, z, yaw, label, size));
+	}
+
+	void plaque(Sign sign) {
+		sign.backing(this::put);
+		signs.add(sign);
 	}
 
 	void column(int x, int h, int z, int top, int radius) {

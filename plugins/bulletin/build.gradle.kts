@@ -2,7 +2,7 @@ plugins {
 	java
 }
 
-version = "0.1.9"
+version = "0.1.10"
 
 dependencies {
 	compileOnly(project(":plugins:arcade"))

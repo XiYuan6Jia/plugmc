@@ -202,6 +202,7 @@ final class Views {
 		var page = new Page(plugin,p,(preview ? "预览 · " : "") + g.getString("title"),preview);
 		Runnable refresh = () -> guide(p,post,id,preview,back);
 		String steps = format(g.getString("steps","开放前会在这里公布操作步骤。"),fields);
+		if (g.contains("sound-tip")) steps += "|" + g.getString("sound-tip");
 		StringBuilder numbered = new StringBuilder();
 		int n = 0;
 		for (String step : steps.split("[|\\n]")) if (!step.isBlank()) numbered.append(++n).append("  ").append(step.strip()).append('\n');

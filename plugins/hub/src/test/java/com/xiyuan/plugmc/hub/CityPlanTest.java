@@ -27,6 +27,20 @@ class CityPlanTest {
 	}
 
 	@Test
+	void southernApproach() {
+		for (int z = 127; z >= 73; z--) {
+			assertNotNull(CITY.at(0, 0, z));
+			assertNull(CITY.at(0, 1, z));
+			assertNull(CITY.at(0, 2, z));
+		}
+		for (var sign : java.util.List.of(CityPlan.BELL_NORTH, CityPlan.BELL_SOUTH)) {
+			assertEquals(1, CITY.signs.stream().filter(sign::equals).count());
+			sign.backing((x, y, z, m) -> assertEquals(m, CITY.at(x, y, z)));
+		}
+		assertEquals(2, CITY.signs.stream().filter(s -> s.words().equals("鸣 钟 阁")).count());
+	}
+
+	@Test
 	void crowdFitsTheMarket() {
 		var spots = new HashSet<String>();
 		var paths = new HashSet<String>();

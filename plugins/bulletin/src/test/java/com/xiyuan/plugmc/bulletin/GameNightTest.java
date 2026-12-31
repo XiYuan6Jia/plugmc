@@ -9,6 +9,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GameNightTest {
 	@TempDir Path dir;
+	@Test void soundUpdatePreservesOperatorEditsAndRejectsDraftConflict() throws Exception {
+		Path root = Path.of("src/main/resources");
+		Board b = new Board(Files.copy(root.resolve("board.yml"),dir.resolve("sounds.yml")));
+		var bundled = YamlConfiguration.loadConfiguration(root.resolve("party.yml").toFile());
+		GameNight.release(b,bundled);
+		String guard = GameNight.ROOT + "guides.gourd_guard.";
+		b.change(y -> {
+			y.set("posts.arcade-sounds",null);
+			y.set(guard+"sound-tip",null);
+			y.set(guard+"steps","自定义路线");
+			y.set("drafts.arcade-sounds.title","运营草稿");
+			y.set("drafts.arcade-sounds.type","update");
+		});
+		assertThrows(IllegalArgumentException.class, () -> GameNight.release(b,bundled));
+		b.change(y -> y.set("drafts.arcade-sounds",null));
+		GameNight.release(b,bundled);
+		GameNight.release(b,bundled);
+		b.reload();
+		assertEquals(2,b.data.getInt(GameNight.ROOT+"revision"));
+		assertEquals("自定义路线",b.data.getString(guard+"steps"));
+		assertTrue(b.data.getString(guard+"sound-tip").contains("火炮"));
+		assertNotNull(b.post("arcade-sounds",false));
+	}
 	@Test void installPreservesEditsAndOnlyAlertsOncePerWindow() throws Exception {
 		Path root = Path.of("src/main/resources");
 		Board b = new Board(Files.copy(root.resolve("board.yml"),dir.resolve("test.yml")));
