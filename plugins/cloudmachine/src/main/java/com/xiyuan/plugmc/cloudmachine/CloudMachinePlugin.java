@@ -6,7 +6,7 @@ import com.xiyuan.plugmc.cloudmachine.core.VerificationSchedule;
 import com.xiyuan.plugmc.cloudmachine.model.*;
 import com.xiyuan.plugmc.cloudmachine.verify.WorkshopScanner;
 import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
-import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
+import com.xiyuan.plugmc.roles.PlayerRoleService;
 import com.xiyuan.plugmc.cloudmachine.world.WorkshopDeletionPolicy;
 import com.xiyuan.plugmc.cloudmachine.world.WorkshopWorlds;
 import org.bukkit.*;
@@ -32,6 +32,8 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 	private BukkitTask clockTask;
 	private long lastClockWall;
 	private long lastPeriodicSave;
+	private com.xiyuan.plugmc.roles.ProfileGroups groups;
+	private final org.bukkit.NamespacedKey pending = new org.bukkit.NamespacedKey("cloudmachine", "pending_role");
 	private String prefix = "cloudmachine_ws_";
 	private String archivePrefix = "cloudmachine_archive_";
 	private WorkshopGeometry geometry = WorkshopGeometry.defaults();
@@ -58,6 +60,8 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			this.service = new CloudService(store, store.load());
 			this.roles = new RoleStateStore(this);
 			this.roles.load();
+			groups = new com.xiyuan.plugmc.roles.ProfileGroups(this, prefix, archivePrefix);
+			groups.install();
 			this.worlds = new WorkshopWorlds(this, geometry, floorY);
 			this.gui = new CloudGui(this, service);
 			this.listener = new CloudListener(this);
@@ -418,8 +422,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		String snapshotWorld = entry == null || entry.workshopSnapshot == null ? null : entry.workshopSnapshot.worldName;
 		EntryGuard.Frame frame = entryGuard.beginWorkshopSwitch(player.getUniqueId(), kind, world.getName(), snapshotWorld);
 		if (frame == null) return false;
-		try { action.run(); } finally { entryGuard.endSwitch(frame); }
-		return true;
+		return transfer(player, world, "workshop", action, frame);
 	}
 
 	boolean switchToArchive(Player player, World world, Runnable action) {
@@ -428,8 +431,33 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		String snapshotWorld = entry == null || entry.archiveSnapshot == null ? null : entry.archiveSnapshot.worldName;
 		EntryGuard.Frame frame = entryGuard.beginArchiveSwitch(player.getUniqueId(), world.getName(), snapshotWorld);
 		if (frame == null) return false;
-		try { action.run(); } finally { entryGuard.endSwitch(frame); }
-		return true;
+		return transfer(player, world, "archive", action, frame);
+	}
+
+	private boolean transfer(Player player, World target, String type, Runnable action, EntryGuard.Frame frame) {
+		try {
+			if (!groups.matches(target, type) || !groups.matches(player.getWorld(), "default")
+					|| !player.getItemOnCursor().isEmpty() || player.isInsideVehicle() || player.isDead()
+					|| player.getPersistentDataContainer().has(pending)) {
+				player.sendMessage("请先回到生存区域、收起光标物品并确认多世界分组正常");
+				return false;
+			}
+			player.getPersistentDataContainer().set(pending, org.bukkit.persistence.PersistentDataType.STRING, type);
+			player.saveData();
+			action.run();
+			player.saveData();
+			return true;
+		} catch (RuntimeException ex) {
+			getLogger().warning("角色切换中止 " + ex.getMessage());
+			if (!target.equals(player.getWorld())) finishTransfer(player);
+			else player.kick(net.kyori.adventure.text.Component.text("角色恢复保护，请重新连接"));
+			return false;
+		} finally { entryGuard.endSwitch(frame); }
+	}
+
+	private void finishTransfer(Player player) {
+		player.getPersistentDataContainer().remove(pending);
+		player.saveData();
 	}
 
 	/** 只对正在切换的这个玩家成立；其他玩家的开关/恢复不会影响本玩家的保护或延迟恢复。 */
@@ -468,6 +496,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		}
 		try {
 			PlayerRoleService.apply(player, main, world);
+			finishTransfer(player);
 			// 保留 Entry（和 workshopSnapshot），这样断线/退出后再 continue 仍能回到同一台设计。
 			// 同时刷新主服快照为恢复后的实际状态，玩家在主服继续活动后下一次进入工坊会保存最新主服状态。
 			entry.mainSnapshot = PlayerRoleService.capture(player);
@@ -493,6 +522,7 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 		}
 		try {
 			PlayerRoleService.apply(player, back, world);
+			finishTransfer(player);
 			// 回到主服后，把档案返回快照刷新为玩家当前主服状态；若已经没有工坊快照（纯旁观者），直接清理临时 Entry。
 			if (entry.workshopSnapshot == null) {
 				roles.remove(player.getUniqueId());
@@ -587,7 +617,14 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 			else player.sendMessage("没有找到档案返回角色，请重新登录。");
 			return;
 		}
-		if (entry == null) { player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation()); return; }
+		if (leftWorld == null || !leftWorld.startsWith(prefix)) {
+			player.sendMessage("当前不在工坊，无需恢复");
+			return;
+		}
+		if (entry == null || entry.mainSnapshot == null) {
+			player.sendMessage("主服角色记录缺失，已拒绝传送，请联系管理员");
+			return;
+		}
 		saveWorkshopRole(player);
 		restoreMain(player, entry);
 	}
@@ -685,6 +722,16 @@ public final class CloudMachinePlugin extends JavaPlugin implements Listener {
 
 	void onPlayerJoin(Player player) {
 		RoleStateStore.Entry entry = roles.get(player.getUniqueId());
+		String recovery = player.getPersistentDataContainer().get(pending, org.bukkit.persistence.PersistentDataType.STRING);
+		if (recovery != null) {
+			try {
+				if (entry != null && recovery.equals("archive")) restoreFromArchive(player, entry);
+				else if (entry != null && entry.mainSnapshot != null) restoreMain(player, entry);
+			} catch (RuntimeException ex) { getLogger().warning("云端角色待核对 " + ex.getMessage()); }
+			if (player.getPersistentDataContainer().has(pending))
+				player.kick(net.kyori.adventure.text.Component.text("云端角色恢复未完成，请联系管理员"));
+			return;
+		}
 		if (entry == null || player.getWorld() == null) return;
 		String current = player.getWorld().getName();
 		if (current.startsWith(archivePrefix)) {

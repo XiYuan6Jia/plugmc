@@ -1,0 +1,16 @@
+name: arcade
+version: '${version}'
+main: com.xiyuan.plugmc.arcade.Arcade
+api-version: '${api_version}'
+authors: [XiYuan6Jia]
+description: "小游戏中心（基于 Paper）。"
+commands:
+  arcade:
+    description: "小游戏中心（基于 Paper）。"
+    usage: /arcade
+
+softdepend: [Multiverse-Core, Multiverse-Inventories, hub]
+permissions:
+  arcade.admin:
+    default: op
+    description: 管理小游戏与查看世界

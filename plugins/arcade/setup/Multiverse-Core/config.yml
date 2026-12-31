@@ -1,0 +1,17 @@
+world:
+  auto-import-default-worlds: false
+  auto-import-3rd-party-worlds: false
+  enforce-access: false
+  enforce-gamemode: false
+  enforce-flight: false
+  apply-entity-spawn-rate: false
+  apply-entity-spawn-limit: false
+  auto-purge-entities: false
+teleport:
+  teleport-intercept: false
+spawn:
+  default-respawn-in-overworld: false
+  default-respawn-within-same-world: false
+  enforce-respawn-at-world-spawn: false
+  apply-respawn-radius: false
+version: 5.3

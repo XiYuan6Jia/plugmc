@@ -91,6 +91,8 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 		}
 		if (p.hasPermission("bulletin.admin") && Bukkit.getPluginManager().isPluginEnabled("bulletin"))
 			page.button(24, BELL, GOLD, "活动公告管理", () -> run(p, "bulletin admin"), "专题、更新、发布、阅读统计和提醒");
+		if (p.hasPermission("arcade.admin") && Bukkit.getPluginManager().isPluginEnabled("arcade"))
+			page.button(20, GRASS_BLOCK, AQUA, "世界与维度管理", () -> run(p, "arcade worlds"), "查看分组、性能与保护状态");
 		page.button(28, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
 			page.button(22, GOLD_NUGGET, GOLD, "活动商店与通宝管理", () -> run(p, "newyear admin"), "发放、流水、限购、销量、样品及自检");

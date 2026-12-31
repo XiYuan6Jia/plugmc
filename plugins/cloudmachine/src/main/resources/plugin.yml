@@ -4,7 +4,7 @@ main: com.xiyuan.plugmc.cloudmachine.CloudMachinePlugin
 api-version: '${api_version}'
 authors: [XiYuan6Jia]
 description: "云端机器：工坊设计、验证专利、调用仓库与全局时钟结算"
-softdepend: [server-menu]
+softdepend: [server-menu, Multiverse-Inventories]
 commands:
   cloudmachine:
     description: "云端机器：设计/专利/调用"

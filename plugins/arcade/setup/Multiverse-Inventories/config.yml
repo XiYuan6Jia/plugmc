@@ -1,0 +1,13 @@
+share-handling:
+  enable-bypass-permissions: false
+  enable-gamemode-share-handling: false
+  default-ungrouped-worlds: true
+  active-optional-shares: []
+sharables:
+  use-byte-serialization-for-inventory-data: true
+  apply-last-location-for-all-teleports: false
+performance:
+  apply-playerdata-on-join: false
+  always-write-world-profile: false
+first-run: false
+version: 5.0

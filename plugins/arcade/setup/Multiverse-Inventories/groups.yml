@@ -1,0 +1,13 @@
+groups:
+  default:
+    worlds: ['r=^(?!arcade_|cloudmachine_ws_|cloudmachine_archive_).*']
+    shares: [all]
+  workshop:
+    worlds: ['cloudmachine_ws_*']
+    shares: [all]
+  archive:
+    worlds: ['cloudmachine_archive_*']
+    shares: [all]
+  arcade:
+    worlds: ['arcade_*']
+    shares: [all]

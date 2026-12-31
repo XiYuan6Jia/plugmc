@@ -66,9 +66,14 @@ subprojects {
 
 		// Paper 插件：只编译期依赖 paper-api，运行期由服务端提供
 		if (path.startsWith(":plugins:")) {
+			if (name in setOf("arcade", "cloudmachine")) {
+				extensions.configure<JavaPluginExtension> {
+					sourceSets.getByName("main").java.srcDir(rootProject.file("plugins/shared-roles/src/main/java"))
+				}
+			}
 			// 菜单反馈共享源码，插件可独立安装。
 			if (name in setOf("server-menu", "economy", "stocks", "shopkeeper", "cloudmachine",
-					"minigames", "megastructures", "cosmetic", "news", "tpa", "bazaar", "admin-menu", "newyear", "bulletin")) {
+					"arcade", "minigames", "megastructures", "cosmetic", "news", "tpa", "bazaar", "admin-menu", "newyear", "bulletin")) {
 				extensions.configure<JavaPluginExtension> {
 					sourceSets.getByName("main").java.srcDir(rootProject.file("plugins/shared-ui/src/main/java"))
 				}

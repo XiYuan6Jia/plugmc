@@ -2,7 +2,7 @@ package com.xiyuan.plugmc.cloudmachine;
 
 import com.xiyuan.plugmc.cloudmachine.model.*;
 import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
-import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
+import com.xiyuan.plugmc.roles.PlayerRoleService;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
@@ -58,7 +58,7 @@ public final class CloudActions {
 			World world = plugin.worlds().create(w.worldName);
 			if (world == null) throw new IllegalStateException("createWorld 返回 null");
 			service.saveNow();
-			plugin.enterWorkshop(p, w);
+			if (!plugin.enterWorkshop(p, w)) return Result.fail("工坊已保存，请稍后继续设计");
 			service.markDirty();
 			plugin.saveState();
 			String message = "已分配独立工坊维度 " + w.worldName + "：" + plugin.geometry().chunkSide() + "×" + plugin.geometry().chunkSide() + " 区块（边界 " + plugin.geometry().blockSide() + "×" + plugin.geometry().blockSide() + " 格）。边界内创造模式自由搭建，完成后点下面的按钮。";
@@ -95,6 +95,9 @@ public final class CloudActions {
 					return Result.fail("工坊入口校验未通过，未传送。请返回主服后重试。");
 				}
 			} else {
+				if (plugin.entryGuard().isManagedWorld(p.getWorld().getName())) return Result.fail("请先退出工坊");
+				entry.mainSnapshot = PlayerRoleService.capture(p);
+				plugin.roles().save();
 				PlayerRoleService.Snapshot ws = entry.workshopSnapshot;
 				if (ws == null) return Result.fail("没有找到工坊角色快照，未传送。请重新登录或联系管理员。");
 				if (!plugin.switchToWorkshop(p, EntryGuard.SwitchKind.ENTER_VERIFY, world, () -> { ws.gameMode = GameMode.SPECTATOR; PlayerRoleService.apply(p, ws, world); })) {

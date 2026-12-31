@@ -1,4 +1,4 @@
-package com.xiyuan.plugmc.cloudmachine.world;
+package com.xiyuan.plugmc.roles;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -30,6 +30,9 @@ public final class PlayerRoleService {
 		public int foodLevel = 20;
 		public float saturation = 5f;
 		public float exhaustion = 0f;
+		public Integer total, slot;
+		public Boolean flight, flying;
+		public float absorption;
 		public int level = 0;
 		public float exp = 0f;
 		public int fireTicks = 0;
@@ -58,6 +61,11 @@ public final class PlayerRoleService {
 		s.foodLevel = player.getFoodLevel();
 		s.saturation = player.getSaturation();
 		s.exhaustion = player.getExhaustion();
+		s.slot = player.getInventory().getHeldItemSlot();
+		s.flight = player.getAllowFlight();
+		s.flying = player.isFlying();
+		s.absorption = (float) player.getAbsorptionAmount();
+		s.total = player.getTotalExperience();
 		s.level = player.getLevel();
 		s.exp = player.getExp();
 		s.fireTicks = player.getFireTicks();
@@ -78,7 +86,8 @@ public final class PlayerRoleService {
 		s.gameMode = GameMode.CREATIVE;
 		s.health = 20.0; s.foodLevel = 20; s.saturation = 5f; s.exhaustion = 0f;
 		s.level = 0; s.exp = 0f; s.fireTicks = 0; s.fallDistance = 0f; s.remainingAir = 300;
-		s.storage = encode(new ItemStack[41]);
+		s.total = 0;
+		s.storage = encode(new ItemStack[36]);
 		s.armor = encode(new ItemStack[4]);
 		s.extra = encode(new ItemStack[1]);
 		s.enderChest = encode(new ItemStack[27]);
@@ -94,10 +103,25 @@ public final class PlayerRoleService {
 		ItemStack[] armor = decode(s.armor, player.getInventory().getArmorContents().length);
 		ItemStack[] extra = decode(s.extra, Math.max(1, player.getInventory().getExtraContents().length));
 		ItemStack[] ender = decode(s.enderChest, 27);
+		if (!player.teleport(s.location(world)) || !world.equals(player.getWorld()))
+			throw new IllegalStateException("角色传送未完成，拒绝换装");
+		install(player, s, storage, armor, extra, ender);
+	}
+
+	public static void install(Player player, Snapshot s) {
+		var inv = player.getInventory();
+		install(player, s, decode(s.storage, inv.getStorageContents().length),
+			decode(s.armor, inv.getArmorContents().length), decode(s.extra, inv.getExtraContents().length),
+			decode(s.enderChest, player.getEnderChest().getSize()));
+	}
+
+	private static void install(Player player, Snapshot s, ItemStack[] storage, ItemStack[] armor,
+			ItemStack[] extra, ItemStack[] ender) {
 		player.setGameMode(s.gameMode == null ? GameMode.SURVIVAL : s.gameMode);
-		player.teleport(s.location(world));
+		if (s.flight != null) player.setAllowFlight(s.flight);
+		if (s.flying != null && player.getAllowFlight()) player.setFlying(s.flying);
+		if (s.slot != null) player.getInventory().setHeldItemSlot(s.slot);
 		// 清空工坊角色全部槽位，防止上一个角色残留。
-		player.getInventory().clear();
 		player.getInventory().setStorageContents(storage);
 		player.getInventory().setArmorContents(armor);
 		player.getInventory().setExtraContents(extra);
@@ -114,7 +138,7 @@ public final class PlayerRoleService {
 		player.setExhaustion(Math.max(0f, s.exhaustion));
 		player.setLevel(Math.max(0, s.level));
 		player.setExp(Math.max(0f, Math.min(1f, s.exp)));
-		player.setTotalExperience(0);
+		player.setTotalExperience(s.total == null ? player.calculateTotalExperiencePoints() : s.total);
 		// 快照里记录的旧效果只在主服角色恢复；工坊中的应用不保留给主服。
 		for (PotionEffect e : new ArrayList<>(player.getActivePotionEffects())) player.removePotionEffect(e.getType());
 		if (s.effects != null) {
@@ -130,6 +154,8 @@ public final class PlayerRoleService {
 				} catch (RuntimeException ignored) { /* 旧版本/未知药水效果不影响主服恢复 */ }
 			}
 		}
+		player.setAbsorptionAmount(s.absorption);
+		if (attr != null) player.setHealth(Math.clamp(s.health, 0.01, attr.getValue()));
 	}
 
 	private static String encode(ItemStack[] items) {
@@ -141,6 +167,8 @@ public final class PlayerRoleService {
 		if (text == null || text.isEmpty()) return new ItemStack[expectedLength];
 		try {
 			ItemStack[] decoded = ItemStack.deserializeItemsFromBytes(Base64.getDecoder().decode(text));
+			for (int i = expectedLength; i < decoded.length; i++)
+				if (decoded[i] != null && !decoded[i].isEmpty()) throw new IllegalStateException("快照槽数异常");
 			return java.util.Arrays.copyOf(decoded, expectedLength);
 		} catch (RuntimeException e) {
 			throw new IllegalStateException("工坊角色快照物品解码失败：" + e.getMessage(), e);

@@ -167,6 +167,10 @@ public final class WorkshopWorlds {
 	private static void copyTree(Path source, Path target) throws IOException {
 		try (Stream<Path> stream = Files.walk(source)) {
 			for (Path p : stream.toList()) {
+				// A new archive must get its own Paper world identity, even while the source is loaded.
+				if (p.equals(source.resolve("data/paper/metadata.dat")) || p.equals(source.resolve("uid.dat"))
+						|| p.equals(source.resolve("session.lock"))) continue;
+				if (Files.isSymbolicLink(p)) throw new IOException("拒绝复制符号链接");
 				Path dst = target.resolve(source.relativize(p).toString());
 				if (Files.isDirectory(p)) Files.createDirectories(dst);
 				else {

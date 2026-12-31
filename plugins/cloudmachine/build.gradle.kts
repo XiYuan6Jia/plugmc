@@ -1,8 +1,8 @@
-﻿plugins {
+plugins {
 	java
 }
 
-version = "0.1.0"
+version = "0.1.1"
 
 dependencies {
 	testImplementation(platform("org.junit:junit-bom:5.11.4"))

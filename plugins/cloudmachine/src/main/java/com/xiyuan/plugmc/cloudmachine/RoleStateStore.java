@@ -3,7 +3,7 @@ package com.xiyuan.plugmc.cloudmachine;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
-import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
+import com.xiyuan.plugmc.roles.PlayerRoleService;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;

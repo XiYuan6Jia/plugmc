@@ -5,7 +5,7 @@ import com.xiyuan.plugmc.cloudmachine.core.VerificationSchedule;
 import com.xiyuan.plugmc.cloudmachine.core.WorkshopGeometry;
 import com.xiyuan.plugmc.cloudmachine.model.*;
 import com.xiyuan.plugmc.cloudmachine.verify.WorkshopScanner;
-import com.xiyuan.plugmc.cloudmachine.world.PlayerRoleService;
+import com.xiyuan.plugmc.roles.PlayerRoleService;
 import com.xiyuan.plugmc.cloudmachine.world.EntryGuard;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -128,7 +128,7 @@ public final class CloudListener implements Listener {
 	}
 
 	@EventHandler public void onQuit(PlayerQuitEvent e) { plugin.onPlayerQuit(e.getPlayer()); }
-	@EventHandler public void onJoin(PlayerJoinEvent e) { plugin.onPlayerJoin(e.getPlayer()); }
+	@EventHandler(priority = EventPriority.LOWEST) public void onJoin(PlayerJoinEvent e) { plugin.onPlayerJoin(e.getPlayer()); }
 
 	@EventHandler
 	public void onCommand(PlayerCommandPreprocessEvent e) {
@@ -164,6 +164,13 @@ public final class CloudListener implements Listener {
 		if (e.getFrom().getWorld() == null || e.getTo() == null || e.getTo().getWorld() == null) return;
 		Player p = e.getPlayer();
 		String targetWorld = e.getTo().getWorld().getName();
+		if (plugin.entryGuard().isManagedWorld(e.getFrom().getWorld().getName())
+				&& !plugin.entryGuard().isManagedWorld(targetWorld) && !plugin.isSwitchingRole(p)) {
+			e.setCancelled(true);
+			p.sendMessage(net.kyori.adventure.text.Component.text("请先点击这里退出工坊，恢复生存角色")
+				.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/cloudmachine leave")));
+			return;
+		}
 		EntryGuard.Decision decision = plugin.entryGuard().checkTeleport(p.getUniqueId(), targetWorld);
 		if (decision != EntryGuard.Decision.DENY_UNAUTHORIZED) return;
 		e.setCancelled(true);
