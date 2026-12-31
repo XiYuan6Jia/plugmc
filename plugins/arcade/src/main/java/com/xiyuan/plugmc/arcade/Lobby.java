@@ -40,6 +40,13 @@ final class Lobby implements Listener {
 			Bukkit.getScheduler().runTask(a, this::place);
 	}
 
+	void inspect() {
+		World w = Bukkit.getWorld("hub");
+		if (w == null) return;
+		for (int[] site : SITES) w.getChunkAt(site[0] >> 4, site[1] >> 4);
+		place();
+	}
+
 	private void place() {
 		World w = Bukkit.getWorld("hub");
 		if (w == null) return;

@@ -98,7 +98,7 @@ final class Views {
 		v.button(40, MAP, GOLD, "玩法与来源", () -> {
 			p.closeInventory();
 			p.sendMessage(Component.text(g.info().source(), AQUA).clickEvent(ClickEvent.openUrl("https://github.com/JesKi13567/Pillars-of-Fortune")));
-		}, "定时收到物品，搭路进攻，击落对手", "坠落或生命耗尽即淘汰，最后存活者获胜", "组队时按加入顺序轮流分队", "点击查看原项目");
+		}, "定时收到物品，搭路进攻，击落对手", "坠落或生命耗尽即淘汰，最后存活者获胜", "组队按加入顺序轮流分队 · 中央每10秒加发物资", "右键云海竿钓取补给 · 最后一分钟缩圈", "到时比生命值，相同则靠近中心者胜", "点击查看原项目");
 		v.show(p, () -> home(p));
 	}
 
@@ -223,6 +223,7 @@ final class Views {
 			for (var row : rows.entrySet().stream().filter(e -> ranking || e.getKey().equals(p.getUniqueId()))
 					.sorted(Comparator.comparingInt(e -> -e.getValue().wins())).limit(27).toList()) {
 				var s = row.getValue();
+				if (slot >= 45) break;
 				v.button(slot++, game.info().icon(), GOLD, s.name() + " · " + game.info().title(), null,
 					"共 " + s.games() + " 局 · " + s.wins() + " 胜 " + (s.games() - s.wins()) + " 负",
 					"连胜 " + s.streak() + " · 上局第 " + s.rank() + " 名", "累计 " + s.seconds() + " 秒 · " + s.last());

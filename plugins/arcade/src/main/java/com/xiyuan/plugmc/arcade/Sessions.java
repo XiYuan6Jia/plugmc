@@ -147,7 +147,9 @@ final class Sessions {
 	}
 
 	boolean permits(Player p, Location dest) {
-		return dest.equals(permits.get(p.getUniqueId()));
+		// Paper normalizes yaw and signed zero pitch before firing the event.
+		Location expected = permits.get(p.getUniqueId());
+		return expected != null && expected.getWorld() == dest.getWorld() && expected.distanceSquared(dest) < 1e-10;
 	}
 
 	boolean recover(Player p) {

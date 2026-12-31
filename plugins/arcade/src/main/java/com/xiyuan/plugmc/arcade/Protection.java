@@ -135,7 +135,7 @@ final class Protection implements Listener {
 	@EventHandler public void use(PlayerInteractEvent e) {
 		if (!locked(e.getPlayer())) return;
 		var game = round(e.getPlayer());
-		e.setUseInteractedBlock(Event.Result.DENY);
+		if (!e.getMaterial().isBlock()) e.setUseInteractedBlock(Event.Result.DENY);
 		if (game == null || !game.usable(e.getPlayer(), e.getMaterial())) e.setUseItemInHand(Event.Result.DENY);
 	}
 	@EventHandler public void build(BlockPlaceEvent e) {

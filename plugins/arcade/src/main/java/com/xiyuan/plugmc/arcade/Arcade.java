@@ -39,6 +39,7 @@ public final class Arcade extends JavaPlugin implements Listener, ArcadeService 
 		worlds.install();
 		try { records = new Records(this); } catch (Exception ex) { worlds.fail(ex); }
 		Bukkit.getServicesManager().register(ArcadeService.class, this, this, ServicePriority.Normal);
+		register(new Pillars(this));
 		lobby.install();
 		getLogger().info("小游戏中心 已启用 · " + report());
 	}
@@ -97,7 +98,7 @@ public final class Arcade extends JavaPlugin implements Listener, ArcadeService 
 	@Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
 		String op = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
 		if (admin(sender)) {
-			if (op.equals("check")) { sender.sendMessage(report()); return true; }
+			if (op.equals("check")) { lobby.inspect(); sender.sendMessage(report()); return true; }
 			if (op.equals("stop")) { rooms.finish("管理员安全结束", false); return true; }
 		}
 		if (!(sender instanceof Player p)) return true;
