@@ -113,10 +113,16 @@ final class Stage {
 		who.showTitle(Title.title(Component.text((test?"TEST · ":"")+prize,GOLD),Component.text(names,YELLOW)));
 	}
 	void reveal(Panel d,Prize prize){
+		boolean finale=Finale.special(d.s,prize)&&!d.test;
 		String names=d.names(prize.winners);
-		if(ready)backdrop.text(Component.text((d.test?"TEST · ":"")+prize.title+"\n"+names,GOLD));
-		for(Player who:Bukkit.getOnlinePlayers())if((d.s.team.contains(id(who))||d.p==who)&&app.eligible(who)==null){
-			title(who,prize.title,names,d.test);app.sound.effect(who,3,app.sound.opts(d.p).fx);
+		if(ready&&finale)backdrop.text(Component.text("✦ 2026 年度特别纪念奖 ✦\n今 夜 有 你\n献给今晚的每一位你",GOLD));
+		else if(ready&&!d.test)backdrop.text(Component.text((d.test?"TEST · ":"")+prize.title+"\n"+names,GOLD));
+		for(Player who:Bukkit.getOnlinePlayers())if((d.s.team.contains(id(who))||d.p==who||finale&&prize.winners.contains(id(who)))&&app.eligible(who)==null){
+			if(finale){
+				who.sendMessage(Component.text("✦ 2026 年度特别纪念奖 ✦",GOLD));
+				title(who,"今夜有你","献给今晚的每一位你",false);
+			}else title(who,prize.title,names,d.test);
+			app.sound.effect(who,3,app.sound.opts(d.p).fx);
 			who.sendMessage(Component.text((d.test?"TEST · ":"")+prize.words,GOLD));
 			String evidence=Honors.record(prize);
 			if(!evidence.isEmpty())who.sendMessage(Component.text(evidence,GOLD));
@@ -128,7 +134,7 @@ final class Stage {
 			int frame=i;
 			Bukkit.getScheduler().runTaskLater(app,()->{
 				if(generation!=run||!app.festival.ceremonyWindow())return;
-				for(String k:d.s.team){
+				for(String k:!d.test&&Finale.special(d.s,prize)&&prize.revealed?prize.winners:d.s.team){
 					var who=player(k);if(who==null||app.eligible(who)!=null)continue;
 					if(mode==2){
 						if(prize==null)continue;
@@ -162,7 +168,7 @@ final class Stage {
 		page.b(12,MAP,"合影模式",()->{
 			var keys=List.copyOf(d.s.team);
 			d.confirm("合影集合 "+keys.size()+" 人","会场 53 / 67 / 92 · "+d.names(keys),()->{
-				backdrop.text(Component.text("今 夜 有 你  ·  合影请站在金灯上",GOLD));
+				backdrop.text(Component.text("岁 华 城  ·  合影请站在金灯上",GOLD));
 				int placed=0;var used=new HashSet<Block>();
 				for(String key:keys){
 					var who=player(key);var why=app.eligible(who);
@@ -180,7 +186,7 @@ final class Stage {
 		page.b(14,FIREWORK_ROCKET,"双侧礼花",()->{fx(d,1,q);menu(d);});
 		page.b(15,SPONGE,"恢复屏风并停止特效",()->{reset();menu(d);});
 		if(q!=null){
-			page.b(20,NAME_TAG,"显示奖项",()->{backdrop.text(Component.text(q.title,GOLD));menu(d);});
+			if(!d.test&&(!Finale.special(d.s,q)||q.revealed))page.b(20,NAME_TAG,"显示奖项",()->{backdrop.text(Component.text(q.title,GOLD));menu(d);});
 			page.b(21,BOOK,"揭晓与发奖",()->new Honors(d).one(q));
 			if(q.revealed){
 				page.b(22,NETHER_STAR,"重播获奖人和大标题",()->{reveal(d,q);menu(d);});

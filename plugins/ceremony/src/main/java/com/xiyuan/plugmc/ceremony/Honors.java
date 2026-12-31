@@ -153,7 +153,7 @@ final class Honors extends Panel {
 		if(!record.isEmpty())return q.reason.isBlank()?record:q.reason+" · "+record;
 		if(!q.reason.isBlank())return q.reason;
 		if(q.winners.isEmpty())return "待填写";
-		if(q.key.equals("tonight"))return "本场实际到场，主持确认";
+		if(q.key.equals("tonight"))return "跨年夜实际到场 · 含提前离场及晚到补领";
 		return q.metric+" · "+String.join("、",q.winners.stream().map(k->q.scores.getOrDefault(k,"主持确认")).toList());
 	}
 	void all(boolean preview){
@@ -190,7 +190,7 @@ final class Honors extends Panel {
 		var v=new Page(q.title);
 		Runnable back=()->one(q);
 		v.b(4,NAME_TAG,names(q.winners),null,q.words,basis(q),"永久称号 · "+q.badge,"入账 "+q.grants.size()+" · 实领 "+q.grants.values().stream().filter(g->g.delivered).count());
-		v.b(10,SPYGLASS,"候选人及依据",()->{
+		if(test||!Finale.special(s,q))v.b(10,SPYGLASS,"候选人及依据",()->{
 			List<String> ids=new ArrayList<>(sorted(q));for(String k:app.people())if(!ids.contains(k))ids.add(k);
 			list("候选人 · 点击切换获奖",ids,k->(q.winners.contains(k)?"✔ ":"")+app.name(k)+" · "+(q.scores.containsKey(k)?result(q,k):"指定")+"\n"+q.metric,k->{
 				modifiable(q);
@@ -199,7 +199,12 @@ final class Honors extends Panel {
 				log("调整 "+q.title+" "+app.name(k));one(q);
 			},0,back);
 		},q.metric,"点选添加、取消或并列");
-		if(!q.locked){
+		boolean finale=!test&&Finale.special(s,q);
+		if(finale&&!q.revealed){
+			v.b(11,LANTERN,"到场名单 · "+s.arrived.size()+" 人",null,names(s.arrived),"离队和下线保留资格。确认揭晓时包含所有到场者。");
+			v.b(24,BELL,"确认全员名单并揭晓",()->reveal(q),"请先切到最后一封信，揭晓不会直接发奖。");
+		}
+		if(!q.locked&&!finale){
 			if(METRICS.containsKey(q.key)||q.key.equals("speed")||q.key.equals("tonight"))v.b(11,LIME_DYE,q.key.equals("tonight")?"导入已到场名单":q.key.equals("speed")?"采用最短用时（含并列）":"采用最高值（含并列）",()->{
 				modifiable(q);var keys=q.key.equals("tonight")?List.copyOf(s.arrived):leaders(q);
 				require(!keys.isEmpty(),"尚无有效记录");
@@ -224,10 +229,10 @@ final class Honors extends Panel {
 		v.item(22,trophy(s,q,grant(q,q.winners.stream().findFirst().orElse(id(p)),"TEST"),true),()->{
 			if(test){p.sendMessage("TEST 仅供菜单预览，不产生正式物品。");}one(q);
 		});
-		if(q.locked&&!q.revealed)v.b(24,BELL,"主持揭晓",()->reveal(q));
+		if(!finale&&q.locked&&!q.revealed)v.b(24,BELL,"主持揭晓",()->reveal(q));
 		if(q.revealed){
 			v.b(29,ENDER_PEARL,"邀请获奖者上台",()->new Travel(this).invite(q.winners,app.stage.podium(),"上台领奖"));
-			v.b(31,CHEST,q.grants.isEmpty()?"登记并发奖":"重查并补发",()->issue(q));
+			v.b(31,CHEST,q.grants.isEmpty()?(finale?"全员发放 · 星、称号与 10 枚通宝":"登记并发奖"):"重查并补发",()->issue(q));
 			v.b(33,WRITTEN_BOOK,q.confirmed?"发放已确认":"核对发放结果",()->{
 				require(q.grants.size()==q.winners.size(),"请先发奖");
 				confirm("确认结果",String.join("\n",q.grants.values().stream().map(g->g.name+" · "+g.code+" "+(test?"模拟":g.delivered?"已领":"已入账待领")).toList()),()->{
@@ -241,6 +246,18 @@ final class Honors extends Panel {
 		control();require(q!=null&&s.step().award.equals(q.key)&&q.locked,"请切换到对应颁奖环节并锁定名单");
 	}
 	void reveal(Prize q){
+		if(!test&&Finale.special(s,q)){
+			control();require(s.step().award.equals(q.key)&&!q.revealed,"请在最后一封信环节揭晓一次");
+			Finale.scan(app);
+			require(!s.arrived.isEmpty(),"尚未记录到场者");
+			var invited=Set.copyOf(s.arrived);
+			confirm("揭晓今夜有你",names(invited)+"\n含提前离场的朋友。揭晓后再点击全员发放。",()->{
+				control();require(Finale.window(System.currentTimeMillis())&&app.festival.ceremonyWindow(),"不在今晚颁奖时段");
+				require(s.step().award.equals(q.key)&&!q.revealed&&invited.equals(s.arrived),"到场者已变化，请重新核对");
+				q.winners=new LinkedHashSet<>(s.arrived);q.locked=true;q.revealed=true;
+				log("揭晓全员特别纪念奖");app.stage.reveal(this,q);one(q);
+			},()->one(q));return;
+		}
 		rightStep(q);require(!q.revealed,"已揭晓");
 		confirm("揭晓 "+q.title,names(q.winners)+"\n"+q.words,()->{
 			rightStep(q);q.revealed=true;log("揭晓 "+q.title);
@@ -253,10 +270,19 @@ final class Honors extends Panel {
 	}
 	void issue(Prize q){
 		rightStep(q);require(q.revealed,"未揭晓");
-		confirm(test?"模拟发放 TEST":"正式发放",q.title+" · "+names(q.winners)+" · 离线或背包满时保留领取权",()->{
+		boolean finale=!test&&Finale.special(s,q);
+		if(finale)Finale.scan(app);
+		var recipients=finale?new LinkedHashSet<>(s.arrived):q.winners;
+		confirm(test?"模拟发放 TEST":finale?"全员发放 · 每人一份":"正式发放",q.title+" · "+names(recipients)+" · 离线或背包满时保留领取权",()->{
 			rightStep(q);
-			for(String k:q.winners)q.grants.computeIfAbsent(k,who->grant(q,k,test?"TEST-"+k:"H"+s.year+"-"+String.format(Locale.ROOT,"%06d",++app.db.serial)));
+			boolean first=q.grants.isEmpty();
+			if(finale){
+				require(recipients.equals(s.arrived),"名单已变化，请再次确认");
+				for(String k:recipients)Finale.register(app.db,s,q,k,System.currentTimeMillis());
+			}
+			else for(String k:q.winners)q.grants.computeIfAbsent(k,who->grant(q,k,test?"TEST-"+k:"H"+s.year+"-"+String.format(Locale.ROOT,"%06d",++app.db.serial)));
 			log("登记 "+q.title+" "+names(q.winners));
+			if(first&&finale&&app.stage.ready&&app.festival.ceremonyWindow())app.stage.fx(this,1,q);
 			if(!test)for(String k:q.winners){Player who=player(k);if(who!=null)deliver(app,who,s,q);}
 			one(q);
 		},()->one(q));
@@ -269,7 +295,7 @@ final class Honors extends Panel {
 			m.setItemModel(NamespacedKey.minecraft(g.model));m.setEnchantmentGlintOverride(true);
 			var data=m.getPersistentDataContainer();
 			new EventCurrency(s.id,s.year,"honor",s.year+" 年度荣誉盛典","荣誉","gold_ingot")
-				.tag(data,EventCurrency.Kind.COLLECTIBLE,q.key,"特殊限定",g.title,"collect","permanent");
+				.tag(data,EventCurrency.Kind.COLLECTIBLE,q.key,Finale.special(s,q)?"典藏":"特殊限定",g.title,"collect","permanent");
 			String uuid=q.grants.entrySet().stream().filter(e->e.getValue()==g).map(Map.Entry::getKey).findFirst().orElse("TEST");
 			var fields=Map.of("award_id",q.key,"owner_uuid",uuid,"owner",g.name,"giver",g.giver,"reason",g.reason,"basis",g.stat,
 				"serial",g.code,"title",g.badge,"event_id",s.id);
@@ -283,8 +309,15 @@ final class Honors extends Panel {
 			data.set(new NamespacedKey("newyear","first_name"),STRING,g.name);
 			data.set(new NamespacedKey("newyear","issued_at"),LONG,g.date);
 			data.set(new NamespacedKey("newyear","sample"),BOOLEAN,sample);
-			String copy=special&&s.year==2026?"2026 — 2027 跨年特别纪念\n\n获赠者："+g.name+"\n赠予者：horn\n\n「曾经空荡荡的广场，\n 今夜有了你们的身影。」\n\n2026年12月31日\n岁华城 · 首届跨年盛典\n\n永久纪念":
-				s.year+" · 年度荣誉盛典\n获奖者 "+g.name+" · 颁发 "+g.giver+"\n「"+g.reason+"」\n"+g.stat+"\n"+time(g.date)+" · 永久纪念";
+			if(Finale.special(s,q)){
+				m.setItemModel(NamespacedKey.minecraft("nether_star"));
+				String copy="2026—2027 跨年特别纪念奖\n品质：典藏\n\n获赠者："+g.name+"\n赠予者：horn\n\n「曾经空荡荡的广场，\n 今夜有了你们的身影。」\n\n感谢你在这一年的最后一天，\n成为这个世界里的一束光。\n\n2026 年 12 月 31 日\n岁华城 · 首届年度荣誉盛典\n\n纪念编号："+g.code+"\n永久纪念 · 限定发行";
+				m.lore(copy.lines().map(line->Component.text(line,line.startsWith("纪念编号")||line.startsWith("品质")?GOLD:
+					line.contains("光")||line.startsWith("永久")?net.kyori.adventure.text.format.TextColor.color(0xff855f):YELLOW)
+					.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC,false)).toList());
+				return;
+			}
+			String copy=s.year+" · 年度荣誉盛典\n获奖者 "+g.name+" · 颁发 "+g.giver+"\n「"+g.reason+"」\n"+g.stat+"\n"+time(g.date)+" · 永久纪念";
 			m.lore(wrap(copy+"\n"+g.code+" · "+g.badge,236).stream().map(l->Component.text(l,YELLOW)).toList());
 		});return item;
 	}
@@ -294,6 +327,7 @@ final class Honors extends Panel {
 	static void claim(Ceremony a,Player p){
 		require(!a.drills.containsKey(p.getUniqueId()),"请退出彩排后再领取");
 		String reason=a.eligible(p);require(reason==null,reason);
+		Finale.attend(a,p,true,System.currentTimeMillis());
 		if(!pending(a,id(p))){p.sendMessage("没有待领取的奖品。");return;}
 		for(var s:a.db.shows.values())for(var q:s.prizes.values())deliver(a,p,s,q);
 	}
@@ -301,6 +335,15 @@ final class Honors extends Panel {
 	static void deliver(Ceremony a,Player who,Show show,Prize q){
 		Grant g=q.grants.get(id(who));
 		if(g==null||g.delivered||a.eligible(who)!=null||a.drills.containsKey(who.getUniqueId()))return;
+		if(Finale.special(show,q)){
+			if(!a.festival.collectMemorial(who,g.code,trophy(show,q,g,false))){
+				who.sendMessage(Component.text("纪念礼已保留，请腾出两格补领。若仍失败请联系主持。",GOLD).append(link("补领","claim")));return;
+			}
+			g.delivered=true;a.log(show,who.getName(),"领取 "+g.code);
+			who.sendMessage(Component.text("✦ 今夜有你 ✦ 纪念星、永久称号和 10 枚岁华通宝已领取。",GOLD)
+				.append(Component.text(" [佩戴称号]",AQUA).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/newyear titles"))));
+			return;
+		}
 		var data=who.getPersistentDataContainer();
 		String receipts=data.getOrDefault(RECEIPT,STRING,"|");
 		if(!receipts.contains("|"+g.code+"|")){

@@ -57,7 +57,26 @@ final class SoundDesk {
 		v.b(42,PAPER,"个人静音与资源包",()->d.p.performCommand("newyear music"));
 		v.show(d::home);
 	}
+	// Let the client's current phrase fade out, holding the daily playlist until the host cues the next track.
+	void finishPhrase(Show show){
+		active.replaceAll((id,stream)->stream.show==show
+			?new Stream(stream.id,Long.MAX_VALUE,false,stream.volume,show,stream.scope):stream);
+	}
+	void releaseShow(Show show){
+		for(var id:List.copyOf(active.keySet()))if(active.get(id).show==show){
+			var p=Bukkit.getPlayer(id);
+			if(p==null)active.remove(id);else end(p);
+		}
+	}
 	void suggest(Panel d,String label){
+		if(Finale.special(d.s,d.s.prizes.get(d.s.step().award))&&label.equals("闭幕致辞")){
+			require(app.festival.ceremonyWindow(),"已让出音频");
+			var o=opts(d.p);
+			int count=0;
+			for(var who:audience(d))if(begin(who,"quiet",true,o.volume*3,d.s,o.scope))count++;
+			d.p.sendMessage("静夜 · 讲话音量 · "+count+" 人，下一章自动结束");
+			return;
+		}
 		int i=LABEL.indexOf(label);if(i<0)audience(d).forEach(this::end);else play(d,i);
 	}
 	void retune(Panel d){

@@ -24,6 +24,18 @@ class GameNightTest {
 		assertFalse(GameNight.plan(p.c()).contains("23:00"));
 		assertTrue(GameNight.plan(p.c()).contains("23:50"));
 		assertEquals(3,b.post("honors-2026",false).guides().size());
+		b.change(y->{
+			y.set("posts.honors-2026.rules","23:25 合影");
+			y.set("posts.honors-2026.title","今夜有你 · 2026 年度荣誉盛典");
+			y.set("posts.honors-launch.sections.活动更新","今夜有你");
+		});
+		GameNight.honors(b,party,notice);
+		int rev=b.data.getInt("posts.honors-2026.revision");
+		GameNight.honors(b,party,notice);
+		b.reload();
+		assertEquals(rev,b.data.getInt("posts.honors-2026.revision"));
+		assertTrue(b.data.getString("posts.honors-2026.rules").contains("23:28"));
+		assertFalse(b.data.saveToString().contains("今夜有你"));
 	}
 	@Test void tourReleaseIsAtomicAndIdempotent() throws Exception {
 		Path root = Path.of("src/main/resources");

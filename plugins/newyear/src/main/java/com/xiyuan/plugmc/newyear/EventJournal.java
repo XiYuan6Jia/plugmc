@@ -92,16 +92,22 @@ final class EventJournal {
 	}
 
 	void apply(Player p, Entry e, org.bukkit.inventory.ItemStack[] contents) throws IOException {
+		apply(p,e,contents,()->{},()->{});
+	}
+
+	void apply(Player p, Entry e, org.bukkit.inventory.ItemStack[] contents, Runnable attach, Runnable rollback) throws IOException {
 		var inv = p.getInventory();
 		var previous = inv.getContents();
 		var data = p.getPersistentDataContainer();
 		long before = data.getOrDefault(marker, LONG, 0L);
 		prepare(e);
 		try {
+			attach.run();
 			inv.setContents(contents);
 			data.set(marker, LONG, e.number());
 			p.saveData();
 		} catch (RuntimeException failure) {
+			rollback.run();
 			inv.setContents(previous);
 			data.set(marker, LONG, before);
 			p.saveData();

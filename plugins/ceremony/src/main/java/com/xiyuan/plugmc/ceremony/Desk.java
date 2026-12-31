@@ -27,7 +27,7 @@ final class Desk extends Panel {
 		v.b(19,RED_CARPET,"前往会场",travel::join,"入队参观 · 可返回原位");
 		v.b(20,PAPER,"参与匿名投票",travel::vote,s.poll.topic);
 		v.b(21,GOLD_INGOT,"荣誉殿堂",awards::history);
-		v.b(22,CHEST,"领取荣誉",()->Honors.claim(app,p));
+		v.b(22,CHEST,Honors.pending(app,id(p))?"领取荣誉 · 有待领取奖品":"领取荣誉",()->Honors.claim(app,p));
 		v.b(23,NAME_TAG,"佩戴永久称号",()->p.performCommand("newyear titles"));
 		v.b(24,ENDER_PEARL,"返回出发地",()->Travel.back(app,p));
 		v.b(25,LEATHER_BOOTS,"退出队伍",()->{s.team.remove(id(p));app.sound.endTeamMember(id(p),s);log("自愿离队");guest();});
@@ -109,7 +109,7 @@ final class Desk extends Panel {
 				if(!s.running()&&s.snapshot==0)Honors.capture(app,s,test);
 				s.host=id(p);s.state=s.running()?"暂停":"进行中";
 				if(!s.running())app.sound.stop();
-				else for(String k:s.team)if(app.stage.ready&&Travel.near(player(k),app.stage.hall(),18))s.arrived.add(k);
+				else for(String k:s.team)if(app.stage.ready&&Travel.near(player(k),app.stage.hall(),18))Finale.present(app,s,k);
 				log(act);controlPage();if(s.running())prompt();
 			},this::controlPage));
 			v.b(11,BOOK,"本节全文",()->read(s.index,0));
@@ -135,7 +135,11 @@ final class Desk extends Panel {
 	void advance(int i){
 		control();require(i>=0&&i<s.steps.size(),"已是最后一节");
 		confirm("切换环节",s.step().name+" → "+s.steps.get(i).name,()->{
-			control();s.index=i;if(s.step().music.equals("日常")||s.step().music.equals("让出音频"))app.sound.stop();log("切换到 "+s.step().name);prompt();
+			control();
+			if(Finale.special(s,s.prizes.get(s.step().award)))app.sound.releaseShow(s);
+			s.index=i;
+			if(Finale.special(s,s.prizes.get(s.step().award)))app.sound.finishPhrase(s);
+			if(s.step().music.equals("日常")||s.step().music.equals("让出音频"))app.sound.stop();log("切换到 "+s.step().name);prompt();
 		},this::controlPage);
 	}
 	String stamp(){return s.id+"_"+s.revision+"_"+s.index+"_"+test+"_";}
@@ -146,7 +150,10 @@ final class Desk extends Panel {
 		String cmd="cue "+key+" ";
 		p.sendMessage(Component.text((test?"【彩排】":"")+"提词 · "+text(s.index),GOLD));
 		var line=link("全文",cmd+"read").append(link("配乐",cmd+"music"));
-		if(!s.step().award.isBlank())line=line.append(link("揭晓",cmd+"show"));
+		if(!s.step().award.isBlank()){
+			var prize=s.prizes.get(s.step().award);
+			line=line.append(prize.revealed?link("查看发放",cmd+"award"):link("揭晓",cmd+"show"));
+		}
 		p.sendMessage(line.append(link("推进",cmd+"next")).append(link("控制台","")));
 	}
 	void cueAction(String action){
@@ -154,6 +161,7 @@ final class Desk extends Panel {
 		switch(action){
 			case "read"->read(s.index,0);
 			case "music"->{ control();app.sound.suggest(this,s.step().music);prompt(); }
+			case "award"->{control();awards.one(s.prizes.get(s.step().award));}
 			case "show"->awards.reveal(s.prizes.get(s.step().award));
 			case "next"->advance(s.index+1);
 		}

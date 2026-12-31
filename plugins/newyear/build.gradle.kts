@@ -2,7 +2,7 @@ plugins {
 	java
 }
 
-version = "1.7.0"
+version = "1.7.1"
 
 dependencies {
 	compileOnly(project(":plugins:hub"))

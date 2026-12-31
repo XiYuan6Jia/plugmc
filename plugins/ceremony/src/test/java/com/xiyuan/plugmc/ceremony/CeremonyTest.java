@@ -70,6 +70,44 @@ class CeremonyTest {
 		assertTrue(Honors.record(saved.prizes.get("redstone")).isEmpty());
 		assertTrue(Honors.record(saved.rehearsal().prizes.get("speed")).isEmpty());
 	}
+	@Test void finaleRunOfShow(){
+		var next=fresh();
+		assertEquals(List.of("farm","ore","fish","trade","redstone","speed","build","time","wealth","tonight"),
+			next.steps.stream().map(t->t.award).filter(a->!a.isBlank()).toList());
+		assertEquals("23:23",next.steps.get(17).time);
+		assertTrue(next.steps.get(17).body.contains("谢谢各位"));
+		assertFalse(next.steps.get(17).name.contains("今夜有你"));
+		var legacy=fresh();
+		var flow=new ArrayList<>(legacy.steps);
+		int i=0;
+		for(int old:new int[]{0,1,2,3,4,9,8,7,10,11,12,13,14,15,16,6,5,18,17,19,20,21,22,23})
+			legacy.steps.set(old,flow.get(i++));
+		legacy.steps.get(3).note="主持备注";
+		legacy.snapshot=123;
+		var q=legacy.prizes.get("wealth");
+		q.locked=true;q.winners.add("A");q.recordedAt=123;
+		assertTrue(Finale.upgrade(legacy,next));
+		assertFalse(Finale.upgrade(legacy,fresh()));
+		assertSame(q,legacy.prizes.get("wealth"));
+		assertEquals(legacy.snapshot,q.recordedAt);
+		assertEquals("主持备注",legacy.steps.get(3).note);
+		assertEquals("wealth",legacy.steps.get(16).award);
+		assertEquals("tonight",legacy.steps.get(17).award);
+	}
+	@Test void memorialAccounting(){
+		assertFalse(Finale.window(Finale.START-1));assertTrue(Finale.window(Finale.START));
+		assertTrue(Finale.window(Finale.END-1));assertFalse(Finale.window(Finale.END));
+		var db=new Registry();var s=fresh();db.shows.put(s.id,s);db.names.put("A","甲");
+		var q=s.prizes.get("tonight");
+		s.prizes.get("wealth").winners.add("A");
+		Finale.register(db,s,q,"A",1);Finale.register(db,s,q,"A",2);
+		assertEquals("NY2027-001",q.grants.get("A").code);
+		assertEquals(1,q.grants.size());assertEquals(0,db.serial);
+		var restored=JSON.fromJson(JSON.toJson(db),Registry.class);s=restored.live();q=s.prizes.get("tonight");
+		Finale.register(restored,s,q,"A",3);Finale.register(restored,s,q,"late",4);
+		assertEquals("NY2027-002",q.grants.get("late").code);
+		assertEquals(1,q.grants.get("A").date);assertEquals(Set.of("A","late"),q.winners);
+	}
 	@Test void ballots(){
 		Poll q=new Poll();q.open=true;q.until=System.currentTimeMillis()+30000;
 		q.candidates.put("a","甲");q.candidates.put("b","乙");

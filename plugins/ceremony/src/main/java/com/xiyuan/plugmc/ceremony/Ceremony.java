@@ -79,6 +79,11 @@ public final class Ceremony extends JavaPlugin implements Listener {
 				db.gathering=create("general",java.time.LocalDate.now(ZONE).getYear());
 				db.gathering.poll.topic="队伍投票";db.gathering.poll.building=false;
 			}
+			var template=org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(getTextResource("config.yml"));
+			if(Finale.upgrade(db.shows.get(Finale.EVENT),Registry.create(Finale.EVENT,2026,template.getStringList("steps"),template.getStringList("prizes")))){
+				db.shows.get(Finale.EVENT).revision++;
+				db.audit.add(time(System.currentTimeMillis())+" 更新 2026 典礼流程与稿件");
+			}
 			people();save();
 		}catch(Exception ex){throw new IllegalStateException("典礼存档读取失败，未覆盖原件",ex);}
 		games=Objects.requireNonNull(Bukkit.getServicesManager().load(ArcadeService.class));
@@ -91,6 +96,7 @@ public final class Ceremony extends JavaPlugin implements Listener {
 				sound.tick();
 				var s=db.live();
 				if(frozen)return;
+				Finale.scan(this);
 				if(db.gathering.poll.open&&!db.gathering.poll.active())finishPoll(db.gathering);
 				if(s.closed())return;
 				long now=System.currentTimeMillis();
@@ -227,6 +233,7 @@ public final class Ceremony extends JavaPlugin implements Listener {
 	}
 	@EventHandler public void join(PlayerJoinEvent e){
 		var p=e.getPlayer();db.names.put(id(p),p.getName());
+		Finale.attend(this,p,true,System.currentTimeMillis());
 		if(Honors.pending(this,id(p))) p.sendMessage(Component.text("荣誉殿堂有待领取的奖品",GOLD).append(link("补领","claim")));
 		if(db.returns.containsKey(id(p)))p.sendMessage(link("返回出发前位置","return"));
 	}

@@ -20,7 +20,7 @@ final class Registry {
 	Map<String,Map<String,String>> reviews = new HashMap<>();
 	Map<String,Spot> returns = new HashMap<>();
 	List<String> audit = new ArrayList<>();
-	long serial;
+	long serial,nightSerial;
 	Show live() { return shows.get(current); }
 	record Spot(String world,double x,double y,double z,float yaw,float pitch) {
 		Spot(Location at) { this(at.getWorld().getName(),at.getX(),at.getY(),at.getZ(),at.getYaw(),at.getPitch()); }

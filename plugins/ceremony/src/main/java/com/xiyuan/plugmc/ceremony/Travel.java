@@ -75,7 +75,7 @@ final class Travel extends Panel {
 		String reason=app.eligible(p);require(reason==null,reason);
 		if(!near(p,hall,10))move(app,p,landing(hall.at(),new HashSet<>(),false,0,1),true);
 		s.team.add(id(p));
-		if(s.running()&&near(p,hall,18))s.arrived.add(id(p));
+		if(s.running()&&near(p,hall,18))Finale.present(app,s,id(p));
 		log("入场");desk().guest();
 	}
 	void invite(Collection<String> ids,Spot where,String title){
@@ -94,7 +94,7 @@ final class Travel extends Panel {
 			&&(i.show()==a.db.live()||i.show()==a.db.gathering||a.drills.containsValue(i.show())),"邀请已过期");
 		var target=landing(i.spot().at(),new HashSet<>(),false,0,1);
 		move(a,who,target,true);a.invites.remove(key);
-		i.show().team.add(id(who));if(a.stage.ready&&i.show().running()&&near(who,a.stage.hall(),18))i.show().arrived.add(id(who));
+		i.show().team.add(id(who));if(a.stage.ready&&i.show().running()&&near(who,a.stage.hall(),18))Finale.present(a,i.show(),id(who));
 		a.log(i.show(),who.getName(),"接受邀请");
 	}
 	List<String> online(){return Bukkit.getOnlinePlayers().stream().map(Ceremony::id).toList();}
@@ -118,7 +118,7 @@ final class Travel extends Panel {
 		if(s==app.db.gathering)v.b(30,PAPER,"常驻投票",this::poll);
 		else v.b(30,LANTERN,"登记会场附近队员",()->{
 			editable();require(s.running()||test,"正式开始后再登记到场人员");
-			for(String k:s.team)if(near(player(k),app.stage.hall(),18))s.arrived.add(k);
+			for(String k:s.team)if(near(player(k),app.stage.hall(),18))Finale.present(app,s,k);
 			log("核对到场");team();
 		});
 		v.b(32,BOOK,"返回自己的出发点",()->back(app,p));
@@ -156,7 +156,7 @@ final class Travel extends Panel {
 					else{
 						boolean arc=s.arc&&(!app.stage.ready||!target.equals(app.stage.hall()));
 						move(app,q,landing(target.at(),used,arc,count,ok.size()),true);
-						if(app.stage.ready&&s.running()&&s.team.contains(k)&&near(q,app.stage.hall(),18))s.arrived.add(k);
+						if(app.stage.ready&&s.running()&&s.team.contains(k)&&near(q,app.stage.hall(),18))Finale.present(app,s,k);
 					}
 					count++;
 				}catch(RuntimeException ex){bad.add(app.name(k)+" · "+ex.getMessage());}

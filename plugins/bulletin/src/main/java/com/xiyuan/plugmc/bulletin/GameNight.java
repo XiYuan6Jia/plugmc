@@ -78,7 +78,19 @@ final class GameNight {
 	}
 
 	static void honors(Board board, YamlConfiguration party, YamlConfiguration notice) {
-		if (board.data.contains("posts.honors-2026")) return;
+		if (board.data.contains("posts.honors-2026")) {
+			String event = "posts.honors-2026.", update = "posts.honors-launch.";
+			if (board.data.getBoolean(event+"schedule-adjusted") || board.data.getString(event+"rules","").contains("23:28 合影闭幕")) return;
+			board.change(y -> {
+				for(String path : List.of(event+"title",event+"rules",update+"sections.活动更新")){
+					if(y.contains(path)) y.set(path,notice.getString(path));
+				}
+				for(String post : List.of(event,update))if(y.contains(post+"title"))
+					y.set(post+"revision",y.getInt(post+"revision",1)+1);
+				y.set(event+"schedule-adjusted",true);
+			});
+			return;
+		}
 		board.change(y -> {
 			if (y.contains("drafts.honors-2026") || y.contains("drafts.honors-launch") || y.contains("posts.honors-launch"))
 				throw new IllegalArgumentException("典礼公告已有同名内容");

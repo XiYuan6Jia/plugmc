@@ -137,6 +137,29 @@ final class FestivalTokens implements EventTokenService, Listener {
 		return new Result(true, "订单 #" + number + " · 背包 " + e.balance() + " 枚", e);
 	}
 
+	// A single playerdata save covers both items, the badge and the journal receipt.
+	boolean memorial(Player p,String code,ItemStack star,Runnable attach){
+		if(!Bukkit.isPrimaryThread()||!p.isOnline())return false;
+		String source="honors_2026_tonight";
+		var badge=EventCurrency.key("honor_badge_"+code.toLowerCase(Locale.ROOT));
+		try{
+			journal.recover(p);
+			for(var row:history(p.getUniqueId()))if(row.action()==ISSUE&&source.equals(row.source()))
+				return code.equals(row.reference())&&p.getPersistentDataContainer().has(badge);
+			if(p.getPersistentDataContainer().has(badge))return false;
+			var contents=p.getInventory().getContents();
+			if(!plan(contents,coin,0,star)||!plan(contents,coin,10,null))return false;
+			var e=new Entry(journal.next(),FestivalClock.now(),p.getUniqueId(),p.getName(),ISSUE,
+				source,"",10,count(contents),code);
+			journal.apply(p,e,contents,attach,()->p.getPersistentDataContainer().remove(badge));
+			Bukkit.getPluginManager().callEvent(new FestivalActionEvent(currency,e));
+			return true;
+		}catch(Exception ex){
+			plugin.getLogger().log(Level.SEVERE,"年度纪念奖励待核对 "+code,ex);
+			return false;
+		}
+	}
+
 	@Override public Result grant(Player p, int amount, String source, String reference) {
 		if (amount <= 0 || amount > 1024) return fail("发放数量无效。");
 		return apply(p, ISSUE, source, "", amount, reference, null);

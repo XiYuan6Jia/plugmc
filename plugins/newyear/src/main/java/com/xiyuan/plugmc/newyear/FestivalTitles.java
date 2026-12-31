@@ -114,9 +114,19 @@ final class FestivalTitles implements Listener {
 			+ " · " + (honor(p)!=null ? "佩戴「"+honor(p)+"」" : current == null ? "未佩戴" : "佩戴「" + current.label + "」");
 	}
 
+	static Component honorText(String name){
+		if(!"今夜有你".equals(name))return EventCurrency.text("〔"+name+"〕",GOLD);
+		String label="【今夜有你】";
+		int[] colors={0xffde72,0xffcb55,0xffb54a,0xff9849,0xff7850,0xff6356};
+		Component text=Component.empty();
+		for(int i=0;i<colors.length;i++)
+			text=text.append(Component.text(label.substring(i,i+1),net.kyori.adventure.text.format.TextColor.color(colors[i])));
+		return text;
+	}
+
 	private void refresh(Player p) {
 		var badge = selected(p);
-		if (honor(p)!=null) display.put(p.getUniqueId(),EventCurrency.text("〔"+honor(p)+"〕",GOLD));
+		if (honor(p)!=null) display.put(p.getUniqueId(),honorText(honor(p)));
 		else if (badge == null) display.remove(p.getUniqueId());
 		else display.put(p.getUniqueId(), EventCurrency.text("〔" + badge.label + "〕", GOLD));
 	}
@@ -176,10 +186,18 @@ final class FestivalTitles implements Listener {
 		var items=honors(p);
 		for(int i=start;i<Math.min(start+36,items.size());i++){
 			var k=items.get(i);
-			page.button(9+i-start,Material.GOLD_INGOT,GOLD,p.getPersistentDataContainer().get(k,STRING),()->{
+			String name=p.getPersistentDataContainer().get(k,STRING);
+			boolean star="今夜有你".equals(name);
+			var icon=new org.bukkit.inventory.ItemStack(star?Material.NETHER_STAR:Material.GOLD_INGOT);
+			icon.editMeta(m->{
+				m.displayName(honorText(name));
+				m.lore(List.of(EventCurrency.text("点击佩戴 · "+k.getKey().substring(12).toUpperCase(Locale.ROOT),GRAY),
+					EventCurrency.text(star?"2026 跨年限定 · 永久收藏":"年度荣誉 · 永久收藏",GOLD)));
+			});
+			page.put(9+i-start,icon,()->{
 				if(!p.getPersistentDataContainer().has(k,STRING))return;
 				p.getPersistentDataContainer().set(EQUIPPED,STRING,k.getKey());p.saveData();refresh(p);open(p);
-			},"点击佩戴 · "+k.getKey().substring(12).toUpperCase(Locale.ROOT));
+			});
 		}
 		if(start>0)page.button(47,Material.ARROW,AQUA,"上一页",()->gallery(p,start-36));
 		if(items.size()>start+36)page.button(51,Material.ARROW,AQUA,"下一页",()->gallery(p,start+36));

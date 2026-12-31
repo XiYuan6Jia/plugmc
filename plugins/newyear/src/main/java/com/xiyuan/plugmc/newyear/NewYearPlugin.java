@@ -36,6 +36,12 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			org.bukkit.persistence.PersistentDataType.STRING,title);
 	}
 
+	/** Only settle rights already recorded by the 2026 ceremony, including offline claims after closing. */
+	public boolean collectMemorial(Player p,String code,org.bukkit.inventory.ItemStack star){
+		if(tokens==null||titles==null||!code.matches("NY2027-(?:[0-9]{3}|H[0-9]{4,})"))return false;
+		return tokens.memorial(p,code,star,()->grantHonor(p,code,"今夜有你"));
+	}
+
 	public boolean ceremonyWindow(){
 		long now=FestivalClock.now();
 		return now<FestivalClock.MIDNIGHT-FestivalClock.COUNTDOWN-5000 || now>=FestivalClock.MIDNIGHT+FestivalClock.END;
