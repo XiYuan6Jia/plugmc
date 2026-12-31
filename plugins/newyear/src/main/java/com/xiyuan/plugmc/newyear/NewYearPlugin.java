@@ -26,6 +26,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	private static final long WEEK_END = FestivalClock.MIDNIGHT + 7 * 86_400_000L;
 	private MarketInstallation market;
 	private Gala gala;
+	private Midnight midnight;
 	private CityMusic music;
 	private FestivalShop shop;
 	private FestivalSpots spots;
@@ -40,6 +41,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		market = new MarketInstallation(getDataFolder().toPath());
 		var hub = Bukkit.getWorld("hub");
 		if (market.active() && hub != null) hub.setTime(14000);
+		midnight = new Midnight(this);
 		gala = new Gala(this);
 		Bukkit.getPluginManager().registerEvents(this, this);
 		try {
@@ -77,6 +79,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 
 	@Override
 	public void onDisable() {
+		if (midnight != null) midnight.poll();
 		if (spots != null) spots.close();
 		if (music != null) music.close();
 		if (gala != null) gala.stop();
@@ -105,6 +108,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			.append(Component.newline()).append(link("主城灯市", "hub")).append(link("星际巨构", "mega"))
 			.append(link("烟花预演／回放", "newyear preview"))
 			.append(link("新年抽签", "newyear fortune"))
+			.append(link("零点红包安排", "newyear midnight"))
 			.append(link("猜灯谜", "newyear riddle"))
 			.append(link("主城音乐", "newyear music"))
 			.append(link("活动摊 · 纪念品", "newyear shop"))
@@ -165,7 +169,10 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			else {
 				shop.command(sender, args);
 				if (args.length > 1 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("check")
-					&& sender.hasPermission("newyear.admin") && spots != null) sender.sendMessage(spots.status());
+					&& sender.hasPermission("newyear.admin") && spots != null) {
+					sender.sendMessage(spots.status());
+					sender.sendMessage(midnight.status());
+				}
 			}
 			return true;
 		}
@@ -195,6 +202,10 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			}
 		} else if (sender instanceof Player p) {
 			switch (action) {
+				case "midnight" -> {
+					if (tokens != null) midnight.open(p, tokens);
+					else p.sendMessage("红包结算暂不可用。");
+				}
 				case "fortune", "riddle" -> {
 					if (spots != null) spots.travel(p, action);
 					else p.sendMessage("灯市暂不可用。");

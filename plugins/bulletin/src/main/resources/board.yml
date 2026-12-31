@@ -4,6 +4,7 @@ before-minutes: 60
 ending-minutes: 120
 # 仅运行此表登记的玩家命令。每行是 [插件名, 命令, 按钮标题]。
 routes:
+  midnight: ["newyear","newyear midnight","查看安排与领取状态"]
   fortune: ["newyear","newyear fortune","前往茶楼或回看"]
   riddle: ["newyear","newyear riddle","前往入口谜灯"]
   flowers: ["newyear","newyear shop flowers","迎春花市"]
@@ -37,7 +38,7 @@ posts:
     start: '2026-12-31 00:00'
     end: '2027-01-02 00:00'
     use-festival-time: true
-    revision: 3
+    revision: 4
     pin: true
     priority: 100
     guides:
@@ -188,7 +189,13 @@ posts:
         title: '零点红包'
         icon: RED_BUNDLE
         intro: '和其他玩家一起迎接零点的新年祝福。'
-        status: '即将开放'
+        status: '正在开放'
+        location: '全服 · 任意维度'
+        steps: '现在可查看时间，按钮在北京时间元旦零点自动开放。|点领取把通宝放入背包。没赶上零点，元旦当天仍可回来补领。|背包满请整理后再领。正式跨点在线另记守岁，预演和补领不算。'
+        reward: '{midnight_reward}'
+        limit: '{midnight_limit}'
+        after: '到期停止领取，已领通宝可作纪念。'
+        route: midnight
       lion:
         title: '舞狮巡游'
         icon: DRAGON_HEAD
@@ -237,3 +244,13 @@ posts:
     sections:
       活动更新: |-
         第一次点前往，原地等待进城。右键签筒，点摇一摇。背包满可整理后重试。再点签文收下纪念签纸。当天从这里可直接回看，往日签可到茶楼查看。
+  winter-midnight:
+    title: '元旦红包安排公布'
+    type: update
+    summary: '先查看安排。元旦零点开放领取，错过烟花也可以在元旦当天补领。'
+    state: live
+    revision: 1
+    links: [midnight, shop]
+    sections:
+      活动更新: |-
+        现在可查看时间，按钮在北京时间元旦零点自动开放。点领取把通宝放入背包。没赶上零点，元旦当天仍可回来补领。背包满请整理后再领。正式跨点在线另记守岁，预演和补领不算。

@@ -127,7 +127,7 @@ final class Gala implements Listener {
 			} else {
 				p.hideBossBar(bar);
 				if (second == 0) {
-					if (near(p)) plugin.experience(p, "fireworks");
+					if (!rehearsal && near(p)) plugin.experience(p, "fireworks");
 					p.showTitle(Title.title(Component.text(prefix + "2027", GOLD), Component.text("新年快乐 · 万事胜意", RED)));
 				}
 				if (second == 29 && near(p)) p.sendActionBar(Component.text("朝北仰望  ·  金色的年份即将亮起", GOLD));
