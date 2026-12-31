@@ -125,7 +125,7 @@ final class Board {
 		String id = g.getString("route", "");
 		var route = route(id);
 		if (route == null || !route.available()) return PAUSED;
-		if (post.festival() && Set.of("shop","coins","progress","snow","music","photo","titles","midnight","fortune","riddle").contains(id)
+		if (post.festival() && Set.of("shop","coins","progress","snow","music","wish","photo","titles","midnight","fortune","riddle").contains(id)
 			&& (!post.linked() || !FestivalLink.available(id))) return PAUSED;
 		return LIVE;
 	}

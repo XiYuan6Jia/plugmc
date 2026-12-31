@@ -29,19 +29,22 @@ final class FestivalSpots implements Listener {
 		new Spot("riddle", "西市谜灯", -44.5, 6.5),
 		new Spot("riddle", "桥头谜灯", -49.5, 44.35),
 		new Spot("fortune", "梅影签筒", 55.5, 16.5),
-		new Spot("photo", "岁华城 2027", 9.5, 30.5)
+		new Spot("photo", "岁华城 2027", 9.5, 30.5),
+		new Spot("wish", "许愿树", -30.5, 37.5)
 	);
 	private final Map<Spot,List<Entity>> groups = new LinkedHashMap<>();
 	private final FestivalTokens tokens;
 	private final Riddles riddles;
 	private final Fortunes fortunes;
 	private final FestivalPhoto photo;
+	private final WishTree tree;
 
 	FestivalSpots(NewYearPlugin plugin, FestivalTokens tokens) {
 		this.tokens = tokens;
 		riddles = new Riddles(tokens, this);
 		fortunes = new Fortunes(tokens, this);
 		photo = new FestivalPhoto(plugin, tokens);
+		tree = new WishTree(plugin, tokens, this);
 		Bukkit.getPluginManager().registerEvents(this, plugin);
 		Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 10, 40);
 	}
@@ -63,6 +66,10 @@ final class FestivalSpots implements Listener {
 	}
 
 	void travel(Player p, String game) {
+		if (game.equals("wish") && !tokens.open()) {
+			tree.open(p);
+			return;
+		}
 		if (game.equals("fortune") && (!tokens.open() || Fortunes.received(tokens.history(p.getUniqueId()), EventJournal.day(FestivalClock.now())) != null)) {
 			fortunes.open(p);
 			return;
@@ -81,6 +88,7 @@ final class FestivalSpots implements Listener {
 			case "riddle" -> riddles.open(p);
 			case "fortune" -> fortunes.open(p);
 			case "photo" -> photo.open(p);
+			case "wish" -> tree.open(p);
 		}
 	}
 
@@ -100,8 +108,8 @@ final class FestivalSpots implements Listener {
 			groups.put(s, list);
 			list.add(w.spawn(at, Interaction.class, hit -> {
 				tag(hit);
-				hit.setInteractionHeight(1.85f);
-				hit.setInteractionWidth(1.05f);
+				hit.setInteractionHeight(s.game.equals("wish") ? 2.55f : 1.85f);
+				hit.setInteractionWidth(s.game.equals("wish") ? 2.55f : 1.05f);
 				hit.setResponsive(true);
 			}));
 			decorate(s, w, list);
@@ -133,6 +141,18 @@ final class FestivalSpots implements Listener {
 	}
 
 	private static void decorate(Spot s, World w, List<Entity> list) {
+		if (s.game.equals("wish")) {
+			block(list, s.at(w, 65.5), CHERRY_WOOD, .21f, 2.5f, .21f);
+			block(list, s.at(w, 67.86), CHERRY_WOOD, 2.6f, .2f, .21f);
+			for (int i = -2; i <= 2; i++) {
+				double x = i * .52, down = .18 * Math.abs(i);
+				block(list, s.at(w, 67.45 - down).add(x,0,-.13), GOLD_BLOCK, .04f, .5f + (float) down, .04f);
+				block(list, s.at(w, 66.65 - down).add(x,0,-.13), i == 0 ? PINK_CONCRETE : RED_CONCRETE, .31f, .86f, .08f);
+				block(list, s.at(w, 66.73 - down).add(x,0,-.13), GOLD_BLOCK, .33f, .06f, .09f);
+			}
+			label(list, s.at(w, 68.17), "✦ 许愿树 · 右键红签");
+			return;
+		}
 		if (s.game.equals("photo")) {
 			for (int i = 0; i < 4; i++) {
 				double x = 3.75 + 1.25 * i;

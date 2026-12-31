@@ -144,7 +144,8 @@ final class GrandCity {
 		GARDEN("花桥", 53, 42, 0), BELL_TOWER("钟阁", 0, 39, 0), OVERLOOK("登楼", 0, 41, 180),
 		RIDDLE("入口谜灯", -14, 6, 90), WEST_LAMP("西市谜灯", -42, 6, 90), BRIDGE_LAMP("桥头谜灯", -50, 42, 0),
 		FORTUNE("茶楼签筒", 55, 14, 0),
-		PHOTO("合影区", 7, 33, 180);
+		PHOTO("合影区", 7, 33, 180),
+		WISH("许愿树", -31, 35, 0);
 
 		int height() {
 			return this == OVERLOOK ? 22 : 0;

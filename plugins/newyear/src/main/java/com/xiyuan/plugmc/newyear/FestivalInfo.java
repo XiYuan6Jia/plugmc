@@ -56,6 +56,8 @@ public final class FestivalInfo {
 		String wallet = "背包 " + tokens.balance(p) + " 枚 · 参与礼已领 " + received + " 次 · "
 			+ (visit.period() == Period.DAILY ? "今日" : "本期") + "逛店礼 " + gifts + (visit.period() == Period.UNLIMITED ? " 次" : " / " + (visit.limit() * SHOPS.size()));
 		values.put("titles", FestivalTitles.progress(p));
+		values.put("wish", WishTree.progress(p, tokens));
+		values.put("wish_reward", "首次许愿 " + cfg.rewards().get("wish").amount() + " 枚岁华通宝");
 		values.put("photo", tokens.purchased(id, REWARD, "photo", Period.EVENT) == 0 ? "尚未领取打卡礼" : "已领取打卡礼，可再拍");
 		values.put("photo_reward", "首次打卡 " + cfg.rewards().get("photo").amount() + " 枚岁华通宝");
 		values.put("midnight", Midnight.state(Midnight.claimed(history), cfg, FestivalClock.now()));

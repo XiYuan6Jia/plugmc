@@ -53,7 +53,7 @@ record FestivalSettings(long start, long end, int cooldown, Map<String, Festival
 		var fortune = rewards.get("fortune");
 		if (fortune == null || fortune.min() <= 0 || fortune.period() != Period.DAILY || fortune.limit() != 1)
 			throw new IllegalArgumentException("抽签须设为每日一次");
-		for (String id : List.of("midnight", "photo")) {
+		for (String id : List.of("midnight", "photo", "wish")) {
 			var reward = rewards.get(id);
 			if (reward == null || reward.min() <= 0 || reward.period() != Period.EVENT || reward.limit() != 1)
 				throw new IllegalArgumentException(id + " 须设为全期一次");

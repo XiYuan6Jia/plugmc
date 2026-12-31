@@ -22,7 +22,7 @@ class BoardTest {
 		assertEquals(Board.keys(b.data,"posts").size(),b.visible(Long.MAX_VALUE).size());
 		var post = b.post("suihua-2027",false);
 		assertEquals(17,post.guides().size());
-		assertEquals(14,post.guides().stream().filter(g -> LIVE.equals(post.guide(g).getString("status"))).count());
+		assertEquals(15,post.guides().stream().filter(g -> LIVE.equals(post.guide(g).getString("status"))).count());
 		assertEquals(LIVE,post.guide("riddle").getString("status"));
 		b.change(y -> {
 			copy(y,"posts.suihua-2027","drafts.suihua-2027");
