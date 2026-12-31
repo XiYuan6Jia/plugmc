@@ -36,6 +36,15 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			editor = new Editor(this);
 			Bukkit.getPluginManager().registerEvents(this, this);
 			Bukkit.getPluginManager().registerEvents(editor, this);
+			if (Bukkit.getPluginManager().isPluginEnabled("arcade"))
+				Bukkit.getPluginManager().registerEvents(new Participation(this), this);
+			Bukkit.getScheduler().runTaskTimer(this, () -> {
+				long now = System.currentTimeMillis();
+				var post = board.post(GameNight.ID, false);
+				String key = GameNight.due(post, now);
+				if (key != null) for (var p : Bukkit.getOnlinePlayers())
+					if (!joining.contains(p.getUniqueId())) readers.party(p, post, key, now);
+			}, 60, 200);
 			Bukkit.getServicesManager().register(BulletinService.class, this, this, ServicePriority.Normal);
 			Bukkit.getScheduler().runTaskTimer(this, this::flush, 100, 100);
 			Bukkit.getScheduler().runTaskTimer(this, () -> {
@@ -145,10 +154,15 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			return true;
 		}
 		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2) {
-			try (var in = java.util.Objects.requireNonNull(getResource("board.yml"))) {
+			try (var in = java.util.Objects.requireNonNull(getResource(args[1].equals("arcade") ? "party.yml" : "board.yml"))) {
 				var bundled = new org.bukkit.configuration.file.YamlConfiguration();
 				bundled.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
 				board.reload();
+				if (args[1].equals("arcade")) {
+					GameNight.release(board, bundled);
+					sender.sendMessage("老友游戏局与游艺楼更新已核对");
+					return true;
+				}
 				board.release(bundled, args[1]);
 				sender.sendMessage("专题已核对 " + args[1] + " · 第 " + board.data.getInt("posts.suihua-2027.revision") + " 版");
 			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }

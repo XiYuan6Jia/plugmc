@@ -2,9 +2,10 @@ plugins {
 	java
 }
 
-version = "0.1.6"
+version = "0.1.7"
 
 dependencies {
+	compileOnly(project(":plugins:arcade"))
 	compileOnly(project(":plugins:newyear"))
 	testImplementation("io.papermc.paper:paper-api:" + providers.gradleProperty("paper_api_version").get())
 	testImplementation(platform("org.junit:junit-bom:5.11.4"))

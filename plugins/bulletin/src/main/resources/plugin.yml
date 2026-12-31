@@ -4,7 +4,7 @@ main: com.xiyuan.plugmc.bulletin.Bulletin
 api-version: '${api_version}'
 authors: [XiYuan6Jia]
 description: "活动专题、玩法指南和服务器更新"
-softdepend: [newyear, news]
+softdepend: [newyear, news, arcade]
 commands:
   bulletin:
     description: "活动专题、玩法指南和服务器更新"

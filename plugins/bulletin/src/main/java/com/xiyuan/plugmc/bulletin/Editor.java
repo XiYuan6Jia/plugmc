@@ -98,6 +98,8 @@ final class Editor implements Listener {
 		var page = page(p,"活动提醒设置");
 		Runnable back = () -> reminders(p);
 		toggle(page,13,"reminders","全服上线与定时提醒",true,back);
+		if (board.data.contains(GameNight.ROOT + "schedule"))
+			page.button(22,FIREWORK_STAR,GOLD,"老友游戏局 · 日程提醒",() -> party(p));
 		for (int i=0;i<2;i++) {
 			String path = i == 0 ? "before-minutes" : "ending-minutes";
 			String name = i == 0 ? "开始前" : "结束前";
@@ -110,6 +112,25 @@ final class Editor implements Listener {
 				},back),"› 输入分钟数");
 		}
 		page.show(() -> home(p));
+	}
+
+	private void party(Player p) {
+		var page = page(p, "老友游戏局 · 北京时间");
+		Runnable back = () -> party(p);
+		toggle(page,4,GameNight.ROOT + "party-reminders","聚会提醒",true,back);
+		int slot = 19;
+		for (var key : GameNight.TIMES) {
+			String path = GameNight.ROOT + "schedule." + key;
+			var pair = board.data.getStringList(path);
+			boolean notify = GameNight.NOTIFY.contains(key);
+			page.button(slot++, CLOCK, notify ? GOLD : AQUA, pair.get(0), () ->
+				ask(p,"北京时间，格式 2026-12-31 22:30", text -> {
+					parse(text);
+					board.change(y -> y.set(path,List.of(text,pair.get(1))));
+					back.run();
+				}, back),pair.get(1),notify ? "点击调整提醒时间" : "仅调整展示，倒计时和烟花另行配置");
+		}
+		page.show(() -> reminders(p));
 	}
 
 	private void create(Player p, boolean event) {

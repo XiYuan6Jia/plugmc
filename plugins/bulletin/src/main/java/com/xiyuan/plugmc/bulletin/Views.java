@@ -174,6 +174,15 @@ final class Views {
 			String id = guides.get(i);
 			guideIcon(page,Page.grid(i%21)+9,post,id,() -> guide(p,post,id,preview,refresh));
 		}
+		if (GameNight.ID.equals(post.id()) && c.contains("schedule")) {
+			String schedule = GameNight.plan(c);
+			page.button(13, BELL, GOLD, "今晚安排 · 北京时间", () -> read(p,"今晚安排",schedule,preview,refresh,0),
+				schedule.split("\n"));
+			if (LIVE.equals(post.state(now))) {
+				route(page,48,FIREWORK_STAR,"arcade",preview,null);
+				route(page,50,ENDER_PEARL,"arcade-home",preview,null);
+			}
+		}
 		if (post.festival() && LIVE.equals(post.state(now)) && festivalReady(post)) {
 			route(page,48,GOLD_NUGGET,"coins",preview,null);
 			route(page,50,BARREL,"shop",preview,null);

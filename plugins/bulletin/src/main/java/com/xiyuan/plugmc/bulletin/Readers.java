@@ -82,6 +82,24 @@ final class Readers {
 		set("sent." + id, null);
 	}
 
+	void party(Player p, Post post, String key, long now) {
+		UUID id = p.getUniqueId();
+		if (!board.data.getBoolean("reminders",true) || !post.c().getBoolean("remind",true)
+			|| muted(id) || data.getLong("settings." + id + ".later") > now) return;
+		var pair = post.c().getStringList("schedule." + key);
+		String path = "party." + id + "." + key + "." + parse(pair.getFirst());
+		if (data.getBoolean(path)) return;
+		var route = board.route("arcade-home");
+		if (route == null || !route.available()) return;
+		set(path,true);
+		Component message = Component.text("老友游戏局 · " + pair.get(1), GOLD);
+		if (key.equals("start") || key.equals("meet"))
+			message = message.append(Component.text(" [组局]", GREEN)
+				.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/arcade")));
+		p.sendMessage(message.append(Component.text(" [安全回城]", AQUA)
+			.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/arcade hub"))));
+	}
+
 	void remind(Player player, long now) {
 		UUID id = player.getUniqueId();
 		var candidates = new ArrayList<Post>();

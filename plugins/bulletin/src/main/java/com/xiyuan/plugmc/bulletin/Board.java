@@ -208,6 +208,7 @@ final class Board {
 	}
 
 	static void validate(YamlConfiguration y) {
+		GameNight.validate(y);
 		if (!y.isConfigurationSection("posts")) throw new IllegalArgumentException("缺少 posts");
 		for (String route : keys(y, "routes")) {
 			var spec = y.getStringList("routes." + route);
