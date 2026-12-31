@@ -236,13 +236,31 @@ final class Views {
 			int idx = r == null || r.game != g ? 0 : r.options.getOrDefault(o.title(), 0);
 			v.button(slot++, COMPARATOR, GOLD, o.title() + " · " + o.choices().get(idx), () -> {
 				if (r == null || r.game != g || !r.host(p) || !r.waiting()) { p.sendMessage("请由房主在等待时设置"); return; }
+				if (o.choices().size()>10) { choices(p,g,r,o,0); return; }
 				r.options.put(o.title(), (idx + 1) % o.choices().size());
 				r.ready.clear();
 				refresh(r);
 				settings(p, g, r);
-			}, String.join(" / ", o.choices()));
+			}, o.choices().size()>10?"点击选择 · 单人指定题目优先":String.join(" / ", o.choices()));
 		}
 		v.show(p, () -> { if (r != null) room(p, r); else details(p, g); });
+	}
+
+	void choices(Player p,Game g,Room r,Game.Option o,int offset){
+		var v=new Page(o.title());
+		for(int i=offset;i<Math.min(offset+45,o.choices().size());i++){
+			int index=i;
+			v.button(i-offset,BRICKS,GOLD,o.choices().get(i),()->{
+				if(!r.host(p)||!r.waiting())return;
+				r.options.put(o.title(),index);
+				r.ready.clear();
+				refresh(r);
+				settings(p,g,r);
+			});
+		}
+		if(offset>0)v.button(46,PAPER,AQUA,"上一页",()->choices(p,g,r,o,offset-45));
+		if(offset+45<o.choices().size())v.button(52,PAPER,AQUA,"下一页",()->choices(p,g,r,o,offset+45));
+		v.show(p,()->settings(p,g,r));
 	}
 
 	void stats(Player p, boolean ranking) {
@@ -268,8 +286,14 @@ final class Views {
 				var lore = new ArrayList<String>();
 				lore.add("共 " + s.games() + " 局 · 胜场 " + s.wins() + " · 连胜 " + s.streak());
 				lore.add("累计 " + s.seconds() + " 秒 · " + s.last());
-				a.records.details(game.info().id(),row.getKey()).entrySet().stream().sorted(Map.Entry.comparingByKey())
-					.forEach(e -> lore.add(e.getKey().replaceFirst("^(min|max)[.]","") + " · " + e.getValue()));
+				var more=a.records.details(game.info().id(),row.getKey());
+				if(more.getOrDefault("轮数",0L)>0) lore.add("平均完成度 · "+more.get("完成度总和")/more.get("轮数")/100.0+"%");
+				more.entrySet().stream().filter(e->!e.getKey().equals("完成度总和")).toList().stream().sorted(Map.Entry.comparingByKey())
+					.forEach(e -> lore.add(e.getKey().replaceFirst("^(min|max)[.]","") + " · " + switch(e.getKey()) {
+						case "max.最佳完成度" -> e.getValue()/100.0+"%";
+						case "min.最快完美" -> e.getValue()/20.0+" 秒";
+						default -> e.getValue().toString();
+					}));
 				v.button(slot++, game.info().icon(), GOLD, s.name() + " · " + game.info().title(), null, lore.toArray(String[]::new));
 			}
 		}

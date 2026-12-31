@@ -1,0 +1,42 @@
+# ID 中文名 分类 难度(1~4) 观察秒 建造秒 层(由下往上，/由北向南，.留空)
+# 每行左后角对齐。出生点在南方，面向北。材质和方向见 Blueprints.PALETTE。
+step 玉石阶梯 几何 1 10 45 QQ/QQ/QQ QQ/QQ QQ
+gate 金顶拱门 几何 1 10 45 C...C C...C C...C QQQQQ ..G
+cross 十字灯座 几何 1 10 45 .Q/QQQ/.Q ../.C ../.L
+diamond 青晶菱环 几何 2 12 60 ...C ..C.C .C...C C.....C .C...C ..C.C ...G
+spiral 螺旋阶梯 几何 3 15 90 QQ/../.. .QQ ..Q/..Q ../..Q/..Q ../../.QQ ../../QQ Q/Q
+cube 镂空方盒 几何 2 12 60 QQQQ/Q..Q/Q..Q/QQQQ Q..Q/.../.../Q..Q Q..Q/.../.../Q..Q GQQG/Q..Q/Q..Q/GQQG
+desk 窗边书桌 日常 1 10 45 W..W/W..W WWWW/WWWW B..L
+chair 靠背椅 日常 1 10 45 W.W/.../W.W WWW/WRW/WWW W.W WWW
+lamp 双头路灯 日常 1 10 45 ..S ..I ..I L.I.L IIIII
+case 两层书橱 日常 2 12 60 WWWWW WBBBW WBBBW WWWWW WBBBW WWWWW
+tea 青瓷杯 日常 2 12 60 QQQ/QQQ/QQQ CQC/C.C/CCC CCCCC/C.Q.C/CCC CCC/C.Q.C/CCC QQQQQ/Q.Q/QQQ
+bed 午睡小床 日常 1 10 45 W.W/.../.../W.W QQQ/RRR/RRR/RRR
+tree 苹果树 自然 2 12 60 ../.W ../.W TTT/TWT/TRT TRT/TTT/TTT ../.T
+cap 红伞菇 自然 1 10 45 ../../..Q ../../..Q ../../..Q .RRR/RQRQR/RRRRR/RQRQR/.RRR ../.RRR/.RQR/.RRR
+flower 迎春花圃 自然 1 10 45 WWW/WMW/WWW ../.T .Y/YRY/.Y
+cactus 沙漠仙掌 自然 2 12 60 ..T ..T T.T TTTTT ..T.T ..T ..Y
+falls 山涧飞泉 自然 3 15 90 SSSSS/SSSSS/SSASS/.AAA SSSSS/SSASS/..A SSSSS/S.A.S SSSSS/..A SSASS/..A S.A
+pine 雪松 自然 3 15 90 ../../..W ../../..W ..T/.TTT/TTTTT/.TTT/..T ../../..W ../.QTQ/.TTT/.QTQ ../../..T ../../..Q
+chick 啄米鸡 动物 1 10 45 ../Y.Y QQQ/QQQ QQQ/QQQ KQK/QQQ/.Y .R
+rabbit 白兔 动物 2 12 60 QQQ/QQQ/Q.Q QQQ/QQQ QQQ/KQK/.P Q.Q P.P Q.Q
+bee 采蜜蜂 动物 2 12 60 ../.YYY/.KKK/.YYY ../.YYY/.KKK/.KYK Q...Q/QYYYQ/.KKK/.YYY ../.K.K
+fish 蓝尾鱼 动物 2 12 60 ..A .AAA..C CCAAKCC .AAA..C ..C
+crab 横行蟹 动物 2 12 60 ./R.R.R.R .RRRRR RRRRRRR R.K.K.R R.....R
+hut 林中小屋 建筑 2 12 60 WWWWW/W...W/W...W/WW.WW WBBBW/B...B/B...B/WB.BW WWWWW/W...W/W...W/WWWWW RRRRR/RRRRR/RRRRR/RRRRR/RRRRR .RRR/.RRR/.RRR/.RRR/.RRR
+tower 烽火台 建筑 3 15 90 SSS/S.S/SSS S.S/.../S.S SSS/S.S/SSS S.S/.../S.S SSS/SSS/SSS S.S/.L/S.S
+pavilion 听雨亭 建筑 3 15 90 .QQQ/.QQQ/.QQQ R.R/.../R.R R.R/.../R.R R.R/.../R.R CCCCC/CCCCC/CCCCC .GGG/.GGG/.GGG ..G
+bridge 朱栏桥 建筑 2 12 60 W...W/W...W/W...W WWWWW/WWWWW/WWWWW R.R.R/...../R.R.R RRRRR/...../RRRRR
+castle 双塔城门 建筑 4 20 120 SS.....SS SS.....SS SS.....SS SSSSSSSSS SS.....SS SS.....SS SS.....SS RR.....RR .G.....G
+well 村口水井 建筑 2 12 60 SSS/SAS/SSS ../W.W ../W.W WWW/WWW/WWW .R/.R/.R
+spire 观星尖塔 建筑 4 20 120 SSSSS .SSS .SLS .SSS ..I ..I ..I .ICI ..I ..G
+fan 四叶风扇 机械 2 12 60 ..I ..IY Y.IY YYGYY .YI.Y .YI ..I
+gear 齿轮 机械 3 15 90 ...I .IIIII .I...I II.G.II .I...I .IIIII ...I
+bot 铜管机器人 机械 3 15 90 .I.I .I.I IGGGI IGLGI IIGII ..I .III .LIL ..R
+stairs 检修梯 机械 1 10 45 WW/HH UU
+festival 上元灯笼 跨年 2 12 60 .Y .G RRR/RRR RLR/RRR RRR/RRR .G
+packet 烫金红包 跨年 2 12 60 RRRRR RRRRR RRGRR RGGGR GRRRG .GGG ..G
+koi 丹顶锦鲤 跨年 3 15 90 ..Q..R .QRQQ.R KQQRRQR/.QQQ .QQQR.R ..R..R
+rocket 烟花升空 跨年 4 20 120 ...I ...I ...R ...Y ...L ..G.G .C...C R..Y..R ...L
+fu 福字金印 跨年 4 20 120 .G..GGGG .G..GGGG .GG.GGGG .G...... ..G.GGGG GGG.G..G ....GGGG .G...... ....GGGG
+snow 围巾雪人 跨年 2 12 60 .QQQ/.QQQ/.QQQ .QQQ/.QQQ/.QKQ WQQQW/.QQQ/.QQQ .RRR/.RRR/.RRR .QQQ/.QQQ/.KQK/...Y .KKK/.KKK/.KKK

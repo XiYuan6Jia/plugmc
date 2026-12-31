@@ -2,6 +2,10 @@
 
 参考 [JesKi13567 / JK137 的项目](https://github.com/JesKi13567/Pillars-of-Fortune)、[v1.4.2 发布页](https://github.com/JesKi13567/Pillars-of-Fortune/releases/tag/v1.4.2) 和 [地图介绍](https://www.minecraftmaps.com/51366-jks-pillars-of-fortune)。原项目附 GNU GPL v3，见同目录原许可证。此处仅保留归属与审查结果。服务器运行独立编写的 Paper 玩法，未分发第三方世界、资源、函数和数据包。若以后分发原版或衍生包，应另行保留版权、许可证、修改说明并提供相应源码。
 
+## 二期参考核对
+
+[Speed Builders](https://www.minecraftmaps.com/52860-speed-builders) 的介绍列出 FeelsBatMan2137、Java 26.3、1～8 人。没有确认允许移植或再分发的授权，付费内容也不使用。[Gourd Guard](https://www.minecraftmaps.com/53096-gourd-guard) 的 Reddev 介绍页列有 26.3 专版、1～4 人和保留全部权利。两者的公开说明不足以核实原包的资源包依赖、插件要求或 Paper 多世界兼容性。均不导入、不运行、不分发第三方内容。本站只参考记忆搭建和合作守点的通用规则，使用原版材质和服务端生成的场地、独立题目与结算。无需客户端模组、外置资源包或原地图数据包。
+
 ## 只读检查
 
 官方 jkpof.v1.4.2.For.MC26.3-26.4.x.zip 的 SHA-256 为 c4077cd56de9572114332d44e5bb10e6d91dba0b18494bad2e04beacdc6ce2f6。与同标签源码包去除根目录逐文件比对，625 个文件一致。包内数据包 1 个，格式 121～129，含 26.4 覆盖层。README 标明支持 2～12 人或队，未要求额外客户端模组或外置资源包。

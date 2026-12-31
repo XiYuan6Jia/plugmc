@@ -6,8 +6,15 @@
 - 从官方稳定版安装 [Multiverse-Core 5.9.0](https://github.com/Multiverse/Multiverse-Core/releases/tag/5.9.0) 和 [Multiverse-Inventories 5.3.7](https://github.com/Multiverse/Multiverse-Inventories/releases/tag/5.3.7)。首次启动前把 setup 下两个目录放入服务端 plugins/。已存在配置时先比较，禁止覆盖已有分组。两个插件一起升级时重验分享事件和配置版本。
 - Core 提供多世界基础服务和分组依赖。关闭自动导入、出生点覆盖、模式及飞行强制等选项。主世界、下界、末地由 Paper 管理，主城由 hub 管理，巨构由数据包及 megastructures 管理。历史目录不主动导入。用管理员菜单的「世界与维度管理」查看 Bukkit 实际加载世界，Core 的列表只含主动托管世界。
 - [MVI 分组](https://mvplugins.org/inventories/how-to/advanced-group-config/) 按 Bukkit 世界名匹配。default 保持生存共享，arcade_* 单列。禁用按模式切换和进服覆盖。云工作区沿用 cloudmachine 角色存档。在云工作区或游戏边界取消 MVI 的配置档交换，防止多个插件各恢复一次。不要手动切分生存组或为副本打开 Core 自动加载。
-- /arcade check 检查配置和事件挂接。仅允许管理已登记的 arcade_pillars 空壳，检查目录和随机登记标记，拒绝未知同名世界。永不删除存档。后台命令不要绕过房间直接传送、重载、导入或删除世界。
+- /arcade check 检查配置和事件挂接。仅允许管理已登记的 arcade_<游戏 ID> 空壳，检查目录和随机登记标记，拒绝未知同名世界。永不删除存档。后台命令不要绕过房间直接传送、重载、导入或删除世界。
 - 回退前先撤离全部玩家，确认没有待恢复会话并保存，停服后移走 arcade、Multiverse-Inventories、Multiverse-Core 三个 jar，保留数据和备份。正常生存数据一直留在 Paper 玩家档中。遇到不一致先停写、核对档案和记录，不要把旧备份直接覆盖到现服。
+
+## 天空工坊 · 极速建造
+
+- /arcade game builders 进入介绍。单人游玩选难度直接练习，或创建房间 → 游戏设置 → 单人选题，选择指定作品。支持重复练习。多人房默认五轮，切到淘汰赛则剩一人结束。等待中不会提前切换角色。
+- 金箭头向北，海晶灯为中心。记住图案，消失后用背包材料复原。彩色边界也能放。左键快速拆除，透明玻璃可作临时支架，交卷前拆除。右键第九格下界之星可提交、撤销、清空、提示。全员提交即结算。
+- 正确数除以目标数加额外占位数。绿、红、黄、蓝分别代表正确、错误、缺失、多余，四秒后原位展示答案。积分保留万分位，非零成绩附小于一个万分位的速度分。单人不加竞技胜场。
+- 首次启动生成 plugins/arcade/blueprints.txt。UTF-8，每行依次为唯一 ID、名称、主题、难度、观察秒、建造秒和从下到上的层。层内用 / 隔开从北往南的行，点号留空。按最大宽深自动居中并推导材料。方向和状态见 Blueprints.PALETTE。修改后重启，加载失败仅关闭本玩法。勿覆盖已有自定义题库。
 
 ## 隔离回归
 

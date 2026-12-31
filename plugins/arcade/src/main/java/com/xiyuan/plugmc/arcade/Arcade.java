@@ -40,6 +40,8 @@ public final class Arcade extends JavaPlugin implements Listener, ArcadeService 
 		try { records = new Records(this); } catch (Exception ex) { worlds.fail(ex); }
 		Bukkit.getServicesManager().register(ArcadeService.class, this, this, ServicePriority.Normal);
 		register(new Pillars(this));
+		try { register(new Builders(this)); }
+		catch (Exception ex) { worlds.fail(ex); }
 		lobby.install();
 		getLogger().info("小游戏中心 已启用 · " + report());
 	}
