@@ -77,6 +77,35 @@ final class GameNight {
 		y.set(ROOT+"revision", y.getInt(ROOT+"revision",1)+1);
 	}
 
+	static void honors(Board board, YamlConfiguration party, YamlConfiguration notice) {
+		if (board.data.contains("posts.honors-2026")) return;
+		board.change(y -> {
+			if (y.contains("drafts.honors-2026") || y.contains("drafts.honors-launch") || y.contains("posts.honors-launch"))
+				throw new IllegalArgumentException("典礼公告已有同名内容");
+			String now = Board.time(System.currentTimeMillis());
+			for (String key : Board.keys(notice, "routes")) {
+				String path = "routes." + key;
+				if (y.contains(path) && !y.getStringList(path).equals(notice.getStringList(path)))
+					throw new IllegalArgumentException("同名入口 " + path);
+			}
+			notice.getValues(true).forEach((path,value) -> {
+				if (!(value instanceof ConfigurationSection)) y.set(path,value);
+			});
+			for (String id : Board.keys(notice,"posts")) y.set("posts." + id + ".published",now);
+			if (y.contains(ROOT + "title")) {
+				for (String slot : List.of("late","finish","return")) {
+					String path = ROOT+"schedule."+slot;
+					y.set(path,party.getStringList(path));
+				}
+				String path = ROOT+"rules";
+				y.set(path,y.getString(path,"").replace("23 点只提醒回城","22 时 45 分提醒回城"));
+				y.set(ROOT+"revision",y.getInt(ROOT+"revision",1)+1);
+			}
+			String old = "posts.arcade-launch.sections.活动更新";
+			if (y.contains(old)) y.set(old,y.getString(old).replace("23 点建议一起回岁华城","22 时 45 分打完本局，22 时 50 分入场"));
+		});
+	}
+
 	static void validate(ConfigurationSection data) {
 		if (!data.contains(ROOT + "schedule")) return;
 		long prev = Long.MIN_VALUE;

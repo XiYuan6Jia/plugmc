@@ -1,0 +1,14 @@
+name: ceremony
+version: '${version}'
+main: com.xiyuan.plugmc.ceremony.Ceremony
+api-version: '${api_version}'
+depend: [newyear, arcade, hub, economy, news]
+commands:
+  ceremony:
+    description: 年度盛典、集合投票与荣誉殿堂
+    usage: /ceremony
+    aliases: [honors]
+permissions:
+  ceremony.admin:
+    default: op
+    description: 活动组织与现场主持

@@ -96,15 +96,28 @@ final class FestivalTitles implements Listener {
 		return null;
 	}
 
+	static List<NamespacedKey> honors(Player p) {
+		return p.getPersistentDataContainer().getKeys().stream()
+			.filter(k->k.getNamespace().equals("newyear")&&k.getKey().startsWith("honor_badge_"))
+			.sorted(Comparator.comparing(NamespacedKey::getKey)).toList();
+	}
+
+	static String honor(Player p) {
+		String key=p.getPersistentDataContainer().get(EQUIPPED,STRING);
+		if(key==null||!key.startsWith("honor_badge_"))return null;
+		return p.getPersistentDataContainer().get(EventCurrency.key(key),STRING);
+	}
+
 	static String progress(Player p) {
 		var current = selected(p);
 		return "已收藏 " + Arrays.stream(Badge.values()).filter(t -> t.owned(p)).count() + "/" + Badge.values().length
-			+ " · " + (current == null ? "未佩戴" : "佩戴「" + current.label + "」");
+			+ " · " + (honor(p)!=null ? "佩戴「"+honor(p)+"」" : current == null ? "未佩戴" : "佩戴「" + current.label + "」");
 	}
 
 	private void refresh(Player p) {
 		var badge = selected(p);
-		if (badge == null) display.remove(p.getUniqueId());
+		if (honor(p)!=null) display.put(p.getUniqueId(),EventCurrency.text("〔"+honor(p)+"〕",GOLD));
+		else if (badge == null) display.remove(p.getUniqueId());
 		else display.put(p.getUniqueId(), EventCurrency.text("〔" + badge.label + "〕", GOLD));
 	}
 
@@ -158,6 +171,21 @@ final class FestivalTitles implements Listener {
 		open(p);
 	}
 
+	private void gallery(Player p,int start) {
+		var page=new FestivalPage(p,tokens.settings,false,"荣誉称号 · 永久收藏");
+		var items=honors(p);
+		for(int i=start;i<Math.min(start+36,items.size());i++){
+			var k=items.get(i);
+			page.button(9+i-start,Material.GOLD_INGOT,GOLD,p.getPersistentDataContainer().get(k,STRING),()->{
+				if(!p.getPersistentDataContainer().has(k,STRING))return;
+				p.getPersistentDataContainer().set(EQUIPPED,STRING,k.getKey());p.saveData();refresh(p);open(p);
+			},"点击佩戴 · "+k.getKey().substring(12).toUpperCase(Locale.ROOT));
+		}
+		if(start>0)page.button(47,Material.ARROW,AQUA,"上一页",()->gallery(p,start-36));
+		if(items.size()>start+36)page.button(51,Material.ARROW,AQUA,"下一页",()->gallery(p,start+36));
+		page.show(()->open(p));
+	}
+
 	void open(Player p) {
 		sync(p);
 		var current = selected(p);
@@ -172,6 +200,7 @@ final class FestivalTitles implements Listener {
 				owned ? "解锁 " + FestivalSettings.time(data.get(badge.field("at"), LONG)) : "条件达成后自动收藏",
 				owned ? data.getOrDefault(badge.field("source"), STRING, "岁华灯市") : "管理发币、样品和预演不计入");
 		}
+		if(!honors(p).isEmpty())page.button(40,Material.NETHER_STAR,GOLD,"年度荣誉 · "+honors(p).size(),()->gallery(p,0));
 		page.button(49, Material.SHEARS, AQUA, "卸下称号", () -> wear(p, null), "保留所有收藏");
 		page.show(() -> FestivalSpots.run(p, Bukkit.getPluginManager().isPluginEnabled("server-menu") ? "menu" : "newyear"));
 	}

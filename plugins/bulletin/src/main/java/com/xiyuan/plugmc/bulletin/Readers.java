@@ -96,6 +96,9 @@ final class Readers {
 		if (key.equals("start") || key.equals("meet"))
 			message = message.append(Component.text(" [组局]", GREEN)
 				.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/arcade")));
+		if ((key.equals("return") || key.equals("finish")) && org.bukkit.Bukkit.getPluginManager().isPluginEnabled("ceremony"))
+			message = message.append(Component.text(" [典礼会场]", GREEN)
+				.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/ceremony guest")));
 		p.sendMessage(message.append(Component.text(" [安全回城]", AQUA)
 			.clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/arcade hub"))));
 	}

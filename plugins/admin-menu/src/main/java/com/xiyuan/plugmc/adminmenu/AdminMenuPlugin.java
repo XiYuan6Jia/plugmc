@@ -103,6 +103,11 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 		}
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
 			page.button(40, FISHING_ROD, GOLD, "锦鲤活动管理", () -> run(p, "newyear koi admin"), "概率、保底、赐福、编号、放生与统计");
+		if (p.hasPermission("ceremony.admin") && Bukkit.getPluginManager().isPluginEnabled("ceremony")) {
+			page.button(3, WRITABLE_BOOK, GOLD, "活动与典礼管理", () -> run(p, "ceremony"), "主持手册 · 流程 · 颁奖 · 音乐与舞台");
+			page.button(5, ENDER_PEARL, AQUA, "集体传送管理", () -> run(p, "ceremony gather"), "常驻 · 组队、集合与返程");
+			page.button(31, GOLD_BLOCK, GOLD, "年度荣誉盛典验收", () -> run(p, "ceremony review"), "独立记录 · 支持彩排");
+		}
 		page.button(28, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
 			page.button(22, GOLD_NUGGET, GOLD, "活动商店与通宝管理", () -> run(p, "newyear admin"), "发放、流水、限购、销量、样品及自检");

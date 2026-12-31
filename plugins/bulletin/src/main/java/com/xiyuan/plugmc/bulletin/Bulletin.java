@@ -161,6 +161,14 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			sender.sendMessage("没有公告管理权限。");
 			return true;
 		}
+		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && args[1].equals("ceremony")) {
+			try {
+				board.reload();
+				GameNight.honors(board, template("party.yml"), template("honors.yml"));
+				sender.sendMessage("荣誉盛典与游戏局集合时间已核对");
+			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }
+			return true;
+		}
 		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && args[1].equals("tour")) {
 			try {
 				board.reload();

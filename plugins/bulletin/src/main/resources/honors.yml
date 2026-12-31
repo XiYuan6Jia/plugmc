@@ -1,0 +1,63 @@
+routes:
+  ceremony: [ceremony, ceremony guest, 年度盛典]
+  venue: [ceremony, ceremony join, 入队并前往会场]
+  ballot: [ceremony, ceremony vote, 匿名投票]
+  honors: [ceremony, ceremony hall, 荣誉殿堂]
+  honor-claim: [ceremony, ceremony claim, 领取奖品]
+posts:
+  honors-2026:
+    type: event
+    title: '今夜有你 · 2026 年度荣誉盛典'
+    summary: '22:45 收好这一局，22:50 来岁华城东南花桥外集合。'
+    intro: '这份存档里有多少矿道、田地和小店？今晚一起逛逛朋友的作品，把掌声送给一起玩过这一年的人。'
+    location: '岁华城东南花桥外 · 53 / 65 / 103'
+    icon: GOLD_BLOCK
+    state: live
+    priority: 110
+    pin: true
+    revision: 1
+    start: '2026-12-31 12:00'
+    end: '2026-12-31 23:50'
+    rules: '北京时间。22:55 开场，23:00 数据奖，23:05 巡游，23:15 生电和竞速，23:18 回场投票，23:20 建筑大师，23:25 合影。以现场主持为准。23:30 锦鲤赐福，23:45 许愿集合，23:50 正式倒计时，零点烟花。'
+    reward: '获奖者可领取编号奖杯、永久称号。背包满或离线可稍后补领。'
+    guides:
+      venue:
+        title: '红毯入场与建筑巡游'
+        icon: RED_CARPET
+        status: 正在开放
+        route: venue
+        intro: '先完成小游戏并恢复角色，云工坊玩家请先退出工坊。'
+        steps: '点击入队并前往会场。|听主持人安排，队伍一起参观主世界建筑。|掉队请联系主持人。离队后可点返回出发地。'
+        limit: '自愿入队，随时可退出。'
+        reward: '参观朋友的建筑，合影留念。'
+        after: '可从盛典入口回到原位置。'
+      ballot:
+        title: '建筑大师 · 匿名投票'
+        icon: PAPER
+        status: 正在开放
+        route: ballot
+        intro: '约 23:18 开票，先点入队。'
+        steps: '等主持人通知，打开投票页。|选择自己以外的一位建造者，也能弃权。|截止前可改选，现场不显示票数。'
+        limit: '每轮保留一票。'
+        reward: '一起选出年度建筑大师。'
+        after: '成绩由主持人揭晓。'
+      honors:
+        title: '奖杯与永久称号'
+        icon: NETHER_STAR
+        status: 正在开放
+        route: ceremony
+        intro: '荣誉殿堂按届保留正式获奖记录。'
+        steps: '打开盛典，选择领取荣誉。|腾出背包空位后补领。|永久称号页面选择年度荣誉，点击佩戴。'
+        limit: '每项荣誉每人一份。'
+        reward: '纪念奖品与对应称号。'
+        after: '物品和称号永久保留。'
+  honors-launch:
+    type: update
+    title: '东南花桥外，今晚相聚'
+    summary: '今晚 22:45 游戏收尾，22:50 红毯入场，游艺楼的回城提醒已提前。'
+    state: live
+    revision: 1
+    links: [ceremony, honors, honor-claim]
+    sections:
+      活动更新: '主菜单 → 当前活动 → 今夜有你。听完年终回顾，一起参观朋友们建的房子，投出自己的一票。'
+      新增功能: '荣誉殿堂开放。收到奖杯后，去永久称号的年度荣誉页佩戴。满包或离线可以回来补领。'

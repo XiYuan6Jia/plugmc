@@ -9,6 +9,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GameNightTest {
 	@TempDir Path dir;
+	@Test void honorsScheduleReplacesOnlyEarlierGameReminders() throws Exception {
+		Path root = Path.of("src/main/resources");
+		Board b = new Board(Files.copy(root.resolve("board.yml"),dir.resolve("honors.yml")));
+		var party = YamlConfiguration.loadConfiguration(root.resolve("party.yml").toFile());
+		var notice = YamlConfiguration.loadConfiguration(root.resolve("honors.yml").toFile());
+		GameNight.release(b,party);
+		b.change(y -> y.set(GameNight.ROOT+"schedule.return",List.of("2026-12-31 23:00","旧提示")));
+		GameNight.honors(b,party,notice);
+		GameNight.honors(b,party,notice);
+		b.reload();
+		var p = b.post(GameNight.ID,false);
+		assertTrue(GameNight.plan(p.c()).contains("22:50"));
+		assertFalse(GameNight.plan(p.c()).contains("23:00"));
+		assertTrue(GameNight.plan(p.c()).contains("23:50"));
+		assertEquals(3,b.post("honors-2026",false).guides().size());
+	}
 	@Test void tourReleaseIsAtomicAndIdempotent() throws Exception {
 		Path root = Path.of("src/main/resources");
 		Board b = new Board(Files.copy(root.resolve("board.yml"),dir.resolve("tour.yml")));

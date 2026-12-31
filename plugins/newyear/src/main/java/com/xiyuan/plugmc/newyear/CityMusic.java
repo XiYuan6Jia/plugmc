@@ -35,6 +35,7 @@ final class CityMusic implements Listener {
 		boolean offered, ready, finale, requested;
 		int joined = Bukkit.getCurrentTick();
 		Track current, queued;
+		String ceremony;
 		int next;
 		long due;
 	}
@@ -59,7 +60,7 @@ final class CityMusic implements Listener {
 		return player.getWorld().getName().equals("hub");
 	}
 
-	private boolean muted(Player player) {
+	boolean muted(Player player) {
 		return player.getPersistentDataContainer().has(mute, PersistentDataType.BYTE);
 	}
 
@@ -82,6 +83,10 @@ final class CityMusic implements Listener {
 	}
 
 	private void stop(Player p, ListenerState state) {
+		if(state.ceremony!=null){
+			p.stopSound("newyear:honors_"+state.ceremony,SoundCategory.RECORDS);
+			state.ceremony=null;
+		}
 		if (state.current != null) p.stopSound(state.current.sound(), SoundCategory.RECORDS);
 		state.current = null;
 		state.queued = null;
@@ -98,6 +103,26 @@ final class CityMusic implements Listener {
 		state.next = (pack.tracks.indexOf(track) + 1) % pack.tracks.size();
 	}
 
+	boolean ceremony(Player p,String id,float volume,boolean effect){
+		var s=state(p);
+		if(!CityMusicPack.HONORS.contains(id))return false;
+		if(!s.ready){
+			if(!s.offered&&Bukkit.getCurrentTick()-s.joined>=120){
+				s.offered=true;pack.offer(p);
+				p.sendMessage(Component.text("典礼配乐需要可选音乐包",GOLD).append(link("选曲与静音","newyear music")));
+			}
+			return false;
+		}
+		if(!effect){stop(p,s);s.ceremony=id;}
+		p.playSound(p,"newyear:honors_"+id,SoundCategory.RECORDS,Math.clamp(volume,0f,1f),1);
+		return true;
+	}
+
+	void release(Player p){
+		var s=listeners.get(p.getUniqueId());
+		if(s!=null&&s.ceremony!=null)stop(p,s);
+	}
+
 	void tick() {
 		var hub = Bukkit.getWorld("hub");
 		if (hub == null) return;
@@ -109,6 +134,10 @@ final class CityMusic implements Listener {
 		if (!inHub(p) || muted(p)) return;
 		var s = state(p);
 		var phase = phase(now);
+		if(s.ceremony!=null){
+			if(plugin.ceremonyWindow())return;
+			stop(p,s);
+		}
 		if (phase == Phase.BELLS) {
 			stop(p, s);
 			return;
@@ -209,6 +238,7 @@ final class CityMusic implements Listener {
 			p.getPersistentDataContainer().set(mute, PersistentDataType.BYTE, (byte) 1);
 			stop(p, s);
 			s.finale = false;
+			for(String fx:CityMusicPack.HONORS)p.stopSound("newyear:honors_"+fx,SoundCategory.RECORDS);
 		} else if (action.equals("play") || action.equals("on") || action.equals("pack")) {
 			if (!inHub(p)) {
 				p.sendMessage(Component.text("请到主城大厅听歌。", GOLD).append(link("前往主城", "hub")));

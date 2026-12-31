@@ -28,6 +28,28 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	private Gala gala;
 	private Midnight midnight;
 	private FestivalTitles titles;
+
+	/** 由典礼发奖事务与玩家背包一起落盘。 */
+	public void grantHonor(Player p,String serial,String title){
+		if(titles==null)throw new IllegalStateException("称号服务暂不可用");
+		p.getPersistentDataContainer().set(EventCurrency.key("honor_badge_"+serial.toLowerCase(java.util.Locale.ROOT)),
+			org.bukkit.persistence.PersistentDataType.STRING,title);
+	}
+
+	public boolean ceremonyWindow(){
+		long now=FestivalClock.now();
+		return now<FestivalClock.MIDNIGHT-FestivalClock.COUNTDOWN-5000 || now>=FestivalClock.MIDNIGHT+FestivalClock.END;
+	}
+	public boolean ceremonyAudible(Player p){
+		return music!=null && ceremonyWindow() && !music.muted(p);
+	}
+	public boolean ceremonyAudio(Player p,String id,float volume,boolean effect){
+		return ceremonyAudible(p)&&music.ceremony(p,id,volume,effect);
+	}
+	public void releaseCeremony(Player p){
+		if(music!=null)music.release(p);
+	}
+
 	private CityMusic music;
 	private FestivalShop shop;
 	private FestivalSpots spots;
@@ -134,6 +156,8 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			.append(link("活动摊 · 纪念品", "newyear shop"))
 			.append(Component.newline()).append(link("我的年报", "newyear report"))
 			.append(link("年终特刊", "newyear special")).append(link("阿福致辞", "newyear greeting")));
+		if (Bukkit.getPluginManager().isPluginEnabled("ceremony"))
+			player.sendMessage(link("年度盛典 · 入场投票", "ceremony guest").append(link("荣誉殿堂", "ceremony hall")));
 	}
 
 	private void greet(Player player) {

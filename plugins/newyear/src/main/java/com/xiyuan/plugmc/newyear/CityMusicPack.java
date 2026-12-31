@@ -27,6 +27,7 @@ final class CityMusicPack {
 		}
 	}
 
+	static final List<String> HONORS=List.of("intro","quiet","play","wait","gold","cheer","drum","clap");
 	final List<Track> tracks;
 	private final String url;
 	private final byte[] hash;
@@ -79,7 +80,9 @@ final class CityMusicPack {
 			write(zip, "pack.mcmeta", """
 				{"pack":{"description":"岁华城 · 跨年乐单","min_format":[97,0],"max_format":[97,99]}}
 				""".getBytes(StandardCharsets.UTF_8));
-			for (Track track : tracks) {
+			var bundled=new ArrayList<>(tracks);
+			for(String name:HONORS)bundled.add(new Track("honors_"+name,name,0,0));
+			for (Track track : bundled) {
 				String id = track.id();
 				String name = "music/" + id + ".ogg";
 				var path = plugin.getDataFolder().toPath().resolve(name);
