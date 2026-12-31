@@ -116,6 +116,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			.append(link("新年抽签", "newyear fortune"))
 			.append(link("零点红包安排", "newyear midnight"))
 			.append(link("我的称号", "newyear titles"))
+			.append(link("合影打卡", "newyear photo"))
 			.append(link("猜灯谜", "newyear riddle"))
 			.append(link("主城音乐", "newyear music"))
 			.append(link("活动摊 · 纪念品", "newyear shop"))
@@ -217,7 +218,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 					if (tokens != null) midnight.open(p, tokens);
 					else p.sendMessage("红包结算暂不可用。");
 				}
-				case "fortune", "riddle" -> {
+				case "photo", "fortune", "riddle" -> {
 					if (spots != null) spots.travel(p, action);
 					else p.sendMessage("灯市暂不可用。");
 				}

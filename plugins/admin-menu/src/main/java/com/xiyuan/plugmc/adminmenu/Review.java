@@ -50,7 +50,8 @@ enum Review {
 	RIDDLE(LANTERN, "入口与三处谜灯", "右键灯笼，答错换题，核对通宝、每日上限与兑换", "newyear riddle"),
 	FORTUNE(BAMBOO, "新年抽签", "到茶楼抽签，重开回看，领取一张签纸", "newyear fortune"),
 	MIDNIGHT(RED_BUNDLE, "零点红包安排", "核对时间和守岁记录，元旦后手动领取，预演不发", "newyear midnight"),
-	TITLES(NAME_TAG, "我的称号", "核对补认、单选佩戴、公开聊天展示和卸下", "newyear titles");
+	TITLES(NAME_TAG, "我的称号", "核对补认、单选佩戴、公开聊天展示和卸下", "newyear titles"),
+	PHOTO(PAINTING, "合影打卡", "现场自愿倒数三秒，离场取消，重拍不重复领", "newyear photo");
 
 	final Material icon;
 	final String title, hint, command;

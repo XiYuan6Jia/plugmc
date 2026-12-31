@@ -19,6 +19,7 @@ final class FestivalSpots implements Listener {
 	record Spot(String game, String title, double x, double z) {
 		Location at(World world, double y) { return new Location(world, x, y, z); }
 		boolean near(Player p) {
+			if (game.equals("photo")) return FestivalPhoto.near(p.getLocation());
 			return p.getWorld().getName().equals("hub") && p.getLocation().distanceSquared(at(p.getWorld(), 65)) <= 20.25;
 		}
 	}
@@ -27,17 +28,20 @@ final class FestivalSpots implements Listener {
 		new Spot("riddle", "入口谜灯", -16.5, 6.5),
 		new Spot("riddle", "西市谜灯", -44.5, 6.5),
 		new Spot("riddle", "桥头谜灯", -49.5, 44.35),
-		new Spot("fortune", "梅影签筒", 55.5, 16.5)
+		new Spot("fortune", "梅影签筒", 55.5, 16.5),
+		new Spot("photo", "岁华城 2027", 9.5, 30.5)
 	);
 	private final Map<Spot,List<Entity>> groups = new LinkedHashMap<>();
 	private final FestivalTokens tokens;
 	private final Riddles riddles;
 	private final Fortunes fortunes;
+	private final FestivalPhoto photo;
 
 	FestivalSpots(NewYearPlugin plugin, FestivalTokens tokens) {
 		this.tokens = tokens;
 		riddles = new Riddles(tokens, this);
 		fortunes = new Fortunes(tokens, this);
+		photo = new FestivalPhoto(plugin, tokens);
 		Bukkit.getPluginManager().registerEvents(this, plugin);
 		Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 10, 40);
 	}
@@ -76,6 +80,7 @@ final class FestivalSpots implements Listener {
 		switch (spot.game) {
 			case "riddle" -> riddles.open(p);
 			case "fortune" -> fortunes.open(p);
+			case "photo" -> photo.open(p);
 		}
 	}
 
@@ -128,6 +133,21 @@ final class FestivalSpots implements Listener {
 	}
 
 	private static void decorate(Spot s, World w, List<Entity> list) {
+		if (s.game.equals("photo")) {
+			for (int i = 0; i < 4; i++) {
+				double x = 3.75 + 1.25 * i;
+				block(list, new Location(w, x, 65.01, 27.5), GOLD_BLOCK, .92f, .04f, .92f);
+				block(list, new Location(w, x, 65.05, 27.5), RED_CONCRETE, .72f, .02f, .72f);
+			}
+			block(list, s.at(w, 65), DARK_OAK_PLANKS, .15f, 1.33f, .15f);
+			block(list, s.at(w, 66.25), POLISHED_BLACKSTONE, .95f, .63f, .54f);
+			block(list, s.at(w, 66.32).add(0,0,.30), GOLD_BLOCK, .44f, .44f, .16f);
+			block(list, s.at(w, 66.38).add(0,0,.40), PRISMARINE, .32f, .32f, .10f);
+			block(list, s.at(w, 66.88).add(.27,0,0), RED_CONCRETE, .20f, .16f, .25f);
+			label(list, s.at(w, 67.4), "岁华城 2027 · 右键相机");
+			label(list, s.at(w, 67.08), "镜头朝北 ↑  站位朝南");
+			return;
+		}
 		if (s.game.equals("fortune")) {
 			block(list, s.at(w, 65), DARK_OAK_PLANKS, .72f, .8f, .72f);
 			block(list, s.at(w, 65.8), GOLD_BLOCK, .86f, .08f, .86f);

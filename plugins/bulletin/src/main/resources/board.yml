@@ -4,6 +4,7 @@ before-minutes: 60
 ending-minutes: 120
 # 仅运行此表登记的玩家命令。每行是 [插件名, 命令, 按钮标题]。
 routes:
+  photo: ["newyear","newyear photo","前往合影区"]
   titles: ["newyear","newyear titles","查看称号收藏"]
   midnight: ["newyear","newyear midnight","查看安排与领取状态"]
   fortune: ["newyear","newyear fortune","前往茶楼或回看"]
@@ -39,7 +40,7 @@ posts:
     start: '2026-12-31 00:00'
     end: '2027-01-02 00:00'
     use-festival-time: true
-    revision: 5
+    revision: 6
     pin: true
     priority: 100
     guides:
@@ -191,7 +192,13 @@ posts:
         title: '跨年合影区'
         icon: PAINTING
         intro: '在灯市布景前打卡，留下一张跨年合影。'
-        status: '即将开放'
+        status: '正在开放'
+        location: '岁华城广场南侧 · 右键金边镜头'
+        steps: '点击前往，右键相机选择三秒倒数。|站金边红垫朝南，单人可用 F5 切正面。摄影者站 5 65 33 朝北仰望。|倒数消失后按 F1 隐藏界面，按 F2 自行截图。|每人独立打卡，离开合影区取消。背包满时可整理后重拍。'
+        reward: '{photo_reward}'
+        limit: '可多次拍摄，每人全期只领一次。'
+        after: '通宝保留。截图只保存在自己的客户端。'
+        route: photo
       midnight:
         title: '零点红包'
         icon: RED_BUNDLE
@@ -271,3 +278,13 @@ posts:
     sections:
       活动更新: |-
         满足条件后自动收藏，已有成绩会补认。点已解锁的称号单选佩戴，发言时其他人能看到。点剪刀卸下，保留收藏。
+  winter-photo:
+    title: '灯下留一张合影'
+    type: update
+    summary: '在广场南侧找到金边相机，一个人或和朋友一起拍。照片由你自己保存。'
+    state: live
+    revision: 1
+    links: [photo, shop]
+    sections:
+      活动更新: |-
+        点击前往，右键相机选择三秒倒数。站金边红垫朝南，单人可用 F5 切正面。摄影者站 5 65 33 朝北仰望。倒数消失后按 F1 隐藏界面，按 F2 自行截图。每人独立打卡，离开合影区取消。背包满时可整理后重拍。
