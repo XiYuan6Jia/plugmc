@@ -59,6 +59,7 @@ final class Midnight implements Listener {
 		if (ledger.needsSave() && now >= retry) {
 			try {
 				ledger.save();
+				Bukkit.getScheduler().runTask(plugin, plugin::syncWatchTitles);
 				plugin.getLogger().info(ledger.status());
 			} catch (IOException ex) {
 				retry = now + 5000;

@@ -2,7 +2,7 @@ plugins {
 	java
 }
 
-version = "1.5.2"
+version = "1.5.3"
 
 dependencies {
 	val paperApiVersion = providers.gradleProperty("paper_api_version").get()

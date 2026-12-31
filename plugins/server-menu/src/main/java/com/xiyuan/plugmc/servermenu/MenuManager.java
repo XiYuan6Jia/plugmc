@@ -633,6 +633,12 @@ public final class MenuManager {
 		}
 		if (Bukkit.getPluginManager().isPluginEnabled("newyear")) {
 			visible = new LinkedHashMap<>(visible);
+			for (int slot = size - 2; slot >= 0; slot--) {
+				if (visible.containsKey(slot)) continue;
+				visible.put(slot, new MenuButton(Material.NAME_TAG, "&6我的称号",
+					List.of("&7永久收藏 · 选择聊天称号或卸下", "&e点击查看"), "player_command", "newyear titles", ""));
+				break;
+			}
 			for (int slot = size - 1; slot >= 0; slot--) {
 				if (visible.containsKey(slot)) continue;
 				visible.put(slot, new MenuButton(Material.LANTERN, "&6新年活动 · 活动商店",

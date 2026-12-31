@@ -55,6 +55,7 @@ public final class FestivalInfo {
 			+ " / " + SHOPS.size() + " 家 · 已兑换 " + items.stream().filter(g -> owned.contains(g.id())).count() + " / " + items.size() + " 款藏品";
 		String wallet = "背包 " + tokens.balance(p) + " 枚 · 参与礼已领 " + received + " 次 · "
 			+ (visit.period() == Period.DAILY ? "今日" : "本期") + "逛店礼 " + gifts + (visit.period() == Period.UNLIMITED ? " 次" : " / " + (visit.limit() * SHOPS.size()));
+		values.put("titles", FestivalTitles.progress(p));
 		values.put("midnight", Midnight.state(Midnight.claimed(history), cfg, FestivalClock.now()));
 		values.put("midnight_reward", cfg.rewards().get("midnight").amount() + " 枚岁华通宝，不含金币。");
 		values.put("midnight_limit", FestivalSettings.time(Math.max(cfg.start(), FestivalClock.MIDNIGHT)) + " 起，"

@@ -127,7 +127,7 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 		page.button(4, BOOK, GOLD, items.isEmpty() ? "暂无" + filter.label + "项目" : "我的验收记录", null,
 			"点击项目进入详情，实际体验后再确认", "保留原项目编号，可随时撤销结论");
 		if (start > 0) page.button(46, PAPER, YELLOW, "上一页", () -> checklist(p, filter, start - 28));
-		if (start + 28 < items.size()) page.button(52, GOLD_NUGGET, YELLOW, filter == null ? "下一页 · 活动商店" : "下一页",
+		if (start + 28 < items.size()) page.button(52, GOLD_NUGGET, YELLOW, filter == null ? "下一页 · 商店与玩法" : "下一页",
 			() -> checklist(p, filter, start + 28));
 		for (int index = start; index < Math.min(start + 28, items.size()); index++) {
 			Review item = items.get(index);

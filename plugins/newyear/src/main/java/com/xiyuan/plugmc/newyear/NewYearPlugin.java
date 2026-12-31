@@ -27,6 +27,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 	private MarketInstallation market;
 	private Gala gala;
 	private Midnight midnight;
+	private FestivalTitles titles;
 	private CityMusic music;
 	private FestivalShop shop;
 	private FestivalSpots spots;
@@ -53,6 +54,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			Bukkit.getPluginManager().registerEvents(tokens, this);
 			Bukkit.getServicesManager().register(EventTokenService.class, tokens, this, org.bukkit.plugin.ServicePriority.Normal);
 			spots = new FestivalSpots(this, tokens);
+			titles = new FestivalTitles(this, tokens, midnight);
 			getLogger().info(shop.status());
 		} catch (Exception ex) {
 			getLogger().log(Level.SEVERE, "活动摊停用，请检查 festival.yml 和流水文件", ex);
@@ -86,6 +88,10 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		if (archive != null) archive.checkpoint();
 	}
 
+	void syncWatchTitles() {
+		if (titles != null) Bukkit.getOnlinePlayers().forEach(titles::sync);
+	}
+
 	private void tickArchive() {
 		long now = FestivalClock.now();
 		archive.tick(now);
@@ -109,6 +115,7 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			.append(link("烟花预演／回放", "newyear preview"))
 			.append(link("新年抽签", "newyear fortune"))
 			.append(link("零点红包安排", "newyear midnight"))
+			.append(link("我的称号", "newyear titles"))
 			.append(link("猜灯谜", "newyear riddle"))
 			.append(link("主城音乐", "newyear music"))
 			.append(link("活动摊 · 纪念品", "newyear shop"))
@@ -202,6 +209,10 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			}
 		} else if (sender instanceof Player p) {
 			switch (action) {
+				case "titles" -> {
+					if (titles != null) titles.open(p);
+					else p.sendMessage("称号收藏暂不可用。");
+				}
 				case "midnight" -> {
 					if (tokens != null) midnight.open(p, tokens);
 					else p.sendMessage("红包结算暂不可用。");

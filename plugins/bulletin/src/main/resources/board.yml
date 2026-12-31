@@ -4,6 +4,7 @@ before-minutes: 60
 ending-minutes: 120
 # 仅运行此表登记的玩家命令。每行是 [插件名, 命令, 按钮标题]。
 routes:
+  titles: ["newyear","newyear titles","查看称号收藏"]
   midnight: ["newyear","newyear midnight","查看安排与领取状态"]
   fortune: ["newyear","newyear fortune","前往茶楼或回看"]
   riddle: ["newyear","newyear riddle","前往入口谜灯"]
@@ -38,7 +39,7 @@ posts:
     start: '2026-12-31 00:00'
     end: '2027-01-02 00:00'
     use-festival-time: true
-    revision: 4
+    revision: 5
     pin: true
     priority: 100
     guides:
@@ -179,7 +180,13 @@ posts:
         title: '永久称号收藏'
         icon: NAME_TAG
         intro: '收集纪念称号，选择佩戴或卸下。'
-        status: '即将开放'
+        status: '正在开放'
+        location: '服务器主菜单 → 我的称号'
+        steps: '满足条件后自动收藏，已有成绩会补认。|点已解锁的称号单选佩戴，发言时其他人能看到。|点剪刀卸下，保留收藏。'
+        reward: '灯市常客 · 逛遍四店。灯谜才子 · 一天答对十道不同题。守岁人 · 正式元旦零点在线。'
+        limit: '不限佩戴次数。预演、测试币和补领红包不能替代守岁。'
+        after: '永久收藏，从服务器主菜单随时打开。'
+        route: titles
       photo:
         title: '跨年合影区'
         icon: PAINTING
@@ -254,3 +261,13 @@ posts:
     sections:
       活动更新: |-
         现在可查看时间，按钮在北京时间元旦零点自动开放。点领取把通宝放入背包。没赶上零点，元旦当天仍可回来补领。背包满请整理后再领。正式跨点在线另记守岁，预演和补领不算。
+  winter-titles:
+    title: '把灯市的回忆戴在名字旁'
+    type: update
+    summary: '逛过四店、一天猜中十题或正式零点在线，都有专属称号。'
+    state: live
+    revision: 1
+    links: [titles, shop]
+    sections:
+      活动更新: |-
+        满足条件后自动收藏，已有成绩会补认。点已解锁的称号单选佩戴，发言时其他人能看到。点剪刀卸下，保留收藏。
