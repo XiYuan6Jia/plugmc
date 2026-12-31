@@ -27,6 +27,14 @@ class Panel {
 	Desk desk(){return new Desk(app,p,s);}
 	void home(){if(s==app.db.gathering){p.performCommand(admin(p)?"admin-menu":"ceremony guest");return;}if(admin(p))desk().home();else desk().guest();}
 	void log(String action){app.log(s,p.getName(),action);}
+	void success(String result){
+		p.sendMessage(Component.text("✓ "+result,GREEN));
+		if(s!=app.db.gathering&&admin(p))app.currentDesk(p).bar();
+	}
+	void cancelled(){
+		p.sendMessage(Component.text("↩ 已取消本次操作",YELLOW));
+		if(s!=app.db.gathering&&admin(p))app.currentDesk(p).bar();
+	}
 	void editable(){require(!s.closed(),"本场已结束");}
 	void control(){
 		require(admin(p)&&s.host.equals(id(p)),"仅本场主持人可操作");
@@ -56,7 +64,13 @@ class Panel {
 		final Map<Integer,Runnable> buttons=new HashMap<>();
 		final boolean staff;
 		long rev;
-		boolean used;
+		boolean used,confirmation;
+		void dismiss(){
+			if(confirmation&&!used){
+				used=true;
+				cancelled();
+			}
+		}
 		Page(String name){this(name,true);}
 		Page(String name,boolean staff){
 			this.staff=staff;
@@ -76,7 +90,7 @@ class Panel {
 		}
 		void show(Runnable back){
 			if(back!=null)b(45,ARROW,"返回",back);
-			b(53,BARRIER,"关闭",p::closeInventory);
+			b(53,BARRIER,"关闭",confirmation?Panel.this::cancelled:p::closeInventory);
 			rev=s.revision;app.edits.remove(p.getUniqueId());p.openInventory(inv);
 		}
 		void click(Player who,int i){
@@ -87,7 +101,11 @@ class Panel {
 				if(p.getOpenInventory().getTopInventory().getHolder()!=this)return;
 				p.closeInventory();
 				require(!staff||admin(p),"需要典礼管理权限");
-				require(current()&&(!staff||rev==s.revision),"场次或流程已变更，请重新打开");
+				if(!current()||staff&&rev!=s.revision){
+					if(staff&&s!=app.db.gathering)app.currentDesk(p).stale();
+					else p.sendMessage(Component.text("页面已过期，请重新打开",YELLOW).append(link("重新打开","")));
+					return;
+				}
 				action.run();
 			}));
 		}
@@ -96,7 +114,10 @@ class Panel {
 		var v=new Page("确认 · "+title);
 		v.b(13,PAPER,title,null,detail);
 		v.b(20,LIME_CONCRETE,"确认执行",yes,detail);
-		v.b(24,RED_CONCRETE,"取消",back);v.show(back);
+		Runnable cancel=()->{cancelled();back.run();};
+		v.confirmation=true;
+		v.b(24,RED_CONCRETE,"取消",cancel);v.show(cancel);
+		p.sendMessage(Component.text("⌛ 等待确认 · "+title+"，尚未执行",YELLOW));
 	}
 	void ask(String question,Consumer<String> next){
 		long rev=s.revision;

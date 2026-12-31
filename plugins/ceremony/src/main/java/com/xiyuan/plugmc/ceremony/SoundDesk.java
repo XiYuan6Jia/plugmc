@@ -53,7 +53,7 @@ final class SoundDesk {
 		v.b(37,REDSTONE,"音乐 "+o.volume*10+"%",()->{o.volume=(o.volume+1)%11;retune(d);menu(d);});
 		v.b(38,GLOWSTONE_DUST,"音效 "+o.fx*10+"%",()->{o.fx=(o.fx+1)%11;menu(d);});
 		v.b(39,GOAT_HORN,o.duck?"恢复音量":"讲话压低至三成",()->{o.duck=!o.duck;retune(d);menu(d);},"原版需从头播放才可更改音量");
-		v.b(41,BARRIER,"停止并恢复日常音乐",()->{audience(d).forEach(this::end);menu(d);});
+		v.b(41,BARRIER,"停止并恢复日常音乐",()->{stopAudience(d);menu(d);});
 		v.b(42,PAPER,"个人静音与资源包",()->d.p.performCommand("newyear music"));
 		v.show(d::home);
 	}
@@ -74,10 +74,22 @@ final class SoundDesk {
 			var o=opts(d.p);
 			int count=0;
 			for(var who:audience(d))if(begin(who,"quiet",true,o.volume*3,d.s,o.scope))count++;
-			d.p.sendMessage("静夜 · 讲话音量 · "+count+" 人，下一章自动结束");
+			feedback(d,"静夜 · 讲话音量，下一章自动结束",count);
 			return;
 		}
-		int i=LABEL.indexOf(label);if(i<0)audience(d).forEach(this::end);else play(d,i);
+		if(label.equals("日常")||label.equals("让出音频")){stopAudience(d);return;}
+		int i=LABEL.indexOf(label);
+		require(i>=0,"没有找到配乐「"+label+"」，请在音乐控制台选择");
+		play(d,i);
+	}
+	void stopAudience(Panel d){
+		var listeners=audience(d);
+		listeners.forEach(this::end);
+		d.success("配乐已停止 · 当前范围 "+listeners.size()+" 人");
+	}
+	void feedback(Panel d,String label,int count){
+		require(count>0,"未播放「"+label+"」 · 请检查听众范围、个人静音和资源包");
+		d.success("已播放「"+label+"」音乐 · "+count+" 人");
 	}
 	void retune(Panel d){
 		for(Player who:audience(d)){
@@ -90,7 +102,7 @@ final class SoundDesk {
 		require(app.festival.ceremonyWindow(),"已让出音频");
 		var o=opts(d.p);int count=0;
 		for(Player who:audience(d))if(begin(who,CLIPS[index],o.loop,level(o),d.s,o.scope))count++;
-		d.p.sendMessage("发送至 "+count+" 人 · 跳过静音、未加载或已隔离玩家");
+		feedback(d,LABEL.get(index),count);
 	}
 	boolean begin(Player p,String id,boolean loop,int volume,Show show,int scope){
 		if(!app.festival.ceremonyAudio(p,id,volume/100f,false))return false;

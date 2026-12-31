@@ -70,6 +70,7 @@ final class Desk extends Panel {
 	void drill(){
 		confirm(test?"退出彩排":"进入个人彩排",test?"丢弃模拟流程。原始位置仍可返回。":"从当前稿件创建模拟场，不写正式奖项。传送和公开舞台仍可见。",()->{
 			app.sound.stop();app.stage.reset();
+			app.cues.leave(p.getUniqueId());
 			if(test)app.drills.remove(p.getUniqueId());
 			else{
 				Show d=s.rehearsal();d.host=id(p);d.team.add(id(p));d.arrived.add(id(p));
@@ -78,11 +79,12 @@ final class Desk extends Panel {
 				app.drills.put(p.getUniqueId(),d);
 			}
 			p.performCommand("ceremony");
+			success(test?"已退出彩排，回到正式场":"已进入个人彩排");
 		},this::home);
 	}
 	void events(){
 		var v=new Page("场次管理 · "+s.state);
-		if(!s.closed())v.b(11,PLAYER_HEAD,"接任主持 · "+app.name(s.host),()->confirm("接任主持人","关键操作将交给 "+p.getName(),()->{s.host=id(p);log("接任主持");controlPage();},this::events));
+		if(!s.closed())v.b(11,PLAYER_HEAD,"接任主持 · "+app.name(s.host),()->confirm("接任主持人","关键操作将交给 "+p.getName(),()->{if(!id(p).equals(s.host))app.cues.invalidate(s);s.host=id(p);log("接任主持");controlPage();success("已接任主持");},this::events));
 		v.b(13,BOOK,"保存本场",()->{log("手动保存");home();},"每次操作同时自动保存，彩排仅在内存");
 		if(!test&&!s.running()&&!s.poll.open){
 			v.b(15,WRITABLE_BOOK,"创建活动",()->ask("输入新编号和年份，例如 friends_27 2027",raw->{
@@ -96,8 +98,9 @@ final class Desk extends Panel {
 		v.b(31,CLOCK,"控制台",this::controlPage);v.show(this::home);
 	}
 	void switchTo(Show other){
+		if(s!=other)app.cues.invalidate(s);
 		app.sound.stop();app.stage.reset();app.db.current=other.id;
-		app.log(other,p.getName(),"恢复场次");p.performCommand("ceremony");
+		app.log(other,p.getName(),"恢复场次");p.performCommand("ceremony");success("当前场次 · "+other.id);
 	}
 	void controlPage(){
 		var v=new Page("现场 · "+s.state);
@@ -110,9 +113,9 @@ final class Desk extends Panel {
 				s.host=id(p);s.state=s.running()?"暂停":"进行中";
 				if(!s.running())app.sound.stop();
 				else for(String k:s.team)if(app.stage.ready&&Travel.near(player(k),app.stage.hall(),18))Finale.present(app,s,k);
-				log(act);controlPage();if(s.running())prompt();
+				log(act);controlPage();if(s.running())prompt();else success("典礼已暂停 · 配乐已停止");
 			},this::controlPage));
-			v.b(11,BOOK,"本节全文",()->read(s.index,0));
+			v.b(11,BOOK,"本节全文",this::readCurrent);
 			v.b(12,PAPER,"私发提词",this::prompt);
 			v.b(13,JUKEBOX,"音乐",()->go(6));v.b(14,FIREWORK_ROCKET,"舞台",()->go(7));
 			v.b(15,GOLD_INGOT,"本节奖项",()->{if(s.step().award.isEmpty())awards.all(false);else awards.one(s.prizes.get(s.step().award));});
@@ -125,45 +128,79 @@ final class Desk extends Panel {
 				require(id(p).equals(s.host),"仅主持可结束");
 				require(s.prizes.values().stream().noneMatch(q->q.revealed&&!q.confirmed),"请先发放并确认已揭晓的奖项");
 				if(s.poll.open)app.finishPoll(s);
-				app.sound.stop();app.stage.reset();s.state="已结束";log("结束");events();
+				app.sound.stop();app.stage.reset();s.state="已结束";app.cues.invalidate(s);log("结束");events();success("本场已结束");
 			},this::controlPage));
 		}
 		v.b(40,REDSTONE_BLOCK,"紧急停演 · 恢复日常音乐",()->{
-			app.sound.stop();app.stage.reset();if(s.running())s.state="暂停";log("停演");controlPage();
+			app.sound.stop();app.stage.reset();if(s.running())s.state="暂停";log("停演");controlPage();success("已停演 · 配乐已停止");
 		});v.show(this::home);
 	}
 	void advance(int i){
 		control();require(i>=0&&i<s.steps.size(),"已是最后一节");
+		if(i==s.index){success("当前已是最新流程 · "+stepName());return;}
+		int from=s.index;
 		confirm("切换环节",s.step().name+" → "+s.steps.get(i).name,()->{
 			control();
+			require(s.index==from,"环节已变更，请核对最新提词");
+			app.cues.invalidate(s);
 			if(Finale.special(s,s.prizes.get(s.step().award)))app.sound.releaseShow(s);
 			s.index=i;
 			if(Finale.special(s,s.prizes.get(s.step().award)))app.sound.finishPhrase(s);
-			if(s.step().music.equals("日常")||s.step().music.equals("让出音频"))app.sound.stop();log("切换到 "+s.step().name);prompt();
+			boolean silent=s.step().music.equals("日常")||s.step().music.equals("让出音频");
+			if(silent)app.sound.stop();
+			log("切换到 "+s.step().name);
+			p.sendMessage(Component.text("✓ 已切换至"+stepName()+(silent?" · 配乐已停止":""),GREEN));
+			prompt();
 		},this::controlPage);
 	}
-	String stamp(){return s.id+"_"+s.revision+"_"+s.index+"_"+test+"_";}
+	String stepName(){return "第 "+(s.index+1)+" 环节「"+s.step().name+"」";}
+	boolean hosting(){return admin(p)&&current()&&!s.closed()&&id(p).equals(s.host);}
+	void openControl(){
+		controlPage();
+		success("已打开典礼控制台 · "+stepName());
+	}
+	void stale(){
+		var message=Component.text("↻ 旧提示已失效，未执行 · "+(test?"彩排":"正式场")+" · "+stepName(),YELLOW);
+		p.sendMessage(message.append(hosting()?link("最新提词","prompt"):link("当前控制台","control")));
+		bar();
+	}
 	void prompt(){
-		require(s.host.equals(id(p)),"请先在场次页接任主持");
-		String key=stamp()+token();
-		app.cues.put(p.getUniqueId(),key);
-		String cmd="cue "+key+" ";
-		p.sendMessage(Component.text((test?"【彩排】":"")+"提词 · "+text(s.index),GOLD));
-		var line=link("全文",cmd+"read").append(link("配乐",cmd+"music"));
-		if(!s.step().award.isBlank()){
+		require(hosting(),"请先在当前场次接任主持");
+		p.sendMessage(Component.text((test?"【彩排】":"")+"提词 · "+stepName()+"\n"+text(s.index),GOLD));
+		bar();
+	}
+	void bar(){
+		if(!hosting())return;
+		String cmd="cue "+app.cues.key(p.getUniqueId(),s)+" ";
+		Component line=Component.text((test?"彩排":"现场")+" "+(s.index+1)+" · "+s.step().name,GOLD)
+			.append(link("全文",cmd+"read"));
+		if(s.running()){
+			line=line.append(link("配乐",cmd+"music"));
 			var prize=s.prizes.get(s.step().award);
-			line=line.append(prize.revealed?link("查看发放",cmd+"award"):link("揭晓",cmd+"show"));
+			if(prize!=null)line=line.append(prize.revealed?link("查看发放",cmd+"award"):link("揭晓",cmd+"show"));
+			if(s.index+1<s.steps.size())line=line.append(link("推进",cmd+"next"));
 		}
-		p.sendMessage(line.append(link("推进",cmd+"next")).append(link("控制台","")));
+		p.sendMessage(line.append(link("控制台",cmd+"control")));
 	}
 	void cueAction(String action){
-		require(s.host.equals(id(p)),"主持已变更");
+		require(hosting(),"主持已变更");
 		switch(action){
-			case "read"->read(s.index,0);
-			case "music"->{ control();app.sound.suggest(this,s.step().music);prompt(); }
-			case "award"->{control();awards.one(s.prizes.get(s.step().award));}
-			case "show"->awards.reveal(s.prizes.get(s.step().award));
+			case "read"->readCurrent();
+			case "control"->openControl();
+			case "music"->{control();app.sound.suggest(this,s.step().music);}
+			case "award","show"->{
+				control();
+				var q=s.prizes.get(s.step().award);
+				require(q!=null,"本环节没有奖项");
+				if(action.equals("show"))awards.reveal(q);
+				else{
+					require(q.revealed,"本节奖项尚未揭晓");
+					awards.one(q);
+					success("已打开发放记录 · "+q.title);
+				}
+			}
 			case "next"->advance(s.index+1);
+			default->stale();
 		}
 	}
 
@@ -201,7 +238,7 @@ final class Desk extends Panel {
 		meta.setTitle("司仪手册");meta.setAuthor(p.getName());
 		meta.displayName(Component.text((test?"TEST · ":"")+"✦ "+s.year+" 司仪手册 · "+p.getName(),GOLD));
 		meta.getPersistentDataContainer().set(BOOK_KEY,PersistentDataType.STRING,id(p));
-		meta.lore(List.of(Component.text("右键续读 · 潜行右键控制台",AQUA)));
+		meta.lore(List.of(Component.text("右键读当前稿 · 潜行右键进现场控制台",AQUA)));
 		List<Component> pages=new ArrayList<>();
 		for(int i=0;i<s.steps.size();i++){
 			var t=s.steps.get(i);
@@ -212,18 +249,24 @@ final class Desk extends Panel {
 	int lastPage(){
 		return p.getPersistentDataContainer().getOrDefault(new NamespacedKey(app,mark().getKey()+"_page"),PersistentDataType.INTEGER,0);
 	}
-	void read(int n,int page){
+	void readCurrent(){read(s.index,0,true);}
+	void read(int n,int page){read(n,page,false);}
+	void read(int n,int page,boolean live){
 		var t=s.steps.get(n);var parts=paginate(text(n));
 		int ix=Math.min(page,parts.size()-1);
-		p.getPersistentDataContainer().set(mark(),PersistentDataType.INTEGER,n);
-		p.getPersistentDataContainer().set(new NamespacedKey(app,mark().getKey()+"_page"),PersistentDataType.INTEGER,ix);
-		var v=new Page("手册 · "+(n+1)+" · "+t.name);
-		v.b(4,CLOCK,t.time+" · "+t.name,null,"只读翻页，不改变典礼进度");
+		if(!live){
+			p.getPersistentDataContainer().set(mark(),PersistentDataType.INTEGER,n);
+			p.getPersistentDataContainer().set(new NamespacedKey(app,mark().getKey()+"_page"),PersistentDataType.INTEGER,ix);
+		}
+		var v=new Page((live?"当前稿 · ":"翻阅 · ")+(n+1)+" · "+t.name);
+		v.b(4,CLOCK,"流程 · "+stepName(),this::readCurrent,"点击读当前稿 · 翻阅不推进流程");
+		v.b(6,PAPER,"阅读书签 · 第 "+(bookmark()+1)+" 章",()->read(bookmark(),lastPage()),
+			s.steps.get(bookmark()).name,"点击续读 · 与典礼进度分开保存");
 		v.b(13,BOOK,"第 "+(ix+1)+" / "+parts.size()+" 页 · 点击聊天阅读",()->{
-			p.sendMessage(text(n));p.sendMessage(link("继续阅读","book"));
+			p.sendMessage(text(n));p.sendMessage(link("继续阅读",live?"book":"bookmark"));bar();
 		},parts.get(ix));
-		if(ix>0)v.b(11,FEATHER,"上一页",()->read(n,ix-1));
-		if(ix+1<parts.size())v.b(15,FEATHER,"下一页",()->read(n,ix+1));
+		if(ix>0)v.b(11,FEATHER,"上一页",()->read(n,ix-1,live));
+		if(ix+1<parts.size())v.b(15,FEATHER,"下一页",()->read(n,ix+1,live));
 		if(n>0)v.b(19,ARROW,"上一节",()->read(n-1,0));
 		if(n+1<s.steps.size())v.b(25,SPECTRAL_ARROW,"下一节",()->read(n+1,0));
 		v.b(21,MAP,"目录",()->contents(false));
@@ -235,9 +278,11 @@ final class Desk extends Panel {
 				var it=inv.getItem(i);
 				if(it!=null&&id(p).equals(it.getPersistentDataContainer().get(BOOK_KEY,PersistentDataType.STRING))){slot=i;break;}
 			}
-			require(slot>=0,"背包已满");inv.setItem(slot,copy(true));p.sendMessage("右键读取最新稿件，潜行右键回控制台。");
+			require(slot>=0,"背包已满");inv.setItem(slot,copy(true));p.sendMessage("右键读当前环节，潜行右键进现场控制台。");
 		});
-		v.b(31,INK_SAC,"修改本章",()->edit(n));v.b(40,BELL,"回到当前环节",this::controlPage);v.show(this::home);
+		v.b(31,INK_SAC,"修改本章",()->edit(n));v.b(40,BELL,"现场控制台",this::openControl);v.show(this::home);
+		if(ix==0)success("已打开第 "+(n+1)+" 章《"+t.name+"》 · "+(live?"当前稿":"仅翻阅，流程仍在"+stepName()));
+		else bar();
 	}
 	void contents(boolean edit){
 		List<String> ix=new ArrayList<>();for(int i=0;i<s.steps.size();i++)ix.add(""+i);
@@ -275,16 +320,16 @@ final class Desk extends Panel {
 				List<String> keys=new ArrayList<>(s.prizes.keySet());keys.add("");
 				list("关联奖项",keys,k->k.isEmpty()?"不颁奖":s.prizes.get(k).title,k->{
 					require(t.award.isEmpty()||!s.prizes.get(t.award).revealed,"已揭晓环节不可解绑");
-					t.award=k;log("调整环节奖项");edit(n);
+					if(n==s.index&&!t.award.equals(k))app.cues.invalidate(s);t.award=k;log("调整环节奖项");edit(n);
 				},0,()->edit(n));
 			});
-			if(n>0)v.b(29,ARROW,"提前一节",()->{Collections.swap(s.steps,n,n-1);log("调整顺序");edit(n-1);});
+			if(n>0)v.b(29,ARROW,"提前一节",()->{if(n==s.index||n-1==s.index)app.cues.invalidate(s);Collections.swap(s.steps,n,n-1);log("调整顺序");edit(n-1);});
 			v.b(31,WRITABLE_BOOK,"在后面加一节",()->ask("新章节标题",name->{
 				require(name.length()<=16,"标题过长");
 				var added=new Step();added.name=name;added.time=t.time;added.body="待填写";added.award=added.music=added.ask=added.action="";
-				s.steps.add(n+1,added);log("加节");edit(n+1);
+				if(n<s.index)app.cues.invalidate(s);s.steps.add(n+1,added);log("加节");edit(n+1);
 			}));
-			if(s.steps.size()>1)v.b(33,SHEARS,"移除本节",()->confirm("移除章节",t.name,()->{require(t.award.isBlank()||!s.prizes.get(t.award).locked,"该奖已锁定");s.steps.remove(n);s.index=Math.min(s.index,s.steps.size()-1);log("移除 "+t.name);contents(true);},()->edit(n)));
+			if(s.steps.size()>1)v.b(33,SHEARS,"移除本节",()->confirm("移除章节",t.name,()->{require(t.award.isBlank()||!s.prizes.get(t.award).locked,"该奖已锁定");if(n<=s.index)app.cues.invalidate(s);s.steps.remove(n);s.index=Math.min(s.index,s.steps.size()-1);log("移除 "+t.name);contents(true);},()->edit(n)));
 		}
 		v.show(()->contents(true));
 	}

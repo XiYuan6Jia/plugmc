@@ -236,7 +236,7 @@ final class Honors extends Panel {
 			v.b(33,WRITTEN_BOOK,q.confirmed?"发放已确认":"核对发放结果",()->{
 				require(q.grants.size()==q.winners.size(),"请先发奖");
 				confirm("确认结果",String.join("\n",q.grants.values().stream().map(g->g.name+" · "+g.code+" "+(test?"模拟":g.delivered?"已领":"已入账待领")).toList()),()->{
-					q.confirmed=true;log("确认 "+q.title);one(q);
+					q.confirmed=true;log("确认 "+q.title);one(q);success("已确认发放结果 · "+q.title);
 				},back);
 			});
 		}
@@ -255,13 +255,13 @@ final class Honors extends Panel {
 				control();require(Finale.window(System.currentTimeMillis())&&app.festival.ceremonyWindow(),"不在今晚颁奖时段");
 				require(s.step().award.equals(q.key)&&!q.revealed&&invited.equals(s.arrived),"到场者已变化，请重新核对");
 				q.winners=new LinkedHashSet<>(s.arrived);q.locked=true;q.revealed=true;
-				log("揭晓全员特别纪念奖");app.stage.reveal(this,q);one(q);
+				log("揭晓全员特别纪念奖");app.stage.reveal(this,q);one(q);success("已揭晓 · "+q.title);
 			},()->one(q));return;
 		}
 		rightStep(q);require(!q.revealed,"已揭晓");
 		confirm("揭晓 "+q.title,names(q.winners)+"\n"+q.words,()->{
-			rightStep(q);q.revealed=true;log("揭晓 "+q.title);
-			app.stage.reveal(this,q);one(q);
+			rightStep(q);require(!q.revealed,"已揭晓");q.revealed=true;log("揭晓 "+q.title);
+			app.stage.reveal(this,q);one(q);success("已揭晓 · "+q.title);
 		},()->one(q));
 	}
 	Grant grant(Prize q,String k,String code){
@@ -272,12 +272,17 @@ final class Honors extends Panel {
 		rightStep(q);require(q.revealed,"未揭晓");
 		boolean finale=!test&&Finale.special(s,q);
 		if(finale)Finale.scan(app);
-		var recipients=finale?new LinkedHashSet<>(s.arrived):q.winners;
+		var recipients=new LinkedHashSet<>(finale?s.arrived:q.winners);
+		require(!recipients.isEmpty(),"本奖项还没有获奖人");
+		if(recipients.stream().allMatch(k->q.grants.containsKey(k)&&(test||q.grants.get(k).delivered))){
+			one(q);success("已有完整发放记录，未重复发奖 · "+q.title);return;
+		}
 		confirm(test?"模拟发放 TEST":finale?"全员发放 · 每人一份":"正式发放",q.title+" · "+names(recipients)+" · 离线或背包满时保留领取权",()->{
 			rightStep(q);
-			boolean first=q.grants.isEmpty();
+			require(q.revealed&&recipients.equals(finale?s.arrived:q.winners),"揭晓状态或名单已变化，请再次确认");
+			int before=q.grants.size();
+			boolean first=before==0;
 			if(finale){
-				require(recipients.equals(s.arrived),"名单已变化，请再次确认");
 				for(String k:recipients)Finale.register(app.db,s,q,k,System.currentTimeMillis());
 			}
 			else for(String k:q.winners)q.grants.computeIfAbsent(k,who->grant(q,k,test?"TEST-"+k:"H"+s.year+"-"+String.format(Locale.ROOT,"%06d",++app.db.serial)));
@@ -285,6 +290,7 @@ final class Honors extends Panel {
 			if(first&&finale&&app.stage.ready&&app.festival.ceremonyWindow())app.stage.fx(this,1,q);
 			if(!test)for(String k:q.winners){Player who=player(k);if(who!=null)deliver(app,who,s,q);}
 			one(q);
+			success((test?"模拟登记":"发放核对")+" · "+q.title+" · 新增 "+(q.grants.size()-before)+" 份"+(test?"":" · 待领 "+q.grants.values().stream().filter(g->!g.delivered).count()));
 		},()->one(q));
 	}
 

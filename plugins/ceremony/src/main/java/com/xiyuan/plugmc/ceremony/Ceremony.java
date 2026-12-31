@@ -38,7 +38,7 @@ public final class Ceremony extends JavaPlugin implements Listener {
 	ArcadeService games;
 	final Map<UUID,Show> drills=new HashMap<>();
 	final Map<UUID,Set<String>> selected=new HashMap<>();
-	final Map<UUID,String> cues=new HashMap<>();
+	final HostCues cues=new HostCues();
 	final Map<UUID,Consumer<String>> edits=new ConcurrentHashMap<>();
 	final Map<String,Invitation> invites=new HashMap<>();
 	record Invitation(Show show, Spot spot, String guest, long expires) {}
@@ -49,7 +49,7 @@ public final class Ceremony extends JavaPlugin implements Listener {
 	static boolean admin(Player p){return p.hasPermission("ceremony.admin");}
 	static void require(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}
 	static Component link(String name,String arg){
-		return Component.text(" ["+name+"]",AQUA).clickEvent(ClickEvent.runCommand("/ceremony "+arg));
+		return Component.text(" ["+name+"]",AQUA).clickEvent(ClickEvent.runCommand(HostCues.command(arg)));
 	}
 	static String token(){return UUID.randomUUID().toString().replace("-","");}
 	String name(String key){if(key.equals("demo1"))return "示例甲";if(key.equals("demo2"))return "示例乙";return key.isBlank()?"待填写":db.names.getOrDefault(key,key);}
@@ -162,10 +162,12 @@ public final class Ceremony extends JavaPlugin implements Listener {
 				||!p.getItemOnCursor().isEmpty())return "请先复活、下车、退出飞行或清空光标";
 		return null;
 	}
+	Desk currentDesk(Player p){return new Desk(this,p,drills.getOrDefault(p.getUniqueId(),db.live()));}
 	void attempt(Player p,Runnable r){
 		try{if(p.isOnline()){require(!frozen,"典礼存档锁定");r.run();}}
 		catch(IllegalArgumentException|IllegalStateException|java.time.DateTimeException e){
-			p.sendMessage(Component.text("未执行 · "+e.getMessage(),YELLOW).append(link("重新打开","")));
+			p.sendMessage(Component.text("✗ 未执行 · "+e.getMessage(),RED).append(link("重新打开","")));
+			if(admin(p))currentDesk(p).bar();
 		}
 	}
 	@Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
@@ -191,8 +193,7 @@ public final class Ceremony extends JavaPlugin implements Listener {
 			if(op.equals("accept")&&args.length==2){Travel.accept(this,p,args[1]);return;}
 			if(op.equals("groupvote")){new Travel(new Panel(this,p,db.gathering)).vote();return;}
 			if(op.equals("gather")&&admin(p)){new Travel(new Panel(this,p,db.gathering)).team();return;}
-			var s=drills.getOrDefault(a,db.live());
-			var desk=new Desk(this,p,s);
+			var desk=currentDesk(p);
 			if(op.equals("claim")){Honors.claim(this,p);return;}
 			if(op.equals("hall")){new Honors(desk).history();return;}
 			if(op.equals("vote")){new Travel(desk).vote();return;}
@@ -201,11 +202,17 @@ public final class Ceremony extends JavaPlugin implements Listener {
 			if(op.equals("guest")||!admin(p)){desk.guest();return;}
 			switch(op){
 				case "cue" -> {
-					require(args.length==3&&args[1].startsWith(desk.stamp())&&args[1].equals(cues.remove(a)),"这条提示已失效");
+					if(args.length!=3||!cues.valid(a,desk.s,args[1])){
+						desk.stale();
+						return;
+					}
 					desk.cueAction(args[2]);
 				}
 				case "team" -> new Travel(desk).team();
-				case "book" -> desk.read(desk.bookmark(),desk.lastPage());
+				case "book" -> desk.readCurrent();
+				case "bookmark" -> desk.read(desk.bookmark(),desk.lastPage());
+				case "control" -> desk.openControl();
+				case "prompt" -> desk.prompt();
 				case "review" -> desk.review(0);
 				case "check" -> p.sendMessage(check());
 				default -> desk.home();
@@ -219,6 +226,10 @@ public final class Ceremony extends JavaPlugin implements Listener {
 		if(e.getWhoClicked() instanceof Player p && (e.getClick()==ClickType.LEFT||e.getClick()==ClickType.RIGHT))
 			page.click(p,e.getRawSlot());
 	}
+	@EventHandler public void close(InventoryCloseEvent e){
+		if(e.getReason()==InventoryCloseEvent.Reason.PLAYER && e.getInventory().getHolder() instanceof Panel.Page page)
+			page.dismiss();
+	}
 	@EventHandler public void drag(InventoryDragEvent e){
 		if(e.getView().getTopInventory().getHolder() instanceof Panel.Page)e.setCancelled(true);
 	}
@@ -227,7 +238,7 @@ public final class Ceremony extends JavaPlugin implements Listener {
 		e.setCancelled(true);
 		String value=PlainTextComponentSerializer.plainText().serialize(e.message()).trim();
 		Bukkit.getScheduler().runTask(this,()->attempt(p,()->{
-			if(value.equals("取消"))p.performCommand("ceremony");
+			if(value.equals("取消")){p.sendMessage("↩ 已取消本次编辑");p.performCommand("ceremony");}
 			else {require(!value.isEmpty()&&value.length()<=240,"请输入 1 至 240 个字");input.accept(value);}
 		}));
 	}
@@ -242,7 +253,7 @@ public final class Ceremony extends JavaPlugin implements Listener {
 	}
 	@EventHandler public void quit(PlayerQuitEvent e){
 		sound.end(e.getPlayer());
-		var k=e.getPlayer().getUniqueId();edits.remove(k);cues.remove(k);selected.remove(k);
+		var k=e.getPlayer().getUniqueId();edits.remove(k);cues.leave(k);selected.remove(k);
 	}
 	@EventHandler public void book(PlayerInteractEvent e){
 		if(!e.getAction().isRightClick()||e.getItem()==null)return;
@@ -251,7 +262,7 @@ public final class Ceremony extends JavaPlugin implements Listener {
 		e.setCancelled(true);
 		Player p=e.getPlayer();
 		if(!admin(p)||!owner.equals(id(p))){p.sendMessage("这是绑定主持人的手册。");return;}
-		p.performCommand(p.isSneaking()?"ceremony":"ceremony book");
+		p.performCommand(p.isSneaking()?"ceremony control":"ceremony book");
 	}
 	@EventHandler public void bind(PlayerEditBookEvent e){
 		if(e.getPreviousBookMeta().getPersistentDataContainer().has(BOOK_KEY))e.setCancelled(true);
