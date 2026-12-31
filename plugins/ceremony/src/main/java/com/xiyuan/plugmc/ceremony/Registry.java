@@ -39,6 +39,7 @@ final class Registry {
 		String key, title, badge, words, model, reason="", metric="", issuer="";
 		Map<String,String> scores = new LinkedHashMap<>();
 		Set<String> winners = new LinkedHashSet<>();
+		long recordedAt;
 		boolean locked, revealed, confirmed;
 		Map<String,Grant> grants = new LinkedHashMap<>();
 	}
@@ -92,7 +93,7 @@ final class Registry {
 			s.team.clear();s.arrived.clear();s.poll=new Poll();s.past.clear();s.station=-1;s.destination=null;
 			for(var p:s.prizes.values()){
 				p.grants.clear();p.locked=p.revealed=p.confirmed=false;
-				p.winners.clear();p.scores.clear();p.reason="";
+				p.winners.clear();p.scores.clear();p.reason="";p.recordedAt=0;
 			}
 			return s;
 		}

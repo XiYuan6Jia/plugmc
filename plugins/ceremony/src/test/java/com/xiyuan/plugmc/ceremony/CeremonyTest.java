@@ -36,6 +36,40 @@ class CeremonyTest {
 		assertTrue(old.prizes.get("wealth").grants.containsKey("active"));
 		assertNotEquals("TEST",old.steps.getFirst().body);
 	}
+	@Test void lockWithEvidence(){
+		var s=fresh();
+		long at=parse("2026-12-31 18:01")+5000;
+		s.snapshot=at;
+		String a=UUID.randomUUID().toString(),b=UUID.randomUUID().toString();
+		for(String key:Honors.METRICS.keySet()){
+			var p=s.prizes.get(key);p.recordedAt=at;
+			p.scores.put(a,"3");p.scores.put(b,key.equals("fish")?"3":"1");
+		}
+		var speed=s.prizes.get("speed");
+		Honors.readParkour(speed,"{\""+a+"\":{\"millis\":9765},\""+b+"\":{\"millis\":2400}}",at);
+		assertThrows(IllegalStateException.class,()->Finalists.seal(s,at,0,a,a,true));
+		assertThrows(IllegalStateException.class,()->Finalists.seal(s,at,1,a,b,true));
+		assertThrows(IllegalStateException.class,()->Finalists.seal(s,at-1,0,a,b,true));
+		s.prizes.get("trade").scores.clear();
+		assertThrows(IllegalStateException.class,()->Finalists.seal(s,at,0,a,b,true));
+		assertTrue(s.prizes.values().stream().noneMatch(p->p.locked));
+		s.prizes.get("trade").scores.put(a,"3");
+		Finalists.seal(s,at,0,a,b,true);
+		assertThrows(IllegalStateException.class,()->Finalists.seal(s,at,0,a,b,true));
+		var saved=JSON.fromJson(JSON.toJson(s),Show.class);
+		assertEquals(8,saved.prizes.values().stream().filter(p->p.locked).count());
+		assertTrue(saved.prizes.values().stream().allMatch(p->!p.revealed&&p.grants.isEmpty()));
+		assertFalse(saved.prizes.get("build").locked||saved.prizes.get("tonight").locked);
+		assertEquals(Set.of(a,b),saved.prizes.get("fish").winners);
+		assertEquals(Set.of(a),saved.prizes.get("redstone").winners);
+		assertEquals(Set.of(b),saved.prizes.get("speed").winners);
+		assertTrue(Honors.record(speed).contains("2.400 秒（第 1 名）"));
+		assertEquals("【故事留白】",saved.steps.get(3).body);
+		for(var p:saved.prizes.values())if(p.locked&&!p.key.equals("redstone"))
+			assertTrue(Honors.basis(p).contains("北京时间 2026-12-31 18:01:05"));
+		assertTrue(Honors.record(saved.prizes.get("redstone")).isEmpty());
+		assertTrue(Honors.record(saved.rehearsal().prizes.get("speed")).isEmpty());
+	}
 	@Test void ballots(){
 		Poll q=new Poll();q.open=true;q.until=System.currentTimeMillis()+30000;
 		q.candidates.put("a","甲");q.candidates.put("b","乙");

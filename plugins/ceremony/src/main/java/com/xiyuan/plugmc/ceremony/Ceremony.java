@@ -164,6 +164,11 @@ public final class Ceremony extends JavaPlugin implements Listener {
 	}
 	@Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
 		if(!(sender instanceof Player p)){
+			if(sender instanceof ConsoleCommandSender&&args.length>0&&Set.of("snapshot","seal").contains(args[0])){
+				try{sender.sendMessage(Finalists.execute(this,args));}
+				catch(IllegalStateException|IllegalArgumentException e){sender.sendMessage("典礼未执行 · "+e.getMessage());}
+				return true;
+			}
 			sender.sendMessage(check());
 			if(args.length==1&&args[0].equals("stats")){
 				Show preview=create("preview",db.live().year);

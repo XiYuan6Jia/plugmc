@@ -118,6 +118,8 @@ final class Stage {
 		for(Player who:Bukkit.getOnlinePlayers())if((d.s.team.contains(id(who))||d.p==who)&&app.eligible(who)==null){
 			title(who,prize.title,names,d.test);app.sound.effect(who,3,app.sound.opts(d.p).fx);
 			who.sendMessage(Component.text((d.test?"TEST · ":"")+prize.words,GOLD));
+			String evidence=Honors.record(prize);
+			if(!evidence.isEmpty())who.sendMessage(Component.text(evidence,GOLD));
 		}
 	}
 	void fx(Panel d,int mode,Prize prize){

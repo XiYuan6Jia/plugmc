@@ -59,6 +59,7 @@ final class Honors extends Panel {
 			sales=turnover(Bukkit.getPluginManager().getPlugin("economy").getDataFolder().toPath().resolve("ledger"),s.year,at);
 		}catch(Exception ex){a.getLogger().warning("销售账本不可用，商业奖需人工确认 "+ex.getMessage());}
 		for(var q:s.prizes.values())if(!q.locked){
+			q.recordedAt=!demo&&METRICS.containsKey(q.key)?at:0;
 			q.metric=METRICS.getOrDefault(q.key,"现场确认");q.scores.clear();
 		}
 		if(demo){
@@ -67,6 +68,13 @@ final class Honors extends Panel {
 				q.scores.put("demo1",""+(10*i++));q.scores.put("demo2","5");q.winners.add("demo1");q.reason="TEST · 模拟评选";
 			}
 		}else{
+			var speed=s.prizes.get("speed");
+			if(speed!=null&&!speed.locked){
+				Path file=Bukkit.getPluginManager().getPlugin("hub").getDataFolder().toPath().resolve("parkour.yml");
+				if(Files.isRegularFile(file))try{
+					readParkour(speed,Files.readString(file),at);
+				}catch(IOException|RuntimeException ex){a.getLogger().warning("主城跑酷记录无法核验 "+ex.getMessage());}
+			}
 			var ores=List.of(COAL_ORE,DEEPSLATE_COAL_ORE,IRON_ORE,DEEPSLATE_IRON_ORE,COPPER_ORE,DEEPSLATE_COPPER_ORE,
 				GOLD_ORE,DEEPSLATE_GOLD_ORE,REDSTONE_ORE,DEEPSLATE_REDSTONE_ORE,LAPIS_ORE,DEEPSLATE_LAPIS_ORE,
 				DIAMOND_ORE,DEEPSLATE_DIAMOND_ORE,EMERALD_ORE,DEEPSLATE_EMERALD_ORE,NETHER_QUARTZ_ORE,NETHER_GOLD_ORE,ANCIENT_DEBRIS);
@@ -85,15 +93,64 @@ final class Honors extends Panel {
 		}
 		s.snapshot=at;
 	}
+	// Hub's parkour.yml stores a JSON map of UUID to personal best in milliseconds.
+	static void readParkour(Prize q,String json,long at){
+		Map<String,String> scores=new LinkedHashMap<>();
+		com.google.gson.JsonParser.parseString(json).getAsJsonObject().entrySet().forEach(e->{
+			long millis=e.getValue().getAsJsonObject().get("millis").getAsLong();
+			if(millis<=0)throw new IllegalArgumentException("无效的跑酷用时");
+			scores.put(UUID.fromString(e.getKey()).toString(),Long.toString(millis));
+		});
+		q.scores=scores;q.recordedAt=at;q.metric="主城跑酷榜个人最佳（用时越短越好）";
+	}
 	static List<String> sorted(Prize q){
-		return q.scores.keySet().stream().sorted(Comparator.comparing((String k)->new BigDecimal(q.scores.get(k))).reversed()).toList();
+		var order=Comparator.comparing((String k)->new BigDecimal(q.scores.get(k)));
+		return q.scores.keySet().stream().sorted("speed".equals(q.key)?order:order.reversed()).toList();
 	}
 	static List<String> leaders(Prize q){
 		var ids=sorted(q);if(ids.isEmpty())return List.of();
 		var top=new BigDecimal(q.scores.get(ids.getFirst()));
 		return ids.stream().filter(k->top.signum()>0&&top.compareTo(new BigDecimal(q.scores.get(k)))==0).toList();
 	}
-	String basis(Prize q){
+	static String cutoff(long at){
+		return "统计截至北京时间 "+java.time.Instant.ofEpochMilli(at).atZone(ZONE)
+			.format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss"));
+	}
+	static String result(Prize q,String id){
+		String raw=q.scores.get(id);
+		if(raw==null)return "主持确认";
+		return switch(q.key){
+			case "speed" -> new BigDecimal(raw).movePointLeft(3).toPlainString()+" 秒（第 "+(1+q.scores.values().stream()
+				.filter(n->Long.parseLong(n)<Long.parseLong(raw)).count())+" 名）";
+			case "wealth","trade" -> raw+" 金币";
+			case "time" -> Long.parseLong(raw)/60+" 小时 "+Long.parseLong(raw)%60+" 分钟";
+			case "fish" -> raw+" 条";
+			case "ore" -> raw+" 块";
+			case "farm" -> raw+" 株";
+			default -> raw;
+		};
+	}
+	static String spoken(Prize q){
+		if(record(q).isEmpty())return basis(q);
+		String value=String.join("、",q.winners.stream().map(k->result(q,k)).distinct().toList());
+		return switch(q.key){
+			case "wealth" -> value;
+			case "time" -> "算上挂机，本存档累计在线 "+value;
+			case "fish" -> "原版钓鱼 "+value+"（不含活动锦鲤）";
+			case "ore" -> "累计挖了 "+value+"矿石，含下界矿石和远古残骸，重复挖掘也计数";
+			case "farm" -> "小麦、胡萝卜、马铃薯和甜菜一共挖了 "+value+"，含未成熟的植株";
+			case "trade" -> "今年在系统商店、市场、收购和拍卖中卖货共到手 "+value;
+			case "speed" -> "主城跑酷个人最佳 "+value;
+			default -> basis(q);
+		};
+	}
+	static String record(Prize q){
+		if(q.recordedAt==0||q.winners.isEmpty()||!q.scores.keySet().containsAll(q.winners))return "";
+		return cutoff(q.recordedAt)+"，"+q.metric+" "+String.join("、",q.winners.stream().map(k->result(q,k)).distinct().toList());
+	}
+	static String basis(Prize q){
+		String record=record(q);
+		if(!record.isEmpty())return q.reason.isBlank()?record:q.reason+" · "+record;
 		if(!q.reason.isBlank())return q.reason;
 		if(q.winners.isEmpty())return "待填写";
 		if(q.key.equals("tonight"))return "本场实际到场，主持确认";
@@ -102,7 +159,7 @@ final class Honors extends Panel {
 	void all(boolean preview){
 		var v=new Page(preview?"获奖名单预览":"奖项与纪念物");
 		var news=Bukkit.getServicesManager().load(NewsService.class);
-		v.b(4,CLOCK,s.snapshot==0?"未生成快照":"快照 "+time(s.snapshot),null,
+		v.b(4,CLOCK,s.snapshot==0?"未生成快照":cutoff(s.snapshot),null,
 			"计划 "+time(s.cutoff)+" · 实际取样为运行时刻","年报与原版统计同源，无逐日回溯",
 			news==null?"新闻暂不可用":"新闻从 "+time(news.trackedSince())+" 汇总全服数据，不用于个人排名");
 		int i=0;
@@ -111,14 +168,14 @@ final class Honors extends Panel {
 				names(q.winners),basis(q),q.locked?"名单锁定":"待核对",q.revealed?"已揭晓":"未揭晓",q.badge);
 			i++;
 		}
-		if(!s.closed()&&!s.running()&&!test){
+		if(!s.closed()&&!s.running()&&!test&&s.prizes.values().stream().anyMatch(q->!q.locked&&(METRICS.containsKey(q.key)||q.key.equals("speed")))){
 			v.b(38,SPYGLASS,"生成或重采未锁定数据",()->confirm("现在取样","不会自动锁定或改写人工名单。旧统计无法回溯。",()->{
 				Honors.capture(app,s,false);log("生成候选快照");all(false);
 			},()->all(false)));
 			v.b(42,CLOCK,"设置统计截止时间",()->ask("北京时间 yyyy-MM-dd HH:mm",raw->{
 				long when=parse(raw);require(when>System.currentTimeMillis()&&when<parse(s.year+"-12-31 23:50"),"请选择未来且早于倒计时的时刻");
 				require(s.prizes.values().stream().noneMatch(q->q.locked),"已有奖项锁定，不能改截止时间");
-				s.cutoff=when;s.snapshot=0;for(var q:s.prizes.values())q.scores.clear();log("设置截止 "+raw);all(false);
+				s.cutoff=when;s.snapshot=0;for(var q:s.prizes.values()){q.scores.clear();q.recordedAt=0;}log("设置截止 "+raw);all(false);
 			}));
 		}
 		if(!preview&&!s.closed())v.b(36,WRITABLE_BOOK,"增加自定义奖项",()->ask("输入奖项名称（限 16 字），请再到流程编辑中关联环节",value->{
@@ -135,7 +192,7 @@ final class Honors extends Panel {
 		v.b(4,NAME_TAG,names(q.winners),null,q.words,basis(q),"永久称号 · "+q.badge,"入账 "+q.grants.size()+" · 实领 "+q.grants.values().stream().filter(g->g.delivered).count());
 		v.b(10,SPYGLASS,"候选人及依据",()->{
 			List<String> ids=new ArrayList<>(sorted(q));for(String k:app.people())if(!ids.contains(k))ids.add(k);
-			list("候选人 · 点击切换获奖",ids,k->(q.winners.contains(k)?"✔ ":"")+app.name(k)+" · "+q.scores.getOrDefault(k,"指定")+"\n"+q.metric,k->{
+			list("候选人 · 点击切换获奖",ids,k->(q.winners.contains(k)?"✔ ":"")+app.name(k)+" · "+(q.scores.containsKey(k)?result(q,k):"指定")+"\n"+q.metric,k->{
 				modifiable(q);
 				if(q.key.equals("tonight"))require(s.arrived.contains(k)||test,"仅可选择已到场玩家");
 				if(!q.winners.add(k))q.winners.remove(k);
@@ -143,7 +200,7 @@ final class Honors extends Panel {
 			},0,back);
 		},q.metric,"点选添加、取消或并列");
 		if(!q.locked){
-			if(METRICS.containsKey(q.key)||q.key.equals("tonight"))v.b(11,LIME_DYE,q.key.equals("tonight")?"导入已到场名单":"采用最高值（含并列）",()->{
+			if(METRICS.containsKey(q.key)||q.key.equals("speed")||q.key.equals("tonight"))v.b(11,LIME_DYE,q.key.equals("tonight")?"导入已到场名单":q.key.equals("speed")?"采用最短用时（含并列）":"采用最高值（含并列）",()->{
 				modifiable(q);var keys=q.key.equals("tonight")?List.copyOf(s.arrived):leaders(q);
 				require(!keys.isEmpty(),"尚无有效记录");
 				q.winners=new LinkedHashSet<>(keys);q.reason="";log("采用候选 "+q.title);one(q);

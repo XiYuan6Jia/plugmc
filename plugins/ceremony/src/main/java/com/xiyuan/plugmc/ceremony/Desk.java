@@ -162,10 +162,21 @@ final class Desk extends Panel {
 	String text(int n){
 		var t=s.steps.get(n);var q=s.prizes.get(t.award);
 		Stop stop=s.station>=0&&s.station<s.stops.size()?s.stops.get(s.station):null;
-		String body="【正文】"+t.body+"\n"+(q==null?"":"【颁奖词】"+q.words+"\n")+"【操作】"+t.action+"\n【音乐】"+t.music+
+		String line=t.body;
+		String action=t.action;
+		if(stop==null&&line.contains("{建筑}")){
+			line="谁想带大家去看看自己的作品？咱们跟你走。到了地方，先请主人给我们讲讲。";
+			action="跟随建造者，安全落地后点「活动队伍管理 → 队伍到我身边」。";
+		}
+		if(q!=null&&!Honors.record(q).isEmpty()){
+			if(!line.contains("{数据}"))line+=" {数据}。";
+			line=Honors.cutoff(q.recordedAt)+"。\n"+line;
+			if(q.key.equals("speed")&&action.equals("服主确认比赛经历后再读"))action="读出主城跑酷用时和统计截止时间";
+		}
+		String body="【正文】"+line+"\n"+(q==null?"":"【颁奖词】"+q.words+"\n")+"【操作】"+action+"\n【音乐】"+t.music+
 			"\n【互动】"+t.ask+"\n【备注】"+t.note+(stop!=null&&t.body.contains("{建筑}")?"\n【本站】"+stop.cue:"");
 		return body.replace("{主持}",app.name(s.host)).replace("{时间}",time(System.currentTimeMillis())).replace("{活动时间}",t.time)
-			.replace("{获奖人}",q==null?"待填写":names(q.winners)).replace("{数据}",q==null?"待填写":awards.basis(q))
+			.replace("{获奖人}",q==null?"待填写":names(q.winners)).replace("{数据}",q==null?"待填写":Honors.spoken(q))
 			.replace("{建筑}",stop==null?"待填写":stop.name).replace("{建造者}",stop==null?"待填写":app.name(stop.builder))
 			.replace("{介绍}",stop==null?"待填写":stop.intro);
 	}
