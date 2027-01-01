@@ -14,13 +14,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 内置 HTTP 服务：只暴露低血量提示音资源包的 zip 与 sha1，端口需平台放行。
+ * 内置 HTTP 服务：提供提示音资源包及已登记的跑酷资源包，端口需平台放行。
  */
 public final class PackServer {
 	private final JavaPlugin plugin;
 	private final AtomicReference<byte[]> packBytes = new AtomicReference<>(new byte[0]);
 	private final AtomicReference<byte[]> packSha1 = new AtomicReference<>(new byte[0]);
+	private volatile byte[] dashPack;
 	private HttpServer server;
+
+	public void setDashPack(byte[] bytes) {
+		dashPack = bytes;
+	}
 	private int boundPort;
 
 	public PackServer(JavaPlugin plugin) {
@@ -52,6 +57,16 @@ public final class PackServer {
 			created.createContext("/lowhp-alert.sha1", exchange ->
 				respond(exchange, "text/plain; charset=utf-8",
 					toHex(packSha1.get()).getBytes(StandardCharsets.UTF_8)));
+			created.createContext("/dash.zip", exchange -> {
+				byte[] pack = dashPack;
+				if (pack == null || !"/dash.zip".equals(exchange.getRequestURI().getPath())) {
+					try (exchange) {
+						exchange.sendResponseHeaders(404, -1);
+					}
+					return;
+				}
+				respond(exchange, "application/zip", pack);
+			});
 			created.createContext("/", exchange -> respond(
 				exchange,
 				"text/plain; charset=utf-8",

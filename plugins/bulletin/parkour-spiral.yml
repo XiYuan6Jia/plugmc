@@ -1,0 +1,17 @@
+routes:
+  spiral: ["dimension-dash", "spiral", "挑战螺旋高塔 3"]
+posts:
+  parkour-spiral:
+    title: '螺旋高塔 3 开放登顶挑战'
+    type: update
+    summary: '沿着塔身一路往上跳，和同学比比谁能更快登顶。'
+    state: live
+    revision: 1
+    links: [spiral, dash]
+    sections:
+      新增功能: |-
+        在主服点「挑战螺旋高塔 3」，再点聊天里的绿色按钮。也可用 /spiral 或直接连接 q1.minekuai.com:20102。
+        进入 Hielke 制作的 Parkour Spiral 3，从塔底沿螺旋赛道向上挑战。可以单人跑，也可以和同学一起找 10 个隐藏彩蛋。
+        完赛后按用时评级，挑战 30 分钟内的 S 级。本次不发金币或物品。
+        回主服请点进服时聊天里的「返回主服」，也可以用 /back。第九格下界之星只在 Dimension Dash 中使用。
+        想玩原来的六条赛道，请回主服选择「前往跑酷大厅」。两个跑酷世界和生存服的背包各自独立。

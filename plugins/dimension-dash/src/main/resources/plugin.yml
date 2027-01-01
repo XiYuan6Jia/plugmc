@@ -4,7 +4,11 @@ main: com.xiyuan.plugmc.dimensiondash.DimensionDash
 api-version: '${api_version}'
 authors: [XiYuan6Jia]
 description: "Dimension Dash（基于 Paper）。"
+softdepend: [lowhp]
 commands:
+  spiral:
+    description: "螺旋高塔 3"
+    usage: /spiral
   dimension-dash:
     description: "Dimension Dash（基于 Paper）。"
     aliases: [dash]

@@ -19,7 +19,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
-record ReturnButton(String host, int port) implements Listener {
+record ReturnButton(String host, int port, boolean spiral) implements Listener {
 	private static final String SLOT = "item replace entity @s hotbar.8 with ";
 	private static final String STAR = """
 			item replace entity @s hotbar.8 with minecraft:nether_star[custom_name={text:"返回主服 · 右键",color:"aqua",italic:false}] 1
@@ -73,13 +73,13 @@ record ReturnButton(String host, int port) implements Listener {
 
 	@EventHandler
 	public void onJoin(PlayerJoinEvent event) {
-		event.getPlayer().sendMessage(Component.text("右键第九格下界之星回主服，赛道中右键第五格回跑酷大厅。", NamedTextColor.YELLOW)
+		event.getPlayer().sendMessage(Component.text(spiral ? "螺旋高塔 3 · 点击返回生存服，或输入 /back。" : "右键第九格下界之星回主服，赛道中右键第五格回跑酷大厅。", NamedTextColor.YELLOW)
 				.append(Component.text(" [返回主服]", NamedTextColor.AQUA).clickEvent(ClickEvent.runCommand("/back"))));
 	}
 
 	@EventHandler
 	public void onUse(PlayerInteractEvent event) {
-		if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()
+		if (spiral || event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()
 				|| event.getMaterial() != Material.NETHER_STAR
 				|| event.getPlayer().getInventory().getHeldItemSlot() != 8) return;
 		event.setCancelled(true);
