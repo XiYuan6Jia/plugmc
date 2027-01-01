@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>菜单工作台 · PlugMC</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><path fill="#0d9784" d="M16 0 30 8 16 16 2 8Z"/><path fill="#146c66" d="M1 10 15 18V32L1 24Z"/><path fill="#23bf9f" d="M17 18 31 10V24L17 32Z"/><path stroke="white" stroke-width="2" fill="none" d="m9 5 14 8v6"/></svg>菜单工作台</div>
+  <span class="project">PlugMC <b>/</b> Paper 26.3</span>
+  <span class="grow"></span><small id="save"></small>
+  <button data-do="undo" aria-label="撤销" title="撤销 Ctrl+Z" data-icon="undo"></button>
+  <button data-do="redo" aria-label="重做" title="重做 Ctrl+Y" data-icon="redo"></button>
+  <i></i>
+  <button data-do="import" data-icon="import">导入</button>
+  <button id="review" data-do="review"></button>
+  <button class="primary" data-do="export" data-icon="export">交给 Agent</button>
+  <input hidden type="file" id="file" accept=".json,application/json">
+</header>
+<main>
+  <aside>
+    <div class="sideTop">
+      <div class="tabs"><button data-do="tree" class="active" data-icon="tree">页面树</button><button data-do="commands" data-icon="terminal">指令库</button></div>
+      <div class="search"><span data-icon="search"></span><input id="search" placeholder="搜索页面、按钮或指令" aria-label="搜索"><kbd>/</kbd></div>
+    </div>
+    <nav id="tree"></nav><div class="sideFoot" id="counts"></div>
+  </aside>
+  <section>
+    <div class="bar">
+      <button data-do="up" title="上一个页面" aria-label="上一个页面" data-icon="left"></button>
+      <div id="crumb"></div>
+      <div class="tabs"><button data-do="flow" class="active" data-icon="flow">层级图</button><button data-do="grid" data-icon="grid">箱子预览</button></div>
+    </div>
+    <div id="canvas"><div id="stage"></div></div>
+    <div class="bottom"><div id="hint"></div><div class="grow"></div><button data-do="minus" data-icon="minus" aria-label="缩小"></button><button data-do="resetZoom" title="重置缩放" id="zoom">100%</button><button data-do="plus" data-icon="plus" aria-label="放大"></button></div>
+  </section>
+  <aside class="inspector"><div class="bar" id="propertyTitle"></div><div id="fields"></div></aside>
+</main>
+<dialog><div id="modal"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="catalog.js"></script><script src="model.js"></script><script src="view.js"></script><script src="app.js"></script>
+</body>
+</html>

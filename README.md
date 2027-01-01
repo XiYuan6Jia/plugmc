@@ -7,6 +7,10 @@
 仓库早期基于 Fabric 的模组（[mods/](mods/README.md)）与热加载方案（[hotplugins/](hotplugins/README.md)）
 原样保留，仅作历史参考；新功能请写在 [plugins/](plugins/README.md) 下。
 
+## 菜单工作台
+
+双击 [start.cmd](scripts/menu-studio/start.cmd) 浏览页面层级、反查指令并调整箱子布局。用「交给 Agent → 保存到工作区」生成重构方案。也支持直接打开 [离线页面](scripts/menu-studio/index.html)。详见 [操作说明](scripts/menu-studio/README.md)。
+
 ## 环境要求
 
 | 组件 | 版本 | 说明 |
