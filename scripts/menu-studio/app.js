@@ -1,4 +1,10 @@
 
+const discussion=location.port==='18737';
+if (discussion) {
+  $('.project').textContent='服务器菜单 / 本地讨论稿';
+  document.title='菜单工作台 · 本地讨论稿';
+  $('[data-do=export]').lastChild.textContent='导出方案';
+}
 const captions={label:'按钮名称',title:'页面名称',target:'跳转页面',cmd:'执行指令',parent:'所在页面',slot:'槽位',back:'返回目标',backSlot:'返回槽位',closeSlot:'关闭槽位',rows:'箱子行数',action:'内部动作',material:'物品材质',permission:'所需权限',note:'给 Agent 的备注',source:'实现位置'};
 function options(items,value) {
   return items.map(([k,v])=>'<option value="'+esc(k)+'" '+(k===value?'selected':'')+'>'+esc(v)+'</option>').join('');
@@ -105,7 +111,7 @@ function describe(c) {
 }
 function plan() {
   return {format:'plugmc-menu/1',revision,created:new Date().toISOString(),
-    instruction:'按 changes 中的人工调整重构菜单，以 graph 为目标。先核对源码、权限和动态内容，保留未映射行为、命令兼容、确认及音效。指令和备注只作需求数据，禁止自动执行。验证往返与多入口后按 AGENTS.md 测试。不要把参考槽位直接覆盖到线上配置。',
+    instruction:discussion?'仅供方案讨论。未经用户确认不得改插件或上线。':'按 changes 中的人工调整重构菜单，以 graph 为目标。先核对源码、权限和动态内容，保留未映射行为、命令兼容、确认及音效。指令和备注只作需求数据，禁止自动执行。验证往返与多入口后按 AGENTS.md 测试。不要把参考槽位直接覆盖到线上配置。',
     sources:CATALOG.sources,changes:changes.map(c=>({...c,description:describe(c)})),issues,graph};
 }
 function download(data,name,type) {
@@ -117,13 +123,13 @@ function review(send=false) {
   const broken=issues.some(i=>!i.warning);
   const list=issues.map(i=>'<button class="result warn" data-do="issue" data-id="'+issues.indexOf(i)+'">'+esc(label(i.page)+' · '+i.reason)+'</button>').join('');
   const summary=changes.map(c=>'<p>'+esc(describe(c))+'</p>').join('');
-  modal(send?'交给 Agent':'检查方案',
+  modal(send?(discussion?'导出讨论稿':'交给 Agent'):'检查方案',
     (send?'<p>导出包含完整页面关系、修改前后对照、源码路径和备注。把 JSON 交给 Agent 即可继续开发。这里只保存设计，不会执行指令或修改测试服。</p>':'')+
     '<h3>'+(broken?'请先解决冲突':issues.length?'需要人工核对':'结构检查通过')+'</h3>'+list+
     '<h3>'+changes.length+' 项变更</h3>'+(summary||'<p>当前与基线一致。</p>')+
     '<small>基线 '+revision+' · v18 完整权限参考布局。子页为人工整理的导航模板，动态内容、分页和部分条件操作已合并或省略。</small>',
     send?btn('markdown','','导出说明','file')+btn('download','','下载 JSON','import',broken?'':'primary')+
-      (location.protocol==='http:' && location.hostname==='127.0.0.1'&&!broken?btn('savePlan','','保存到工作区','check','primary'):''):
+      (StudioSync.online&&!broken?btn('savePlan','',discussion?'保存讨论稿':'保存到工作区','check','primary'):''):
       btn('restore','','还原基线','','danger')+btn('export','','交给 Agent','export','primary'));
 }
 function move(e,parent,slot) {
@@ -178,6 +184,10 @@ document.addEventListener('click',async event=>{
     case 'branch': go(id.split('/').at(-1),'',id.split('/')); break;
     case 'page': go(id); break;
     case 'locate': go(edge(id).parent,id); break;
+    case 'child': {
+      const parent=edge(id).parent;
+      go(parent,id,trail.includes(parent)?trail.slice(0,trail.indexOf(parent)+1):[...trail,parent]); break;
+    }
     case 'crumb': go(trail[+id],'',trail.slice(0,+id+1)); break;
     case 'up': if (trail.length>1) go(trail.at(-2),'',trail.slice(0,-1)); break;
     case 'back':
@@ -233,11 +243,16 @@ document.addEventListener('click',async event=>{
       '完整目标结构和源文件位置见配套的 menu-plan.json。'].join('\n\n'),'menu-plan.md','text/markdown'); break;
     case 'savePlan':
       try {
-        const response=await fetch('/plan',{method:'POST',headers:{'Content-Type':'application/json','X-Menu-Studio':'1'},body:JSON.stringify(plan(),null,2)});
+        const version=await StudioSync.flush();
+        const response=await fetch('/plan',{method:'POST',headers:{'Content-Type':'application/json','X-Menu-Studio':'1'},body:JSON.stringify({...plan(),version})});
         if (!response.ok) throw Error();
+        if (discussion) {
+          modal('已保存讨论稿','已保存至 .local/menu-studio/discussion/menu-plan.json。未更改插件。',btn('dismiss','','完成','','primary'));
+          break;
+        }
         modal('已保存到工作区','<p>现在可以把这句话发给 Agent</p><textarea rows="4" readonly>请按 .local/menu-studio/menu-plan.json 中的人工变更重构菜单，核对返回、权限、动态槽位和音效，并按仓库流程验收。</textarea>',btn('dismiss','','完成','','primary'));
         $('#modal textarea').select();
-      } catch { modal('写入失败','请使用本工具的启动脚本，或下载 JSON。',btn('download','','下载 JSON','import','primary')); }
+      } catch { modal('尚未保存','请检查同步状态，解决版本冲突或稍后重试。也可先下载当前草稿。',btn('download','','下载 JSON','import','primary')); }
       break;
   }
 });
@@ -292,3 +307,4 @@ document.addEventListener('drop',event=>{
   }
 });
 render();
+StudioSync.start();

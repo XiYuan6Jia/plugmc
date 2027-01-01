@@ -57,6 +57,7 @@ function toast(msg) {
 function persist() {
   try { localStorage.setItem(storage,JSON.stringify(graph)); saved=true; }
   catch { saved=false; }
+  StudioSync.edited();
 }
 try {
   const raw=localStorage.getItem(storage);
@@ -132,10 +133,6 @@ function renderTree() {
     const children=[...groups.values()].map(group=>group.length===1?group[0]:
       {target:group[0].target,label:label(group[0].target)+' × '+group.length});
     const loop=path.indexOf(id)<path.length-1, expandable=children.length&&!loop, show=expandable&&open.has(key);
-    if (id==='main') {
-      const rank=k=>['economy','community','world'].includes(k)?0:1;
-      children.sort((a,b)=>rank(a.target)-rank(b.target));
-    }
     return '<div class="row '+(trail.join('/')===key?'here':'')+'" data-drop="'+id+'" style="--level:'+(path.length-1)+'">'+
       (expandable?btn('fold',key,'',show?'down':'right','','展开或折叠'):'<span class="space"></span>')+
       '<button data-do="branch" data-id="'+key+'" title="'+esc(label(id))+'">'+icon(loop?'link':glyphs[id]||'layers')+
@@ -150,17 +147,23 @@ function renderTree() {
 function renderStage() {
   const p=page(current),list=entries(current);
   const stage=$('#stage');
+  const directory=flow && list.length>0 && list.length<=6 && list.every(e=>e.target);
+  stage.classList.toggle('directory',directory);
   $('#hint').innerHTML=icon('swap')+(flow?'拖到左侧页面移动入口，点箭头进入下级':'拖动换位，点空槽添加入口 · 动态内容以源码为准');
   const head='<div class="root '+(!selected?'selected':'')+'"><button data-do="inspect">'+badge(current)+'<span><strong>'+esc(p.title)+'</strong><small>'+esc(p.cmd||p.source.split('/')[1]||'新页面')+'</small></span></button>'+
     btn('add','','添加','plus','add','添加页面或按钮')+'</div>';
   function tile(e,compact=false) {
-    const id=e.target || (glyphs[e.action]?e.action:'');
-    const detail=e.cmd||page(e.target)?.cmd||e.action||'打开页面';
+    const materials={CHEST:'box',ENDER_PEARL:'world',PLAYER_HEAD:'people',COMPARATOR:'sliders',GOLD_INGOT:'coin'};
+    const id=glyphs[e.target]?e.target:(glyphs[e.action]?e.action:materials[e.material]||e.target);
+    const children=directory?entries(e.target):[];
+    const detail=directory?children.length+' 个入口':e.note.startsWith('规划中')?'规划中':e.cmd||page(e.target)?.cmd||e.action||'打开页面';
+    const summary=children.length?'<details class="subitems"><summary>查看内容</summary><div>'+children.map(child=>
+      btn('child',child.id,child.label,'','',child.note||child.cmd||child.action||child.label)).join('')+'</div></details>':'';
     const changed=changes.some(c=>c.after===e);
     return '<div class="tile '+(e.id===selected?'selected ':'')+(changed?'modified':'')+'" draggable="true" data-edge="'+e.id+'" title="'+esc(e.label+' · '+detail+' · '+num(e.slot))+'">'+
       '<button data-do="pick" data-id="'+e.id+'">'+badge(id)+(compact?'<span class="shortName">'+esc(e.label)+'</span>':'<span class="name"><strong>'+esc(e.label)+'</strong><small>'+esc(detail)+'</small></span>')+
       '<small class="slot">'+num(e.slot)+'</small></button>'+
-      (e.target&&!compact?btn('enter',e.id,'','right','enter','进入 '+label(e.target)):'')+'</div>';
+      (e.target&&!compact?btn('enter',e.id,directory?'进入':'','right','enter','进入 '+label(e.target)):'')+summary+'</div>';
   }
   let content;
   if (flow) {

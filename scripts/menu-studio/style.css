@@ -169,3 +169,27 @@ footer{border-top:1px solid var(--line);padding:14px 20px;justify-content:flex-e
 .command code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:12px}
 .command button[data-do=command]{color:var(--green);display:flex;border:0}
 @media(max-width:1250px){.cell .slot{display:none}.cell .badge{height:19px}.cell .badge .ico{width:16px;height:16px}}
+
+#sync{color:var(--green);font-size:12px;background:var(--light);padding:4px 8px}
+#sync.warn{color:#9c412f;background:#fff0d7}
+header:has(#sync:not([hidden])) #save{display:none}
+.directory .branches{display:flex;flex-direction:column;padding-top:18px;padding-left:19px;gap:10px}
+.directory .branches:before{left:0;top:0;bottom:50%;width:50%;height:14px;border-left:1px solid #b5c5d6;border-top:1px solid #b5c5d6;border-radius:9px 0 0 0;background:none;transform:translateY(8px)}
+.directory .root:after{content:"";position:absolute;top:100%;left:50%;height:10px;width:1px;background:#b5c5d6}
+.directory .branches .tile{height:auto;display:grid;grid-template-columns:minmax(0,1fr) auto auto;padding:5px 6px;position:relative}
+.directory .branches>.tile:nth-child(n):after{width:19px;left:auto;right:100%;top:50%}
+.directory .branches>.tile:before{content:"";display:block;position:absolute;left:-20px;top:-12px;bottom:-12px;width:1px;height:auto;border-radius:0;background:#b5c5d6}
+.directory .branches>.tile:first-child:before{top:0}
+.directory .branches>.tile:last-child:before{bottom:50%}
+.directory .tile .name{display:flex;align-items:center;gap:10px}
+.directory .tile .name small{font:12px "Microsoft YaHei UI",sans-serif}
+.directory .tile .enter{padding:5px 9px;color:var(--green);background:#edf8f5;font-size:12px}
+.directory .tile .enter:hover{background:#d4f3e9}
+.directory .tile button:first-child{padding:6px 9px}
+.directory .subitems{grid-column:2;grid-row:1;margin:0 14px 0 6px}
+.directory .subitems summary{padding:6px 0}
+.directory .subitems[open]{grid-column:1/-1;grid-row:2;margin-left:50px}
+.directory .subitems>div{display:flex;flex-wrap:wrap;gap:2px 8px}
+.directory .subitems button:nth-child(n){min-width:0;flex:0 1 auto;cursor:pointer;font-size:12px;padding:1px 3px;color:#536983;white-space:normal}
+.directory .subitems button:hover{color:var(--green);background:var(--light)}
+@media(max-width:1200px){.directory .subitems{margin-left:5px;gap:2px 4px}}

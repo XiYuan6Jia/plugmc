@@ -58,3 +58,20 @@ test('command index includes aliases, subcommands and service-based page links',
   assert.ok(refs('/menu').some(x=>x.id==='main-11'));
   assert.ok(refs('/stock').some(x=>x.id==='economy-23'));
 });
+
+const {patch,inspect}=require('./control.cjs');
+test('background edits are atomic and grid preview matches the selected page',()=>{
+  const next=patch(base,[
+    {type:'pages',id:'mine',set:{title:'我的',back:'main'}},
+    {type:'links',id:'to-mine',set:{parent:'main',label:'我的',target:'mine',slot:43}},
+    {type:'links',id:'mailbox',set:{parent:'mine',label:'邮箱',target:'mail',slot:13}},
+    {type:'pages',id:'mail',set:{back:'*'}}
+  ]);
+  assert.equal(inspect(next,'我的').grid[1][4],'邮箱');
+  assert.equal(inspect(next,'mine').grid[5][0],'返回');
+  assert.equal(inspect(next,'main').grid[4][7],'我的');
+  assert.equal(Model.issues(next,base).length,0);
+  assert.throws(()=>patch(next,[{type:'pages',id:'mine',remove:true}]));
+  assert.equal(next.pages.length,base.pages.length+1);
+  assert.ok(!base.pages.some(x=>x.id==='mine'));
+});

@@ -10,7 +10,7 @@
 <header>
   <div class="brand"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><path fill="#0d9784" d="M16 0 30 8 16 16 2 8Z"/><path fill="#146c66" d="M1 10 15 18V32L1 24Z"/><path fill="#23bf9f" d="M17 18 31 10V24L17 32Z"/><path stroke="white" stroke-width="2" fill="none" d="m9 5 14 8v6"/></svg>菜单工作台</div>
   <span class="project">PlugMC <b>/</b> Paper 26.3</span>
-  <span class="grow"></span><small id="save"></small>
+  <span class="grow"></span><small id="save"></small><button hidden id="sync" title="工作区状态 · 点击重试或处理冲突"></button>
   <button data-do="undo" aria-label="撤销" title="撤销 Ctrl+Z" data-icon="undo"></button>
   <button data-do="redo" aria-label="重做" title="重做 Ctrl+Y" data-icon="redo"></button>
   <i></i>
@@ -40,6 +40,6 @@
 </main>
 <dialog><div id="modal"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="catalog.js"></script><script src="model.js"></script><script src="view.js"></script><script src="app.js"></script>
+<script src="catalog.js"></script><script src="model.js"></script><script src="view.js"></script><script src="sync.js"></script><script src="app.js"></script>
 </body>
 </html>
