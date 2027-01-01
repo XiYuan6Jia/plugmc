@@ -33,6 +33,22 @@ class CeremonyTest {
 		assertFalse(s.settled());
 	}
 
+	@Test void stageKeepsMatchingFloorOnly(){
+		var wool=org.bukkit.Material.RED_WOOL;
+		var wood=org.bukkit.Material.STRIPPED_MANGROVE_WOOD;
+		var lamp=org.bukkit.Material.OCHRE_FROGLIGHT;
+		for(var floor:List.of(wool,wood)){
+			assertEquals(floor,Stage.footlight(floor,floor,true));
+			assertEquals(lamp,Stage.footlight(floor,lamp,true));
+			assertEquals(lamp,Stage.footlight(floor,org.bukkit.Material.AIR,true));
+			assertNotEquals(org.bukkit.Material.CHEST,Stage.footlight(floor,org.bukkit.Material.CHEST,true));
+		}
+		assertNotEquals(wool,Stage.footlight(wood,wool,true));
+		assertEquals(lamp,Stage.footlight(wool,lamp,false));
+		assertEquals(wool,Stage.footlight(wool,org.bukkit.Material.AIR,false));
+		assertNotEquals(wood,Stage.footlight(wool,wood,false));
+	}
+
 	@Test void script(){
 		Show s=fresh();
 		assertEquals(24,s.steps.size());assertEquals(10,s.prizes.size());

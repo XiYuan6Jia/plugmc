@@ -93,7 +93,18 @@ final class Stage {
 			}
 		}
 		put(-5,3,5,LECTERN);put(1,3,5,GOLD_BLOCK);
-		for(int x=-5;x<=5;x+=2)put(x,2,6,OCHRE_FROGLIGHT);
+		// The host can cover the six footlights with the surrounding deck.
+		// Keep those blocks (including their axis) and still reject unrelated materials.
+		for(int x=-5;x<=5;x+=2){
+			var block=w.getBlockAt(X+x,66,Z+6);
+			plan.put(block,footlight(plan.get(block),block.getType(),true));
+		}
+		var podiumLight=w.getBlockAt(X+1,66,Z+4);
+		plan.put(podiumLight,footlight(plan.get(podiumLight),podiumLight.getType(),false));
+	}
+	static Material footlight(Material deck, Material existing, boolean litByDefault){
+		if(existing==deck || existing==OCHRE_FROGLIGHT)return existing;
+		return litByDefault ? OCHRE_FROGLIGHT : deck;
 	}
 	Location at(double x,double h,double z){return new Location(w,X+.5+x,64+h,Z+.5+z);}
 	Spot hall(){require(ready,"舞台未就绪");return new Spot("hub",X+.5,65,Z+17.5,180,-12);}

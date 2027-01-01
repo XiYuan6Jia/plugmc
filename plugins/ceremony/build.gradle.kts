@@ -1,6 +1,6 @@
 plugins { java }
 
-version = "1.1.2"
+version = "1.1.4"
 
 dependencies {
 	for (id in listOf("newyear", "arcade", "economy", "news")) compileOnly(project(":plugins:$id"))
