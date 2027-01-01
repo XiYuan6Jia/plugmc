@@ -181,7 +181,7 @@ final class FestivalTitles implements Listener {
 		open(p);
 	}
 
-	private void gallery(Player p,int start) {
+	void gallery(Player p,int start) {
 		var page=new FestivalPage(p,tokens.settings,false,"荣誉称号 · 永久收藏");
 		var items=honors(p);
 		for(int i=start;i<Math.min(start+36,items.size());i++){
@@ -201,7 +201,7 @@ final class FestivalTitles implements Listener {
 		}
 		if(start>0)page.button(47,Material.ARROW,AQUA,"上一页",()->gallery(p,start-36));
 		if(items.size()>start+36)page.button(51,Material.ARROW,AQUA,"下一页",()->gallery(p,start+36));
-		page.show(()->open(p));
+		page.show(() -> { if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "honors")) open(p); });
 	}
 
 	void open(Player p) {
@@ -220,6 +220,6 @@ final class FestivalTitles implements Listener {
 		}
 		if(!honors(p).isEmpty())page.button(40,Material.NETHER_STAR,GOLD,"年度荣誉 · "+honors(p).size(),()->gallery(p,0));
 		page.button(49, Material.SHEARS, AQUA, "卸下称号", () -> wear(p, null), "保留所有收藏");
-		page.show(() -> FestivalSpots.run(p, Bukkit.getPluginManager().isPluginEnabled("server-menu") ? "menu" : "newyear"));
+		page.show(() -> FestivalSpots.run(p, Bukkit.getPluginManager().isPluginEnabled("server-menu") ? "server-menu:menu mine-profile" : "newyear"));
 	}
 }

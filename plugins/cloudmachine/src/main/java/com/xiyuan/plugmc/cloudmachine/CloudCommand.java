@@ -30,7 +30,17 @@ public final class CloudCommand implements CommandExecutor, TabCompleter {
 	private boolean dispatch(Player p, String sub, String[] args) {
 		switch (sub) {
 			case "help" -> { sendHelp(p); return true; }
-			case "gui", "menu" -> { gui.openMain(p); return true; }
+			case "gui", "menu" -> {
+				if (!p.hasPermission("cloudmachine.use")) { p.sendMessage("没有使用云端机器的权限。"); return true; }
+				var view = switch (args.length == 1 ? args[0] : "") {
+					case "calls" -> CloudViewModel.View.CALLS;
+					case "patents" -> CloudViewModel.View.PATENTS;
+					case "workshop" -> CloudViewModel.View.WORKSHOP;
+					default -> CloudViewModel.View.MAIN;
+				};
+				gui.open(p, view, null, 0);
+				return true;
+			}
 			case "new" -> { say(p, actions.newDesign(p)); return true; }
 			case "continue" -> { say(p, actions.continueDesign(p)); return true; }
 			case "confirm" -> { say(p, actions.confirmOwnedDesign(p, null)); return true; }

@@ -271,7 +271,7 @@ public final class CloudViewModel {
 		lore.add("玩家：" + name);
 		lore.add(active == null ? "未结案设计：无" : "未结案设计：" + active.id + "（" + statusText(active.status) + "）");
 		lore.add("已结案专利：" + patents + " 项（其中我的 " + ownPatents + " 项）");
-		lore.add("我的调用：" + myCalls + " / " + CloudService.MAX_CALLS_PER_PLAYER + " 台");
+		lore.add("我的机器：" + myCalls + " / " + CloudService.MAX_CALLS_PER_PLAYER + " 台");
 		lore.add("验证排程：" + scheduleText(cfg));
 		lore.add("服务器全局小时：" + state.serverHour + " · 已运行 " + (Math.max(0L, state.serverClockMillis) / 3_600_000L) + " 小时");
 		lore.add("§8所有按钮都在箱子里点击完成；旧命令仍然兼容");
@@ -288,12 +288,12 @@ public final class CloudViewModel {
 		buttons.add(btn(23, "PAPER", "§e我的专利", Action.OPEN_PATENTS, true,
 			"已结案专利列表与详情（共 " + patents + " 项）",
 			"人工审核信息、申请独立调用、查看只读档案"));
-		buttons.add(btn(24, "CHEST", "§e我的调用", Action.OPEN_CALLS, true,
+		buttons.add(btn(24, "CHEST", "§e我的机器", Action.OPEN_CALLS, true,
 			"我的独立机器调用与仓库（" + myCalls + " / " + CloudService.MAX_CALLS_PER_PLAYER + " 台）",
 			"投入库存、取出产物、暂停/继续、停止、删除"));
 		buttons.add(btn(30, "BOOK", "§f帮助与说明", Action.OPEN_HELP, true, "图形界面各页面能做什么、如何操作，", "以及保留的旧命令对照"));
 		buttons.add(btn(32, "COMPASS", "§7刷新状态", Action.REFRESH, true, "按当前服务器时钟重新读取最新状态"));
-		buttons.add(btn(45, "ARROW", "§e返回探索与资讯", Action.BACK, true, "返回服务器分类菜单"));
+		buttons.add(btn(45, "ARROW", "§e返回交易与生产", Action.BACK, true, "返回服务器分类菜单"));
 		buttons.add(btn(53, "BARRIER", "§c关闭", Action.CLOSE, true, "关闭界面，不执行其他操作"));
 		return new Page(View.MAIN, "云端机器", null, 0, "NETHER_STAR", "§6云端机器 §7· §f" + name, lore, List.of(), List.of(), buttons, null, 0);
 	}
@@ -345,7 +345,7 @@ public final class CloudViewModel {
 			List<Button> buttons = new ArrayList<>();
 			buttons.add(btn(20, "LIME_CONCRETE", "§a新建设计", Action.NEW_DESIGN, true, "当前没有设计在编辑或验证中", "点击后分配独立工坊维度开始"));
 			buttons.add(btn(22, "PAPER", "§e查看已结案专利", Action.OPEN_PATENTS, true, "查看专利列表与详情"));
-			buttons.add(btn(24, "CHEST", "§e我的调用", Action.OPEN_CALLS, true, "管理已有调用与仓库"));
+			buttons.add(btn(24, "CHEST", "§e我的机器", Action.OPEN_CALLS, true, "管理已有调用与仓库"));
 			buttons.add(btn(45, "ARROW", "§7返回主页面", Action.BACK, true, "返回云端机器主页面"));
 			buttons.add(btn(49, "COMPASS", "§7刷新状态", Action.REFRESH, true, "重新读取最新业务状态"));
 			buttons.add(btn(53, "BARRIER", "§7关闭", Action.CLOSE, true, "关闭界面"));
@@ -421,7 +421,7 @@ public final class CloudViewModel {
 			"§e工坊 / 验证进度：实时显示已运行、剩余、采样进度与下次采样倒计时；可确认完工、放弃设计。",
 			"§e确认完工并验证：需要二次确认，封存后强制旁观、不可再改，满窗自动结案。",
 			"§e我的专利：分页列表 → 详情查看输入/产出每小时速率、人工审核状态与间隔统计；可申请独立调用、查看只读档案。",
-			"§e我的调用：分页列表 → 详情展示输入/产出仓库（图标、容量条、剩余容量）；可投入库存、取出产物、暂停/继续、停止、永久删除。",
+			"§e我的机器：分页列表 → 详情展示输入/产出仓库（图标、容量条、剩余容量）；可投入库存、取出产物、暂停/继续、停止、永久删除。",
 			"§7危险操作（确认完工、放弃设计、停止、删除）都有二次确认，确认时按最新状态重新校验。",
 			"§7验证规则：" + scheduleText(cfg) + "；速率 = 整个窗口总净变化 ÷ " + cfg.totalMinutes() + " 分钟 × 60，折合每小时。",
 			"§8旧命令仍然兼容：/cloudmachine new|continue|confirm|verify|abandon|patents|calls|view|admin。",
@@ -541,7 +541,7 @@ public final class CloudViewModel {
 		buttons.add(btn(20, "LIME_CONCRETE", "§a申请独立调用", Action.PATENT_CALL, canCall,
 			canCall ? "占用一个调用名额（当前 " + myCalls + " / " + CloudService.MAX_CALLS_PER_PLAYER + " 台）" : revoked ? "该专利已被撤销（REVOKED），不能申请调用" : "调用名额已满（" + CloudService.MAX_CALLS_PER_PLAYER + " 台），请先删除不用的调用",
 			canCall ? "生成独立的输入仓库与产出仓库，按全局小时结算" : "需要先处理已有调用后才能再申请",
-			canCall ? "点击后立即创建；可在「我的调用」里投入库存与取出产物" : "点击不会执行任何操作"));
+			canCall ? "点击后立即创建；可在「我的机器」里投入库存与取出产物" : "点击不会执行任何操作"));
 		buttons.add(btn(22, "ENDER_PEARL", "§b查看只读档案", Action.PATENT_VIEW, canView,
 			canView ? "只读旁观工坊档案，不运行真实机器" : "你有进行中的设计 " + active.id + "，完成或放弃后才能查看档案",
 			canView ? "使用独立临时档案角色，返回时恢复主服角色" : "此限制与原 /cloudmachine view 相同"));
@@ -585,11 +585,11 @@ public final class CloudViewModel {
 			buttons.add(btn(20, "PAPER", "§e前往我的专利", Action.OPEN_PATENTS, true, "打开专利列表，选一个专利申请调用"));
 			buttons.add(btn(45, "ARROW", "§7返回主页面", Action.BACK, true, "返回云端机器主页面"));
 			buttons.add(btn(53, "BARRIER", "§7关闭", Action.CLOSE, true, "关闭界面"));
-			return new Page(View.CALLS, "我的调用", null, 0, "CHEST", "§7还没有专利调用", lore, List.of(), List.of(), buttons, View.MAIN, 0);
+			return new Page(View.CALLS, "我的机器", null, 0, "CHEST", "§7还没有专利调用", lore, List.of(), List.of(), buttons, View.MAIN, 0);
 		}
 		int pages = (total + PER_PAGE - 1) / PER_PAGE;
 		int cur = clampPage(page, total);
-		return new Page(View.CALLS, "我的调用", null, cur, "CHEST", "§6我的调用", List.of(), List.of(), List.of(), callListButtons(calls, viewer, cur, pages), View.MAIN, 0);
+		return new Page(View.CALLS, "我的机器", null, cur, "CHEST", "§6我的机器", List.of(), List.of(), List.of(), callListButtons(calls, viewer, cur, pages), View.MAIN, 0);
 	}
 
 	private static List<String> orderedKeys(Map<String, String> contract, Map<String, Long> stock) {
@@ -627,7 +627,7 @@ public final class CloudViewModel {
 		ProductionCall c = callId == null || state.calls == null ? null : state.calls.get(callId);
 		if (c == null || !viewer.equals(c.owner)) {
 			List<Button> buttons = new ArrayList<>();
-			buttons.add(btn(45, "ARROW", "§7返回我的调用", Action.BACK, true, "返回调用列表"));
+			buttons.add(btn(45, "ARROW", "§7返回我的机器", Action.BACK, true, "返回调用列表"));
 			buttons.add(btn(53, "BARRIER", "§7关闭", Action.CLOSE, true, "关闭界面"));
 			String msg = c == null ? "调用不存在或已被删除" : "这不是你的调用，未执行任何操作";
 			return new Page(View.CALL, "调用详情", callId, page, "BARRIER", "§c" + msg, List.of(msg, "界面不会显示或操作不属于你的仓库。"), List.of(), List.of(), buttons, View.CALLS, page);
@@ -671,7 +671,7 @@ public final class CloudViewModel {
 			canDelete ? "打开二次确认，永久移除该调用（输入/产出仓库须为空）" : "仓库仍有物品（输入 " + usedIn + " 件 / 产出 " + usedOut + " 件），清空后才能删除",
 			canDelete ? "调用编号、进度与仓库状态都会删除，不可恢复" : "输入仓由结算消耗、产出请先取出"));
 		buttons.add(btn(42, "COMPASS", "§7刷新状态", Action.REFRESH, true, "按最新业务状态刷新详情"));
-		buttons.add(btn(45, "ARROW", "§7返回我的调用", Action.BACK, true, "返回调用列表"));
+		buttons.add(btn(45, "ARROW", "§7返回我的机器", Action.BACK, true, "返回调用列表"));
 		buttons.add(btn(53, "BARRIER", "§7关闭", Action.CLOSE, true, "关闭界面"));
 		List<Stock> stocks = new ArrayList<>();
 		fillStocks(pat, c, stocks);

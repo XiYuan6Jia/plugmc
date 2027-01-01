@@ -83,7 +83,7 @@ final class Views {
 		page.button(48, muted ? GRAY_DYE : NOTE_BLOCK, YELLOW, "普通提醒 · " + (muted ? "关闭" : "开启"),
 			() -> { readers.toggle(p.getUniqueId()); home(p); }, "重要公告仍会提醒", "› 点击切换");
 		route(page, 50, PAPER, "news", false, null, "周报、物产与财经行情");
-		page.show(Bukkit.getPluginManager().isPluginEnabled("server-menu") ? () -> p.performCommand("menu") : null);
+		page.show(Bukkit.getPluginManager().isPluginEnabled("server-menu") ? () -> p.performCommand("server-menu:menu world") : null);
 	}
 
 	private void postButton(Page page, int slot, Post post, Runnable action) {
@@ -97,7 +97,7 @@ final class Views {
 
 	void current(Player p) {
 		var rows = entries(Tab.NOW,"",System.currentTimeMillis());
-		if (rows.size() == 1) open(p,rows.getFirst().post,false,() -> home(p));
+		if (rows.size() == 1) open(p,rows.getFirst().post,false,() -> back(p, Tab.NOW));
 		else list(p,Tab.NOW,"",0);
 	}
 
@@ -132,7 +132,12 @@ final class Views {
 			}
 		}
 		page.pages(index,rows.size(),21,n -> list(p,tab,filter,n));
-		page.show(() -> home(p));
+		page.show(() -> back(p, tab));
+	}
+
+	private void back(Player p, Tab tab) {
+		String target = tab == Tab.NOW ? "current" : tab.name().toLowerCase(java.util.Locale.ROOT);
+		if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, target)) home(p);
 	}
 
 	void open(Player p, Post post, boolean preview, Runnable back) {

@@ -35,7 +35,7 @@ final class Desk extends Panel {
 		v.b(31,WRITTEN_BOOK,"年终特刊",()->p.performCommand("newyear special"));
 		v.b(32,MAP,"服务器新闻",()->p.performCommand("news"));
 		v.b(40,JUKEBOX,"个人音乐设置",()->p.performCommand("newyear music"));
-		v.show(admin(p)?this::home:null);
+		v.show(admin(p) ? this::home : () -> p.performCommand("server-menu:menu world"));
 	}
 	void home(){
 		var v=new Page("活动与典礼管理");

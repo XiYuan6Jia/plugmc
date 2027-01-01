@@ -106,7 +106,7 @@ public final class TpaGui implements Listener {
 		}
 
 		if (Bukkit.getPluginManager().isPluginEnabled("server-menu")) {
-			holder.set(45, button(Material.ARROW, "&e返回玩法与社区", List.of()), p -> p.performCommand("server-menu:menu community"));
+			holder.set(45, button(Material.ARROW, "&e返回传送菜单", List.of()), p -> p.performCommand("server-menu:menu travel"));
 		}
 		if (current > 0) holder.set(47, button(Material.ARROW, "&e上一页", List.of()), p -> open(p, mode, current - 1));
 		if (current + 1 < pages) holder.set(51, button(Material.ARROW, "&e下一页", List.of()), p -> open(p, mode, current + 1));

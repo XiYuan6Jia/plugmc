@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class GuiNavigation {
 	private static final String MENU_PLUGIN = "server-menu";
-	private static final String MENU_COMMAND = "server-menu:menu economy";
+	private static final String MENU_COMMAND = "server-menu:menu econ-shops";
 
 	private GuiNavigation() {
 	}
@@ -25,6 +25,8 @@ public final class GuiNavigation {
 	}
 
 	public static void back(Player player) {
+		if (com.xiyuan.plugmc.ui.MenuOrigin.back(player, "shop", "market", "auction", "order", "bank", "mail", "trade", "baltop",
+			"personal-market", "personal-auction", "personal-order")) return;
 		if (!hasParentMenu() || !player.performCommand(MENU_COMMAND)) {
 			player.closeInventory();
 		}
@@ -32,7 +34,7 @@ public final class GuiNavigation {
 
 	public static ItemStack backButton() {
 		return button(hasParentMenu()
-			? List.of("&7返回交易与经济分类")
+			? List.of("&7返回进入此页的菜单")
 			: List.of("&7关闭当前界面"));
 	}
 
@@ -40,7 +42,7 @@ public final class GuiNavigation {
 		ItemStack item = new ItemStack(Material.ARROW);
 		ItemMeta meta = item.getItemMeta();
 		if (meta != null) {
-			meta.displayName(MenuText.component(hasParentMenu() ? "&e返回交易与经济" : "&c关闭"));
+			meta.displayName(MenuText.component(hasParentMenu() ? "&e返回上一级" : "&c关闭"));
 			meta.lore(MenuText.components(lore));
 			item.setItemMeta(meta);
 		}

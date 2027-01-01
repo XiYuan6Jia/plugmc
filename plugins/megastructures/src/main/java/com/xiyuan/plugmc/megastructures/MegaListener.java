@@ -142,7 +142,7 @@ public final class MegaListener implements Listener {
 			else if (slot == MegaTeleportMenu.RETURN_SLOT || menu.viewpointAt(slot) != null) MenuSound.CONFIRM.play(player);
 			switch (slot) {
 				case MegaTeleportMenu.MENU_SLOT -> {
-					if (org.bukkit.Bukkit.getPluginManager().isPluginEnabled("server-menu")) player.performCommand("server-menu:menu world");
+					if (org.bukkit.Bukkit.getPluginManager().isPluginEnabled("server-menu")) player.performCommand("server-menu:menu travel-mega-nav");
 				}
 				case MegaTeleportMenu.CLOSE_SLOT -> player.closeInventory();
 				case MegaTeleportMenu.RETURN_SLOT -> {

@@ -44,45 +44,25 @@ final class Views {
 			v.show(p, p::closeInventory);
 			return;
 		}
-		var v = new Page("小游戏中心 · 游艺楼");
-		v.button(4, FIREWORK_STAR, GOLD, "老友同乐", null, "房间制多人游戏 · 自带物品会妥善保存", "离开自动返回原位 · 不使用金币");
-		v.button(10, BOOKSHELF, AQUA, "全部游戏", () -> games(p, false));
-		v.button(12, EMERALD, GREEN, "当前开放", () -> games(p, true));
-		v.button(14, CLOCK, YELLOW, "等待中的房间", () -> list(p, true, false));
-		v.button(16, BOW, AQUA, "进行中的对局", () -> list(p, false, false));
-		v.button(20, CRAFTING_TABLE, GOLD, "创建房间", () -> games(p, true), "选择玩法后创建");
-		v.button(22, OAK_DOOR, AQUA, "我的房间", () -> {
-			if (mine == null) list(p, true, false); else room(p, mine);
-		}, mine == null ? "尚未加入 · 查看空房" : mine.title());
-		v.button(24, PAPER, AQUA, "好友邀请", () -> invitations(p));
-		v.button(29, WRITABLE_BOOK, AQUA, "我的游戏记录", () -> stats(p, false));
-		v.button(31, GOLDEN_HELMET, GOLD, "游戏排行榜", () -> stats(p, true));
-		v.button(33, BOOK, GREEN, "玩法帮助", () -> games(p, false), "选择游戏查看规则与作者", "加入 → 准备 → 房主开始 → 倒计时五秒", "游戏中点菜单可安全退出");
-		int pos = 38;
-		for (Game g : a.games.values()) {
-			if (pos > 42) break;
-			card(v, pos, g, () -> details(p,g));
-			pos += 2;
+		var v = new Page("小游戏中心");
+		int slot = 20;
+		for (String id : List.of("pillars", "builders", "gourd_guard")) {
+			Game game = a.games.get(id);
+			if (game != null) card(v, slot, game, () -> details(p, game));
+			else v.button(slot, GRAY_DYE, GRAY, "暂未开放", null);
+			slot += 2;
 		}
-		v.button(49, LEVER, LIGHT_PURPLE, "金币游艺", () -> p.performCommand("games"), "21 点 · 幸运转盘 · 老虎机");
-		v.show(p, () -> p.performCommand("menu"));
+		v.show(p, () -> p.performCommand("server-menu:menu community"));
 	}
 
 	void games(Player p, boolean open) {
-		var v = new Page(open ? "当前开放 · 选择游戏" : "全部游戏 · 玩法介绍");
-		int slot = 10;
-		for (Game g : a.games.values()) {
-			if (open && !a.open(g)) continue;
-			card(v, slot++, g, () -> details(p, g));
-		}
-		if (slot == 10) v.button(22, CLOCK, YELLOW, "暂无开放游戏", null, "请稍后再试");
-		v.show(p, () -> home(p));
+		home(p);
 	}
 
 	void card(Page v, int slot, Game game, Runnable click) {
 		var g = game.info();
 		var group = rooms.all.values().stream().filter(r -> r.game == game).toList();
-		v.button(slot, g.icon(), GOLD, g.title() + (a.open(game) ? " · 开放" : " · 暂停"), click,
+		v.button(slot, g.icon(), GOLD, g.title() + (a.open(game) ? "" : " · 暂停"), click,
 			g.original(), g.rules(), game.guide()[0],
 			g.minimum() + "～" + g.capacity() + " 人 · 推荐 " + g.recommended() + " 人",
 			"房间 " + group.size() + " · 对局人数 " + group.stream().filter(r -> !r.waiting()).mapToInt(r -> r.members.size()).sum(),
@@ -99,11 +79,20 @@ final class Views {
 					GREEN, "创建 · " + policy.label, () -> rooms.create(p, g, policy));
 				slot += 2;
 			}
-			v.button(25, COMPASS, GOLD, "加入游戏", () -> list(p, true, false));
+			v.button(25, COMPASS, GOLD, "加入游戏", () -> list(p, true, false, g));
 		}
 		if (a.open(g) && g.solo() != null) v.button(13, FIREWORK_ROCKET, GREEN, "单人游玩", () -> solo(p,g), "选择难度后直接开始");
-		v.button(30, COMPARATOR, AQUA, "游戏设置", () -> settings(p, g, rooms.of(p.getUniqueId())));
-		v.button(32, BOOK, YELLOW, "我的战绩", () -> board(p, g, false));
+		v.button(29, COMPARATOR, AQUA, "游戏设置", () -> settings(p, g, rooms.of(p.getUniqueId())));
+		v.button(31, BOOK, YELLOW, "我的战绩", () -> board(p, g, false, () -> details(p, g)));
+		v.button(33, GOLDEN_HELMET, GOLD, "游戏排行榜", () -> board(p, g, true, () -> details(p, g)));
+		v.button(38, CLOCK, AQUA, "进行中的对局", () -> list(p, false, false, g));
+		v.button(42, PLAYER_HEAD, AQUA, "我的房间", () -> {
+			var current = rooms.of(p.getUniqueId());
+			if (current == null) {
+				com.xiyuan.plugmc.ui.MenuSound.FAIL.play(p);
+				p.sendMessage("你还没有加入房间。");
+			} else room(p, current);
+		});
 		v.button(40, MAP, GOLD, "玩法与来源", () -> {
 			p.closeInventory();
 			Component text = Component.text(g.info().source(), AQUA);
@@ -133,9 +122,19 @@ final class Views {
 	}
 
 	void list(Player p, boolean waiting, boolean admin) {
+		list(p, waiting, admin, null);
+	}
+
+	void list(Player p, boolean waiting, boolean admin, Game filter) {
+		Runnable back = () -> {
+			if (admin) admin(p);
+			else if (filter != null) details(p, filter);
+			else if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "room")) home(p);
+		};
 		var v = new Page(admin ? "全部房间 · 管理" : waiting ? "等待玩家" : "正在进行");
 		int slot = 9;
 		for (Room r : rooms.all.values()) {
+			if (filter != null && r.game != filter) continue;
 			if (!admin && (waiting != r.waiting() || r.policy == Policy.INVITE && !r.members.containsKey(p.getUniqueId()))) continue;
 			if (slot >= 45) break;
 			v.button(slot++, r.game.info().icon(), GOLD, r.title(), () -> {
@@ -146,8 +145,8 @@ final class Views {
 			}, r.policy.label + " · " + r.state.label, "房主 " + r.members.get(r.host) + " · 人数 " + r.members.size(),
 				waiting ? "点击加入或提出申请" : "当前不可加入");
 		}
-		if (slot == 9) v.button(22, PAPER, GRAY, "暂无房间", () -> games(p, true), "查看开放游戏");
-		v.show(p, () -> { if (admin) admin(p); else home(p); });
+		if (slot == 9) v.button(22, PAPER, GRAY, "暂无房间", back, "返回上一级");
+		v.show(p, back);
 	}
 
 	void room(Player p, Room r) {
@@ -180,7 +179,7 @@ final class Views {
 			}, () -> room(p, r)));
 		}
 		v.button(38, RED_DYE, RED, "离开房间", () -> { if (rooms.of(id) == r) rooms.leave(id); home(p); });
-		v.show(p, () -> home(p));
+		v.show(p, () -> { if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "room")) details(p, r.game); });
 	}
 
 	void member(Player p, Room r, UUID id, boolean admin) {
@@ -226,7 +225,7 @@ final class Views {
 			slot += 2;
 		}
 		if (slot == 9) v.button(22, PAPER, GRAY, "没有待处理邀请", null);
-		v.show(p, () -> home(p));
+		v.show(p, () -> { if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "invites")) home(p); });
 	}
 
 	void settings(Player p, Game g, Room r) {
@@ -267,13 +266,13 @@ final class Views {
 		var v = new Page(ranking ? "排行榜 · 选择游戏" : "战绩 · 选择游戏");
 		int pos=20;
 		for (Game g : a.games.values()) {
-			v.button(pos,g.info().icon(),GOLD,g.info().title(),()->board(p,g,ranking));
+			v.button(pos,g.info().icon(),GOLD,g.info().title(),()->board(p,g,ranking, () -> stats(p, ranking)));
 			pos+=2;
 		}
-		v.show(p,()->home(p));
+		v.show(p, () -> { if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "stats")) home(p); });
 	}
 
-	void board(Player p,Game game,boolean ranking) {
+	void board(Player p, Game game, boolean ranking, Runnable back) {
 		if (a.records == null) { p.sendMessage("战绩暂不可用"); return; }
 		var v = new Page(game.info().title() + (ranking ? " · 排行榜" : " · 我的战绩"));
 		int slot = 9;
@@ -298,7 +297,7 @@ final class Views {
 			}
 		}
 		if (slot == 9) v.button(22, PAPER, GRAY, "暂无完整对局", null);
-		v.show(p, () -> home(p));
+		v.show(p, back);
 	}
 
 	void confirm(Player p, String text, Runnable yes, Runnable back) {

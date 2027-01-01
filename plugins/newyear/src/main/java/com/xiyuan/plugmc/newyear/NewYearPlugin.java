@@ -274,6 +274,10 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			}
 		} else if (sender instanceof Player p) {
 			switch (action) {
+				case "honors" -> {
+					if (titles != null) titles.gallery(p, 0);
+					else p.sendMessage("荣誉收藏暂不可用。");
+				}
 				case "titles" -> {
 					if (titles != null) titles.open(p);
 					else p.sendMessage("称号收藏暂不可用。");

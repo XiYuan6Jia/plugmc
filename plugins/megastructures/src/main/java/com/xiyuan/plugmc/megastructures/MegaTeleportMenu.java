@@ -44,7 +44,7 @@ public final class MegaTeleportMenu implements InventoryHolder {
 			inventory.setItem(slot, viewpointItem(viewpoint));
 		}
 		if (Bukkit.getPluginManager().isPluginEnabled("server-menu")) {
-			inventory.setItem(MENU_SLOT, named(Material.ARROW, "&e返回探索与资讯", List.of()));
+			inventory.setItem(MENU_SLOT, named(Material.ARROW, "&e返回巨构世界导航", List.of()));
 		}
 		inventory.setItem(RETURN_SLOT, named(Material.RECOVERY_COMPASS, "&b离开巨构", List.of("&7回到进入巨构前的位置")));
 		inventory.setItem(CLOSE_SLOT, named(Material.BARRIER, "&c关闭", List.of("&7关闭传送列表")));

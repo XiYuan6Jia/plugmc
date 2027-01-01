@@ -61,7 +61,21 @@ public final class MenuListener implements Listener {
 	}
 
 	@EventHandler
+	public void onClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+		if (!(event.getPlayer() instanceof Player player)) return;
+		if (event.getReason() == org.bukkit.event.inventory.InventoryCloseEvent.Reason.OPEN_NEW) return;
+		if (!plugin.isEnabled()) return;
+		plugin.getServer().getScheduler().runTask(plugin, () -> {
+			if (player.getOpenInventory().getTopInventory().getHolder(false) == null
+				|| player.getOpenInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING) {
+				com.xiyuan.plugmc.ui.MenuOrigin.clear(plugin, player);
+			}
+		});
+	}
+
+	@EventHandler
 	public void onPlayerQuit(PlayerQuitEvent event) {
+		com.xiyuan.plugmc.ui.MenuOrigin.clear(plugin, event.getPlayer());
 		plugin.handleQuit(event.getPlayer());
 	}
 }

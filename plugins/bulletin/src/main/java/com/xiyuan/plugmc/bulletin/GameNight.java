@@ -120,7 +120,10 @@ final class GameNight {
 
 	/** 主世界出生点入口公告：仅合并启动器菜单更新，保留线上其他公告与草稿。 */
 	static void releaseMenuSpawn(Board board, YamlConfiguration notice) {
-		String id = "menu-spawn";
+		releaseMenuUpdate(board, notice, "menu-spawn");
+	}
+
+	static void releaseMenuUpdate(Board board, YamlConfiguration notice, String id) {
 		String path = "posts." + id;
 		if (board.data.contains(path)) {
 			if (!java.util.Objects.equals(board.data.getString(path + ".title"), notice.getString("title")))

@@ -389,6 +389,9 @@ public final class NewsPlugin extends JavaPlugin implements NewsService, Command
 				sender.sendMessage(NewsText.component(NewsFormat.chatReport(issue, zone, true, issue.finance())));
 			}
 			case "list" -> sendList(sender);
+			case "finance-menu" -> {
+				if (sender instanceof Player player) gui.openFinance(player, currentWeek().key(), true, 0);
+			}
 			case "finance" -> sendFinance(sender, args);
 			case "status" -> {
 				if (!sender.hasPermission("news.admin")) {

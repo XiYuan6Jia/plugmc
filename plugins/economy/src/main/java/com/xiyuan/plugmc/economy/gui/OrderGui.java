@@ -58,6 +58,10 @@ public final class OrderGui {
 		return true;
 	}
 
+	public void openMine(Player player) {
+		openList(player, 0, player.getUniqueId());
+	}
+
 	private void openList(Player player, int page, java.util.UUID buyer) {
 		List<BuyOrder> orders = service.orders().stream()
 			.filter(BuyOrder::active)
@@ -66,7 +70,7 @@ public final class OrderGui {
 		String heading = "&8收购订单";
 		if (buyer != null) {
 			String name = Bukkit.getOfflinePlayer(buyer).getName();
-			heading = "&8" + (name == null ? "这个摊主" : name) + " 的收购";
+			heading = buyer.equals(player.getUniqueId()) ? "&8我的收购" : "&8" + (name == null ? "这个摊主" : name) + " 的收购";
 		}
 		int pageCount = Math.max(1, (orders.size() + PAGE_SIZE - 1) / PAGE_SIZE);
 		int current = Math.max(0, Math.min(page, pageCount - 1));
@@ -95,7 +99,9 @@ public final class OrderGui {
 			holder.link(46, item(Material.PLAYER_HEAD, "&b我的收购", List.of("&7只看我发布的条目")),
 				p -> openList(p, 0, p.getUniqueId()));
 		} else {
-			holder.footer("收购列表", p -> openList(p, 0));
+			holder.footer("上一级", p -> {
+				if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "personal-order")) openList(p, 0);
+			});
 		}
 		holder.link(48, item(Material.COMPASS, "&b选择物品求购", List.of(
 			"&7从全部物品中选择要收购的东西",

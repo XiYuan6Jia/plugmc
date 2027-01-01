@@ -89,7 +89,9 @@ public final class AuctionGui {
 			holder.link(46, item(Material.PLAYER_HEAD, "&b我的拍卖", List.of("&7只看我发布的条目")),
 				p -> openList(p, 0, p.getUniqueId()));
 		} else {
-			holder.footer("拍卖行", p -> openList(p, 0));
+			holder.footer("上一级", p -> {
+				if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "personal-auction")) openList(p, 0);
+			});
 		}
 		holder.set(50, item(Material.EMERALD, "&a上拍主手物品", List.of(
 			"&7把主手物品放到拍卖行",

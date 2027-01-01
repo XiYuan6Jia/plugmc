@@ -132,8 +132,8 @@ final class StockGui implements Listener {
 		}
 
 		if (plugin.getServer().getPluginManager().isPluginEnabled("server-menu")) {
-			holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回交易与经济"));
-			holder.actions.put(SLOT_BACK, () -> player.performCommand("server-menu:menu economy"));
+			holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回商店与市场"));
+			holder.actions.put(SLOT_BACK, () -> player.performCommand("server-menu:menu econ-shops"));
 		}
 		// 底部功能区
 		holder.inventory.setItem(38, item(Material.CHEST, "&e我的持仓", "&7查看持股、成本、浮盈与分红", "&8点击进入"));
@@ -143,10 +143,6 @@ final class StockGui implements Listener {
 		holder.actions.put(40, () -> openFeed(player, 0));
 		holder.inventory.setItem(42, pending > 0 ? item(Material.EMERALD, "&a待领分红：&e" + pending + " 件", "&7点击一次性领取到背包", "&e点击领取") : item(Material.GRAY_DYE, "&7暂无待领分红", "&7结算时会自动尝试放进背包", "&7放不下的会存到这里"));
 		holder.actions.put(42, () -> claim(player));
-		if (player.hasPermission("stock.admin")) {
-			holder.inventory.setItem(44, item(Material.COMMAND_BLOCK, "&c交易所管理", "&7结算、停牌、追加做市资金", "&8管理员专用"));
-			holder.actions.put(44, () -> openAdmin(player));
-		}
 		holder.inventory.setItem(SLOT_CLOSE, item(Material.BARRIER, "&c关闭"));
 		holder.actions.put(SLOT_CLOSE, player::closeInventory);
 		holder.inventory.setItem(SLOT_REFRESH, item(Material.COMPASS, "&b刷新行情", "&7重新读取最新报价"));
@@ -431,8 +427,8 @@ final class StockGui implements Listener {
 			"&8持有股票 = 股东，每个营业周期按持股比例分实物"));
 		holder.inventory.setItem(40, totalPending > 0 ? item(Material.EMERALD, "&a领取全部分红 &7(" + totalPending + " 件)", "&7把待领实物放进背包", "&7背包放不下的继续保留待领", "&e点击领取") : item(Material.GRAY_DYE, "&7暂无待领分红", "&8待领是离线或背包满时暂存的实物分红"));
 		holder.actions.put(40, () -> claim(player));
-		holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回交易所首页"));
-		holder.actions.put(SLOT_BACK, () -> openHome(player));
+		holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回上一级"));
+		holder.actions.put(SLOT_BACK, () -> { if (!com.xiyuan.plugmc.ui.MenuOrigin.back(player, "holding")) openHome(player); });
 		holder.inventory.setItem(SLOT_CLOSE, item(Material.BARRIER, "&c关闭"));
 		holder.actions.put(SLOT_CLOSE, player::closeInventory);
 		player.openInventory(holder.inventory);
@@ -589,8 +585,8 @@ final class StockGui implements Listener {
 			}
 			openAdmin(player);
 		});
-		holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回交易所首页"));
-		holder.actions.put(SLOT_BACK, () -> openHome(player));
+		holder.inventory.setItem(SLOT_BACK, item(Material.ARROW, "&e返回上一级"));
+		holder.actions.put(SLOT_BACK, () -> { if (!player.performCommand("admin-menu")) openHome(player); });
 		holder.inventory.setItem(SLOT_CLOSE, item(Material.BARRIER, "&c关闭"));
 		holder.actions.put(SLOT_CLOSE, player::closeInventory);
 		player.openInventory(holder.inventory);

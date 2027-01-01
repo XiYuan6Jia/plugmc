@@ -87,33 +87,37 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 	private void home(Player p) {
 		var page = new AdminPage("管理员菜单");
 		page.button(4, NETHER_STAR, GOLD, "服务器管理", null, "所有操作使用你自己的权限");
-		if (active && getConfig().getBoolean("show-review-shortcuts",false)) {
-			var progress = ReviewProgress.read(p);
-			page.button(13, FIREWORK_ROCKET, GOLD, "短期专项  ·  新年活动验收",
-				() -> checklist(p), progress.summary(), "主城、人偶、音乐、读物和三地烟花");
-			filters(p, page, progress, 11, 15);
-		}
 		if (p.hasPermission("bulletin.admin") && Bukkit.getPluginManager().isPluginEnabled("bulletin"))
-			page.button(24, BELL, GOLD, "活动公告管理", () -> run(p, "bulletin admin"), "专题、更新、发布、阅读统计和提醒");
+			page.button(11, BELL, GOLD, "活动公告管理", () -> run(p, "bulletin admin"), "专题、更新、发布、阅读统计和提醒");
 		if (p.hasPermission("arcade.admin") && Bukkit.getPluginManager().isPluginEnabled("arcade"))
-			page.button(20, GRASS_BLOCK, AQUA, "世界与维度管理", () -> run(p, "arcade worlds"), "查看分组、性能与保护状态");
+			page.button(19, GRASS_BLOCK, AQUA, "世界与维度管理", () -> run(p, "arcade worlds"), "查看分组、性能与保护状态");
 		if (p.hasPermission("arcade.admin") && Bukkit.getPluginManager().isPluginEnabled("arcade")) {
-			page.button(38, FIREWORK_STAR, GOLD, "小游戏管理", () -> run(p, "arcade admin"), "房间、恢复、开关与性能");
-			if(getConfig().getBoolean("show-review-shortcuts",false))page.button(42, GOLDEN_HELMET, GOLD, "小游戏中心建设验收", () -> run(p, "admin-menu arcade"), "92 项 · 独立于新年活动验收");
+			page.button(17, FIREWORK_STAR, GOLD, "小游戏管理", () -> run(p, "arcade admin"), "房间、恢复、开关与性能");
+
 		}
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
-			page.button(40, FISHING_ROD, GOLD, "锦鲤活动管理", () -> run(p, "newyear koi admin"), "概率、保底、赐福、编号、放生与统计");
+			page.button(15, FISHING_ROD, GOLD, "锦鲤活动管理", () -> run(p, "newyear koi admin"), "概率、保底、赐福、编号、放生与统计");
 		if (p.hasPermission("ceremony.admin") && Bukkit.getPluginManager().isPluginEnabled("ceremony")) {
-			page.button(3, WRITABLE_BOOK, GOLD, "活动与典礼管理", () -> run(p, "ceremony"), "主持手册 · 流程 · 颁奖 · 音乐与舞台");
-			page.button(5, ENDER_PEARL, AQUA, "集体传送管理", () -> run(p, "ceremony gather"), "常驻 · 组队、集合与返程");
-			if(getConfig().getBoolean("show-review-shortcuts",false))page.button(31, GOLD_BLOCK, GOLD, "年度荣誉盛典验收", () -> run(p, "ceremony review"), "独立记录 · 支持彩排");
+			page.button(9, WRITABLE_BOOK, GOLD, "活动与典礼管理", () -> run(p, "ceremony"), "主持手册 · 流程 · 颁奖 · 音乐与舞台");
+			page.button(21, ENDER_PEARL, AQUA, "集体传送管理", () -> run(p, "ceremony gather"), "常驻 · 组队、集合与返程");
+
 		}
-		page.button(28, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
+		if (p.hasPermission("hub.admin")) {
+			page.button(23, RESPAWN_ANCHOR, GOLD, "设置主城出生点", () -> run(p, "hub setspawn"), "将当前位置设为出生点");
+			page.button(25, BRICKS, RED, "重建主城大厅", () -> run(p, "server-menu:menu hub-rebuild"), "需要再次确认");
+			page.button(37, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
+		}
+		if (p.hasPermission("server-menu.admin"))
+			page.button(29, COMPARATOR, GOLD, "经济管理", () -> run(p, "server-menu:menu eco-admin"));
+		if (p.hasPermission("stock.admin"))
+			page.button(31, COMMAND_BLOCK, GOLD, "交易所管理", () -> run(p, "stock manage"));
+		if (p.hasPermission("lowhp.admin"))
+			page.button(33, NOTE_BLOCK, GOLD, "重发低血量资源包", () -> run(p, "lowhp pack"));
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
-			page.button(22, GOLD_NUGGET, GOLD, "活动商店与通宝管理", () -> run(p, "newyear admin"), "发放、流水、限购、销量、样品及自检");
-		page.button(30, BARREL, AQUA, "商业街状态", () -> run(p, "bazaar status"), "查看摊位分配");
-		page.button(32, GOLD_INGOT, AQUA, "经济自检", () -> run(p, "eco doctor"), "检查账本与托管");
-		page.button(34, END_CRYSTAL, AQUA, "巨构自检", () -> run(p, "mega check"), "查看维度和观景点");
+			page.button(13, GOLD_NUGGET, GOLD, "活动商店与通宝管理", () -> run(p, "newyear admin"), "发放、流水、限购、销量、样品及自检");
+		page.button(39, BARREL, AQUA, "商业街状态", () -> run(p, "bazaar status"), "查看摊位分配");
+		page.button(41, GOLD_INGOT, AQUA, "经济自检", () -> run(p, "eco doctor"), "检查账本与托管");
+		page.button(43, END_CRYSTAL, AQUA, "巨构自检", () -> run(p, "mega check"), "查看维度和观景点");
 		page.show(p, () -> run(p, "menu"));
 	}
 

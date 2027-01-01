@@ -1,6 +1,7 @@
 package com.xiyuan.plugmc.servermenu;
 
 import com.xiyuan.plugmc.ui.MenuSound;
+import com.xiyuan.plugmc.ui.MenuOrigin;
 import com.xiyuan.plugmc.economy.api.EconomyAuditService;
 import com.xiyuan.plugmc.economy.api.EconomyService;
 import org.bukkit.Bukkit;
@@ -678,77 +679,135 @@ public final class MenuManager {
 	}
 
 	public void open(Player player) {
-		Map<Integer, MenuButton> visible = buttons;
-		if (player.hasPermission("admin-menu.use") && Bukkit.getPluginManager().isPluginEnabled("admin-menu")) {
-			visible = new LinkedHashMap<>(buttons);
-			for (int slot = size - 9; slot < size; slot++) {
-				if (visible.containsKey(slot)) continue;
-				visible.put(slot, new MenuButton(Material.COMMAND_BLOCK, "&6管理员菜单",
-					List.of("&7活动、传送与日常管理", "&e点击进入"), "player_command", "admin-menu", "admin-menu.use"));
-				break;
+		openSubmenu(player, "main");
+	}
+
+	public void openSubmenu(Player player, String id) {
+		if (com.xiyuan.plugmc.ui.ArcadeGuard.active(player)) {
+			player.performCommand("arcade");
+			return;
+		}
+		String parent = switch (id) {
+			case "travel-hub-nav", "travel-mega-nav", "travel-survival-nav" -> "travel-worlds";
+			case "travel-worlds" -> "travel";
+			case "personal-wallet", "personal-account", "personal-storage" -> "mine-items";
+			case "personal-points", "personal-settings", "mine-items", "mine-profile", "mine-production" -> "mine";
+			case "econ-shops", "econ-info", "econ-mine", "econ-settings" -> "economy";
+			default -> "main";
+		};
+		tree(player, id, () -> openSubmenu(player, parent));
+	}
+
+	private void tree(Player player, String id, Runnable previous) {
+		MenuOrigin.clear(plugin, player);
+		var page = MenuTree.PAGES.get(id);
+		int slots = page.rows() * 9;
+		MenuHolder h = new MenuHolder(slots, "&8" + page.title(), Map.of(), MenuHolder.Page.TREE, 0, id);
+		fillBackground(h, slots);
+		Runnable refresh = () -> tree(player, id, previous);
+		boolean root = id.equals("main");
+		if (!root) {
+			h.button(slots - 9, navigationItem(Material.ARROW, "&e返回上一级"), () -> {
+				MenuSound.BACK.play(player);
+				previous.run();
+			});
+			h.button(slots - 5, navigationItem(Material.BARRIER, "&c关闭"), () -> {
+				MenuSound.CLOSE.play(player);
+				player.closeInventory();
+			});
+		}
+		if (root || id.equals("personal-account") || id.equals("personal-wallet")) {
+			var head = createItem(player, new MenuButton(Material.PLAYER_HEAD, "&6" + player.getName(),
+				List.of("&7余额 &e{balance}", "&7账户 {frozen_status}", "&7签到 {daily_status}"), "none", "", ""));
+			head.editMeta(org.bukkit.inventory.meta.SkullMeta.class, meta -> meta.setOwningPlayer(player));
+			h.setButtonItem(root ? 14 : 4, head);
+		}
+		for (var entry : page.entries()) {
+			if (!entry.permission().isEmpty() && !player.hasPermission(entry.permission())) continue;
+			String hint = entry.hint();
+			if ((entry.target().equals("bulletin") || entry.target().equals("current"))
+				&& Bukkit.getPluginManager().isPluginEnabled("bulletin")) {
+				var notices = Bukkit.getServicesManager().load(com.xiyuan.plugmc.bulletin.BulletinService.class);
+				if (notices != null) hint = entry.target().equals("bulletin")
+					? "未读 " + notices.unread(player.getUniqueId()) + " 条" : "正在进行 " + notices.active() + " 项";
+			}
+			String color = switch (entry.action()) {
+				case "planned" -> "&8";
+				case "page" -> "&b&l";
+				case "daily", "balance" -> "&6";
+				default -> "&a";
+			};
+			var icon = createItem(player, new MenuButton(entry.icon(), color + entry.title(),
+				hint.isEmpty() ? List.of() : List.of("&7" + hint), "none", "", ""));
+			h.button(entry.slot(), icon, () -> select(player, entry, refresh));
+		}
+		player.openInventory(h.getInventory());
+	}
+
+	private void select(Player player, MenuTree.Entry e, Runnable refresh) {
+		if (!e.permission().isEmpty() && !player.hasPermission(e.permission())) {
+			unavailable(player, "没有使用此功能的权限。");
+			return;
+		}
+		switch (e.action()) {
+			case "page" -> {
+				MenuSound.OPEN.play(player);
+				tree(player, e.target(), refresh);
+			}
+			case "planned" -> unavailable(player, e.title() + "尚在规划中。");
+			case "sound" -> { MenuSound.toggle(player); refresh.run(); }
+			case "toggle_hud" -> {
+				plugin.toggleHud(player);
+				(plugin.isHudEnabled(player) ? MenuSound.UP : MenuSound.DOWN).play(player);
+				refresh.run();
+			}
+			case "balance" -> {
+				MenuSound.REFRESH.play(player);
+				player.sendMessage(MenuText.component(replacePlaceholders(player, "&6我的余额 &e{balance}")));
+				refresh.run();
+			}
+			case "daily" -> { player.performCommand("daily"); refresh.run(); }
+			case "survival_last_exit" -> plugin.survival().travel(player);
+			case "quick_home" -> { MenuSound.OPEN.play(player); quickHome(player, 0, refresh); }
+			default -> {
+				MenuOrigin.remember(plugin, player, e.target(), refresh);
+				if (e.action().startsWith("/")) {
+					String command = e.action().substring(1);
+					if (command.equals("dash") || command.equals("hub visit")) player.closeInventory();
+					if (player.performCommand(command)) MenuSound.OPEN.play(player);
+					else unavailable(player, "该功能暂不可用。");
+				} else execute(player, new MenuButton(e.icon(), e.title(), List.of(), e.action(), "", e.permission()));
 			}
 		}
-		if (Bukkit.getPluginManager().isPluginEnabled("newyear")) {
-			visible = new LinkedHashMap<>(visible);
-			for (int slot = size - 2; slot >= 0; slot--) {
-				if (visible.containsKey(slot)) continue;
-				visible.put(slot, new MenuButton(Material.NAME_TAG, "&6我的称号",
-					List.of("&7永久收藏 · 选择聊天称号或卸下", "&e点击查看"), "player_command", "newyear titles", ""));
-				break;
-			}
-			for (int slot = size - 1; slot >= 0; slot--) {
-				if (visible.containsKey(slot)) continue;
-				visible.put(slot, new MenuButton(Material.LANTERN, "&6新年活动 · 活动商店",
-					List.of("&7逛四店，领岁华通宝，兑换跨年纪念品", "&e点击进入活动摊"), "player_command", "newyear shop", ""));
-				break;
-			}
-		}
-		if (Bukkit.getPluginManager().isPluginEnabled("bulletin")) {
-			var notices = Bukkit.getServicesManager().load(com.xiyuan.plugmc.bulletin.BulletinService.class);
-			if (notices != null) {
-				visible = new LinkedHashMap<>(visible);
-				int unread = notices.unread(player.getUniqueId());
-				int active = notices.active();
-				var top = List.of(
-					new MenuButton(Material.BELL, "&6&l服务器公告" + (unread > 0 ? " &c● " + unread : ""),
-						List.of("&e未读 " + unread + " 条", "&7活动公告、玩法指南、服务器更新"), "player_command", "bulletin", ""),
-					new MenuButton(Material.LANTERN, "&e&l当前活动", List.of("&6正在进行 " + active + " 项", "&7查看详情与参与进度"),
-						"player_command", "bulletin current", ""),
-					new MenuButton(Material.WRITTEN_BOOK, "&b&l服务器新闻", List.of("&7每周产量统计与财经行情"), "news_panel", "", ""));
-				// 只改变本次显示布局，保留原有欢迎信息和自定义按钮。
-				for (int i = 0; i < top.size(); i++) {
-					int target = 2 + i * 2;
-					var previous = visible.get(target);
-					if (previous != null) {
-						int spare = size > 13 ? 13 : 0;
-						while (spare < size && (visible.containsKey(spare) || spare == 2 || spare == 4 || spare == 6)) spare++;
-						if (spare == size) continue;
-						visible.put(spare, previous);
-					}
-					visible.put(target, top.get(i));
-				}
-			}
-		}
-		if (Bukkit.getPluginManager().isPluginEnabled("arcade")) {
-			if (com.xiyuan.plugmc.ui.ArcadeGuard.active(player)) { player.performCommand("arcade"); return; }
-			visible = new LinkedHashMap<>(visible);
-			for (int slot = 22; slot < size; slot++) {
-				if (visible.containsKey(slot)) continue;
-				visible.put(slot, new MenuButton(Material.FIREWORK_STAR, "&6&l小游戏中心",
-					List.of("&7游艺楼 · 组局、邀请和战绩"), "player_command", "arcade", ""));
-				break;
-			}
-		}
-		MenuHolder holder = new MenuHolder(size, title, visible, MenuHolder.Page.MAIN, 0);
-		if (filler != null) {
-			for (int slot = 0; slot < size; slot++) {
-				holder.setButtonItem(slot, filler.clone());
-			}
-		}
-		for (Map.Entry<Integer, MenuButton> entry : visible.entrySet()) {
-			holder.setButtonItem(entry.getKey(), createItem(player, entry.getValue()));
-		}
-		player.openInventory(holder.getInventory());
+	}
+
+	private void unavailable(Player p, String message) {
+		MenuSound.FAIL.play(p);
+		p.sendMessage(MenuText.component("&c" + message));
+	}
+
+	private void quickHome(Player player, int page, Runnable back) {
+		if (!player.hasPermission("sethome.use") || !Bukkit.getPluginManager().isPluginEnabled("sethome")) return;
+		var service = Bukkit.getServicesManager().load(com.xiyuan.plugmc.sethome.api.HomeService.class);
+		if (service == null) { unavailable(player, "家园服务暂不可用。"); return; }
+		var h = panel("我的 Home", "我的传送点", back);
+		entries(h, service.names(player.getUniqueId()), page, "尚无家园，可在下方新增",
+			next -> quickHome(player, next, back), (slot, name) ->
+				h.button(slot, navigationItem(Material.RED_BED, "&a" + name, "&7点击开始传送"),
+					() -> runAndClose(player, "home " + name)));
+		h.button(48, navigationItem(Material.OAK_DOOR, "&e管理我的家园"), () -> {
+			MenuOrigin.remember(plugin, player, "homes", () -> quickHome(player, page, back));
+			homes(player, 0);
+		});
+		h.button(50, navigationItem(Material.EMERALD, "&a在这里新增家园"), () ->
+			chatPrompt.request(player, "&e输入新家园名称（1–16 个字）：", input -> {
+				if (input.isBlank() || input.length() > 16 || input.chars().anyMatch(Character::isWhitespace)
+					|| service.names(player.getUniqueId()).stream().anyMatch(input::equalsIgnoreCase))
+					unavailable(player, "名称无效或已存在，请从家园详情更新位置。");
+				else player.performCommand("sethome " + input);
+				quickHome(player, page, back);
+			}));
+		show(player, h);
 	}
 
 	public void openAdminPanel(Player player) {
@@ -761,7 +820,7 @@ public final class MenuManager {
 		EconomyAuditService audit = plugin.auditService();
 		if (audit == null) {
 			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c经济审计不可用（economy 未加载）"));
-			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回交易与经济"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回上一级"));
 			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 			player.openInventory(holder.getInventory());
 			return;
@@ -818,7 +877,7 @@ public final class MenuManager {
 			"&e点击后输入玩家名"
 		)));
 
-		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回交易与经济"));
+		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回上一级"));
 		holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 		holder.setButtonItem(53, navigationItem(Material.COMPARATOR, "&b重新检测"));
 		player.openInventory(holder.getInventory());
@@ -911,7 +970,7 @@ public final class MenuManager {
 		if (page > 0) {
 			holder.setButtonItem(PREVIOUS_PAGE_SLOT, navigationItem(Material.ARROW, "&e上一页"));
 		}
-		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回探索与资讯"));
+		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回活动与资讯"));
 		holder.setButtonItem(MAIN_PAGE_SLOT, navigationItem(Material.BARRIER, "&c关闭"));
 		if (page + 1 < pageCount) {
 			holder.setButtonItem(NEXT_PAGE_SLOT, navigationItem(Material.ARROW, "&e下一页"));
@@ -923,6 +982,7 @@ public final class MenuManager {
 		if (slot < 0 || slot >= holder.getInventory().getSize()) return;
 		ItemStack clicked = holder.getInventory().getItem(slot);
 		if (clicked == null || (filler != null && clicked.isSimilar(filler))) return;
+		if (holder.getPage() == MenuHolder.Page.TREE) { holder.click(slot); return; }
 		if (holder.getPage() != MenuHolder.Page.MAIN) {
 			if (slot == 45) MenuSound.BACK.play(player);
 			if (slot == 49) MenuSound.CLOSE.play(player);
@@ -932,31 +992,14 @@ public final class MenuManager {
 			holder.click(slot);
 			return;
 		}
-		if (holder.getPage() == MenuHolder.Page.SUBPAGE) {
-			switch (slot) {
-				case 45 -> open(player);
-				case 49 -> player.closeInventory();
-				case 47 -> openSubmenu(player, holder.getSubject(), holder.getPageNumber() - 1);
-				case 51 -> openSubmenu(player, holder.getSubject(), holder.getPageNumber() + 1);
-				default -> { MenuButton b = holder.getButton(slot); if (b != null) execute(player, b); }
-			}
-			return;
-		}
 		if (holder.getPage() == MenuHolder.Page.HUB) {
-			if ((slot == 29 || slot == 31 || slot == 33) && !player.hasPermission("hub.admin")) return;
 			switch (slot) {
 				case 20 -> runAndClose(player, "hub");
 				case 22 -> runAndClose(player, "hub back");
 				case 24 -> runAndClose(player, "hub info");
 				case 30 -> runAndClose(player, "hub parkour");
 				case 32 -> runAndClose(player, "hub visit");
-				case 29 -> runAndClose(player, "hub setspawn");
-				case 31 -> {
-					confirm(player, "重建大厅", "将清空大厅范围内的方块并重新生成建筑",
-						() -> runAndClose(player, "hub build"), () -> openHubPanel(player));
-				}
-				case 33 -> runAndClose(player, "hub check");
-				case 45 -> openSubmenu(player, "community");
+				case 45 -> openSubmenu(player, "travel-hub-nav");
 				case 49 -> player.closeInventory();
 				default -> {
 				}
@@ -965,7 +1008,7 @@ public final class MenuManager {
 		}
 		if (holder.getPage() == MenuHolder.Page.STOCKS) {
 			switch (slot) {
-				case 45 -> openSubmenu(player, "economy");
+				case 45 -> openSubmenu(player, "econ-shops");
 				case 49 -> player.closeInventory();
 				case 53 -> openStocksPanel(player);
 			}
@@ -983,7 +1026,7 @@ public final class MenuManager {
 		}
 		if (holder.getPage() == MenuHolder.Page.CLOUD_MACHINE) {
 			switch (slot) {
-				case 45 -> openSubmenu(player, "world");
+				case 45 -> openSubmenu(player, "mine-production");
 				case 49 -> player.closeInventory();
 				case 53 -> openCloudMachinePanel(player);
 				default -> {
@@ -993,7 +1036,7 @@ public final class MenuManager {
 		}
 		if (holder.getPage() == MenuHolder.Page.COSMETIC) {
 			switch (slot) {
-				case 45 -> openSubmenu(player, "community");
+				case 45 -> openSubmenu(player, "mine-profile");
 				case 49 -> player.closeInventory();
 				default -> {
 				}
@@ -1010,7 +1053,7 @@ public final class MenuManager {
 				case 30 -> confirm(player, "解除绑定", "解除准星所指回收箱的绑定",
 					() -> runAndClose(player, "vault unbind"), () -> openVaultPanel(player));
 				case 32 -> runAndClose(player, "vault settle");
-				case 45 -> openSubmenu(player, "economy");
+				case 45 -> openSubmenu(player, "econ-shops");
 				case 49 -> player.closeInventory();
 				default -> {
 				}
@@ -1029,7 +1072,7 @@ public final class MenuManager {
 				case 29 -> promptFreeze(player, true);
 				case 33 -> promptFreeze(player, false);
 				case 37 -> promptAudit(player);
-				case 45 -> openSubmenu(player, "economy");
+				case 45 -> player.performCommand("admin-menu");
 				case 49 -> player.closeInventory();
 				case 53 -> openAdminPanel(player);
 				default -> {
@@ -1106,16 +1149,7 @@ public final class MenuManager {
 			case "hub_economy" -> openSubmenu(player, "economy");
 			case "hub_community" -> openSubmenu(player, "community");
 			case "hub_world" -> openSubmenu(player, "world");
-			case "daily" -> {
-				if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof MenuHolder current
-					&& current.getPage() == MenuHolder.Page.SUBPAGE) {
-					player.performCommand("daily");
-					openSubmenu(player, current.getSubject(), current.getPageNumber());
-				} else {
-					player.performCommand("daily");
-					open(player);
-				}
-			}
+			case "daily" -> { player.performCommand("daily"); open(player); }
 			case "prompt_command" -> {
 				if (value.isBlank()) {
 					player.sendMessage(MenuText.component("&c该按钮缺少命令模板。"));
@@ -1154,7 +1188,7 @@ public final class MenuManager {
 	}
 
 	/** 传送到原版主世界（minecraft:overworld）的当前出生点，不走 /hub 或 /spawn。 */
-	private void teleportToOverworldSpawn(Player player) {
+	void teleportToOverworldSpawn(Player player) {
 		World overworld = Bukkit.getWorld(NamespacedKey.minecraft("overworld"));
 		if (overworld == null) {
 			MenuSound.FAIL.play(player);
@@ -1184,7 +1218,7 @@ public final class MenuManager {
 	}
 
 	/**
-	 * 大厅子页：进入/返回/信息 + 管理员工具（设置出生点、重建、自检）。
+	 * 大厅子页仅保留玩家功能。
 	 */
 	public void openHubPanel(Player player) {
 		MenuHolder holder = new MenuHolder(54, "&8主城大厅", Map.of(), MenuHolder.Page.HUB, 0);
@@ -1196,7 +1230,7 @@ public final class MenuManager {
 		boolean installed = plugin.getServer().getPluginManager().isPluginEnabled("hub");
 		if (!installed) {
 			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c主城暂时不可用"));
-			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回玩法与社区"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回上一级"));
 			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 			player.openInventory(holder.getInventory());
 			return;
@@ -1228,21 +1262,7 @@ public final class MenuManager {
 			"&7踩金色方块记录检查点，踩钻石块冲线",
 			"&8点击开始计时"
 		)));
-		if (player.hasPermission("hub.admin")) {
-			holder.setButtonItem(29, adminItem(Material.RESPAWN_ANCHOR, "&e设置出生点", List.of(
-				"&7把当前位置设为大厅出生点",
-				"&8站在大厅里点击"
-			)));
-			holder.setButtonItem(31, adminItem(Material.BRICKS, "&e重建大厅", List.of(
-				"&7仅旧版大厅可用，岁华城已禁用",
-				"&8会删除大厅范围内的方块"
-			)));
-			holder.setButtonItem(33, adminItem(Material.WRITABLE_BOOK, "&e结构自检", List.of(
-				"&7检查主城建筑和关键位置",
-				"&8结果显示在聊天栏"
-			)));
-		}
-		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回玩法与社区"));
+		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回上一级"));
 		holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 		player.openInventory(holder.getInventory());
 	}
@@ -1280,7 +1300,7 @@ public final class MenuManager {
 			"&c解除绑定",
 			"&7选择后需再次确认"
 		));
-		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回交易与经济"));
+		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回上一级"));
 		holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 		player.openInventory(holder.getInventory());
 	}
@@ -1298,7 +1318,7 @@ public final class MenuManager {
 				}
 			}
 			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c这个功能暂时不可用"));
-			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回玩法与社区"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回上一级"));
 			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 			player.openInventory(holder.getInventory());
 			return;
@@ -1317,6 +1337,12 @@ public final class MenuManager {
 	private void show(Player player, MenuHolder h) {
 		h.button(49, navigationItem(Material.BARRIER, "&c关闭"), player::closeInventory);
 		player.openInventory(h.getInventory());
+	}
+
+	void rebuild(Player player) {
+		confirm(player, "重建大厅", "将清空大厅范围内的方块并重新生成建筑", () -> {
+			if (player.hasPermission("admin-menu.use") && player.hasPermission("hub.admin")) runAndClose(player, "hub build");
+		}, () -> player.performCommand("admin-menu"));
 	}
 
 	private void confirm(Player player, String title, String warning, Runnable accept, Runnable cancel) {
@@ -1351,7 +1377,7 @@ public final class MenuManager {
 			player.sendMessage(MenuText.component("&c家园服务暂不可用。"));
 			return;
 		}
-		MenuHolder h = panel("我的家园", "玩法与社区", () -> openSubmenu(player, "community"));
+		MenuHolder h = panel("我的家园", "我的传送点", () -> { if (!MenuOrigin.back(player, "homes", "train", "ride")) openSubmenu(player, "personal-points"); });
 		h.setButtonItem(4, navigationItem(Material.RED_BED, "&a我的家园", "&7点击家园查看传送和管理选项"));
 		entries(h, service.names(player.getUniqueId()), page, "还没有家园，点击下方绿宝石设置",
 			next -> homes(player, next), (slot, name) -> {
@@ -1395,7 +1421,7 @@ public final class MenuManager {
 	}
 
 	private void rides(Player player, int page) {
-		MenuHolder h = panel("玩家骑乘", "玩法与社区", () -> openSubmenu(player, "community"));
+		MenuHolder h = panel("玩家骑乘", "我的传送点", () -> { if (!MenuOrigin.back(player, "homes", "train", "ride")) openSubmenu(player, "personal-points"); });
 		var targets = Bukkit.getOnlinePlayers().stream().filter(p -> p != player && player.canSee(p))
 			.sorted(java.util.Comparator.comparing(Player::getName)).toList();
 		h.setButtonItem(4, navigationItem(Material.SADDLE, "&b玩家骑乘", "&7选择在线玩家"));
@@ -1403,40 +1429,30 @@ public final class MenuManager {
 			h.button(slot, navigationItem(Material.PLAYER_HEAD, "&f" + target.getName(), "&e点击骑乘"),
 				() -> runAndClose(player, "ride " + target.getName())));
 		h.button(48, navigationItem(Material.OAK_DOOR, "&e下来"), () -> runAndClose(player, "ride off"));
-		h.button(50, navigationItem(Material.BOOK, "&b骑乘状态"), () -> runAndClose(player, "ride info"));
 		show(player, h);
 	}
 
 	private void alerts(Player player) {
-		MenuHolder h = panel("低血量提示音", "探索与资讯", () -> openSubmenu(player, "world"));
+		MenuHolder h = panel("低血量提示音", "个人设置", () -> { if (!MenuOrigin.back(player, "alerts")) openSubmenu(player, "personal-settings"); });
 		h.setButtonItem(4, navigationItem(Material.NOTE_BLOCK, "&d低血量提示音", "&7只有你能听到，需接受服务器资源包"));
 		h.button(20, navigationItem(Material.LEVER, "&a切换开关"), () -> player.performCommand("lowhp toggle"));
 		h.button(22, navigationItem(Material.JUKEBOX, "&e试听一次"), () -> player.performCommand("lowhp test"));
 		h.button(24, navigationItem(Material.REDSTONE, "&c停止播放"), () -> player.performCommand("lowhp stop"));
 		h.button(30, navigationItem(Material.BOOK, "&b查看状态"), () -> runAndClose(player, "lowhp status"));
-		if (player.hasPermission("lowhp.admin")) {
-			h.button(32, navigationItem(Material.CHEST, "&6重新获取资源包"), () -> runAndClose(player, "lowhp pack"));
-		}
 		show(player, h);
 	}
 
 	private void help(Player player) {
-		MenuHolder h = panel("服务器帮助", "探索与资讯", () -> openSubmenu(player, "world"));
+		MenuHolder h = panel("服务器帮助", "活动与资讯", () -> openSubmenu(player, "world"));
 		h.setButtonItem(4, navigationItem(Material.BOOK, "&6菜单操作", "&fShift + F &7随时打开主菜单",
 			"&7悬停查看说明，点击图标进入", "&7箭头返回上级，屏障关闭界面"));
-		h.button(20, navigationItem(Material.EMERALD, "&a交易与经济", "&7签到领金币，商店换物资，邮箱领退件"),
-			() -> openSubmenu(player, "economy"));
-		h.button(22, navigationItem(Material.RED_BED, "&b玩法与社区", "&7设置家园、返回死亡点或向玩家申请传送"),
-			() -> openSubmenu(player, "community"));
-		h.button(24, navigationItem(Material.COMPASS, "&e探索与资讯", "&7看周报、参观巨构或设计云端机器"),
-			() -> openSubmenu(player, "world"));
 		h.button(30, navigationItem(Material.CLOCK, "&b睡眠投票状态"), () -> runAndClose(player, "sleepvote status"));
 		h.button(32, navigationItem(Material.GOAT_HORN, "&6山羊角列表"), () -> runAndClose(player, "goathorn list"));
 		show(player, h);
 	}
 
 	private void openTrainPanel(Player player, int page) {
-		MenuHolder h = panel("我的列车", "玩法与社区", () -> openSubmenu(player, "community"));
+		MenuHolder h = panel("我的列车", "我的传送点", () -> { if (!MenuOrigin.back(player, "homes", "train", "ride")) openSubmenu(player, "personal-points"); });
 		TrainBridge bridge = trainBridge();
 		if (bridge == null || !player.hasPermission("train.use")) {
 			h.setButtonItem(22, navigationItem(Material.GRAY_DYE, "&7列车功能暂不可用"));
@@ -1508,100 +1524,6 @@ public final class MenuManager {
 		show(player, h);
 	}
 
-	/** 主菜单三个分类子页：固定清单渲染，点击由 MenuHolder 上的 MenuButton 执行。 */
-	private List<MenuButton> hubButtons(String hub) {
-		List<MenuButton> list = new ArrayList<>();
-		switch (hub) {
-			case "economy" -> {
-				list.add(b(Material.CHEST, "&6系统商店", "&7官方定价买卖基础物资", "player_command", "shop", "economy.shop.use"));
-				list.add(b(Material.GOLD_BLOCK, "&6阿福的铺子", "&7店主阿福的真实库存商店", "shopkeeper_panel", "", "plugmc.shopkeeper.use"));
-				list.add(b(Material.EMERALD, "&a玩家市场", "&7玩家之间挂单买卖", "player_command", "market", "economy.market.use"));
-				list.add(b(Material.GOLDEN_CHESTPLATE, "&e拍卖行", "&7竞价与一口价拍卖", "player_command", "auction", "economy.auction.use"));
-				list.add(b(Material.SPYGLASS, "&6虚拟公司交易所", "&7查看行情、买卖股票与领取实物分红",
-					"stocks_panel", "", "stock.use"));
-				list.add(b(Material.HOPPER, "&b收购订单", "&7发布求购，等待其他玩家交付", "player_command", "order", "economy.order.use"));
-				list.add(b(Material.BRICKS, "&6建材银行", "&7存入建材换额度，购买建材可抵扣", "player_command", "bank", "economy.bank.use"));
-				list.add(b(Material.CHEST_MINECART, "&6回收箱", "&7把箱子或木桶变成自动结算容器", "vault_panel", "", "economy.vault.use"));
-				list.add(b(Material.PLAYER_HEAD, "&d直接交易", "&7与其他玩家面对面交换物品", "player_command", "trade", "economy.trade.use"));
-				list.add(b(Material.PAPER, "&f邮箱", "&7领取市场/交易退回的物品", "player_command", "mail", "economy.mail.use"));
-				list.add(b(Material.GOLD_INGOT, "&6我的余额", "&7余额 &e{balance}", "balance", "", ""));
-				list.add(b(Material.GOLDEN_HELMET, "&6余额排行", "&7查看服务器富豪榜", "player_command", "baltop", "economy.balance.top"));
-				list.add(b(Material.SUNFLOWER, "&e每日签到", "&7状态 &f{daily_status}", "daily", "", "economy.reward.daily"));
-				list.add(b(Material.COMPARATOR, "&c经济管理", "&7统计、自检、财政与冻结（管理员）", "economy_admin", "", "server-menu.admin"));
-			}
-			case "community" -> {
-				list.add(b(Material.GRASS_BLOCK, "&a前往主世界出生点", "&7回到生存世界，从出生点开始探索", "overworld_spawn", "", ""));
-				list.add(b(Material.LEVER, "&d金币游艺", "&721点 / 幸运转盘 / 老虎机", "player_command", "games", "minigames.use"));
-				list.add(b(Material.COMPASS, "&a主城大厅", "&7独立虚空主城，安全无怪", "hub_panel", "", "hub.use"));
-				list.add(b(Material.ENDER_PEARL, "&b申请传送", "&7向在线玩家发送传送申请", "player_command", "tpa", "tpa.use"));
-				list.add(b(Material.RED_BED, "&a我的家园", "&7回家、设置家园与返回死亡点", "homes", "", "sethome.use"));
-				list.add(b(Material.SADDLE, "&b玩家骑乘", "&7骑到其他玩家身上兜风", "ride", "", "ride.use"));
-				list.add(b(Material.MINECART, "&6我的列车", "&7配置你的矿车列车", "train_panel", "", "train.use"));
-				list.add(b(Material.LEATHER_CHESTPLATE, "&d装备外观", "&7把物品挂到头顶、肩侧或背后", "cosmetic_panel", "", "cosmetic.use"));
-			}
-			default -> {
-				list.add(b(Material.PAPER, "&6服务器新闻", "&7每周矿物、农作物周报与财经新闻", "news_panel", "", "news.use"));
-				list.add(b(Material.END_CRYSTAL, "&6星际巨构", "&7轨道环 / 戴森球 / 太空电梯", "mega_panel", "", "mega.use"));
-				list.add(b(Material.QUARTZ_BLOCK, "&b云端机器", "&7设计机器、验证专利、调用生产", "cloudmachine_panel", "", "cloudmachine.use"));
-				list.add(b(Material.NOTE_BLOCK, "&d低血量提示音", "&7开关、试听与资源包", "alerts", "", "lowhp.use"));
-				list.add(b(Material.BOOKSHELF, "&b插件列表", "&7查看已启用插件的功能和用法", "plugin_list", "", ""));
-				list.add(b(Material.BOOK, "&b服务器帮助", "&7菜单快捷键、入门提示与常用查询", "help", "", ""));
-			}
-		}
-		return list;
-	}
-
-	private MenuButton b(Material material, String name, String lore, String action, String value, String permission) {
-		String hint = switch (action) {
-			case "balance" -> "&e点击在聊天栏查看";
-			case "daily" -> "&e点击领取";
-			case "overworld_spawn" -> "&e点击传送";
-			default -> "&e点击进入";
-		};
-		return new MenuButton(material, name, List.of(lore, hint), action, value, permission);
-	}
-
-	/** 分类子页：按 28 个/页渲染固定功能清单；每页 4 行 7 列。 */
-	public void openSubmenu(Player player, String hub) {
-		openSubmenu(player, hub, 0);
-	}
-
-	private void openSubmenu(Player player, String hub, int pageNumber) {
-		List<MenuButton> entries = hubButtons(hub).stream()
-			.filter(button -> button.permission().isBlank() || player.hasPermission(button.permission()))
-			.toList();
-		String title = switch (hub) {
-			case "economy" -> "&a交易与经济";
-			case "community" -> "&b玩法与社区";
-			default -> "&e探索与资讯";
-		};
-		int pageCount = Math.max(1, (entries.size() + 27) / 28);
-		int page = Math.max(0, Math.min(pageNumber, pageCount - 1));
-		Map<Integer, MenuButton> slotButtons = new LinkedHashMap<>();
-		MenuHolder holder = new MenuHolder(54, "&8服务器菜单 » " + title + (pageCount > 1 ? " &7(" + (page + 1) + "/" + pageCount + ")" : ""), slotButtons, MenuHolder.Page.SUBPAGE, page, hub);
-		fillBackground(holder, 54);
-		Material accent = switch (hub) {
-			case "economy" -> Material.LIME_STAINED_GLASS_PANE;
-			case "community" -> Material.LIGHT_BLUE_STAINED_GLASS_PANE;
-			default -> Material.YELLOW_STAINED_GLASS_PANE;
-		};
-		for (int slot : new int[]{2, 3, 5, 6}) holder.setButtonItem(slot, navigationItem(accent, " "));
-		holder.setButtonItem(4, navigationItem(Material.NETHER_STAR, title,
-			"&7共 &f" + entries.size() + " &7项功能", "&7底部箭头返回，屏障关闭"));
-		int start = page * 28;
-		for (int i = 0; i < 28 && start + i < entries.size(); i++) {
-			MenuButton bt = entries.get(start + i);
-			int slot = MenuLayout.content(i, Math.min(28, entries.size() - start));
-			slotButtons.put(slot, bt);
-			holder.setButtonItem(slot, createItem(player, bt));
-		}
-		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回主菜单"));
-		holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
-		if (page > 0) holder.setButtonItem(47, navigationItem(Material.ARROW, "&e上一页"));
-		if (page + 1 < pageCount) holder.setButtonItem(51, navigationItem(Material.ARROW, "&e下一页"));
-		player.openInventory(holder.getInventory());
-	}
-
 	/** 阿福的铺子入口：通过 shopkeeper 的公开服务直接打开它的 GUI，不需要玩家输入命令。 */
 	private void openShopkeeperPanel(Player player) {
 		org.bukkit.plugin.RegisteredServiceProvider<com.xiyuan.plugmc.shopkeeper.ShopkeeperMenuService> reg = Bukkit.getPluginManager().isPluginEnabled("shopkeeper")
@@ -1630,7 +1552,7 @@ public final class MenuManager {
 			}
 			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c虚拟公司交易所暂时不可用",
 				"&7stocks 插件目前没有运行"));
-			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回交易与经济"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回上一级"));
 			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 			holder.setButtonItem(53, navigationItem(Material.COMPASS, "&b重新检测"));
 			player.openInventory(holder.getInventory());
@@ -1656,7 +1578,7 @@ public final class MenuManager {
 			}
 			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c云端机器暂时不可用",
 				"&7云端机器服务尚未就绪，请稍后再试"));
-			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回探索与资讯"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回活动与资讯"));
 			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 			holder.setButtonItem(53, navigationItem(Material.COMPASS, "&b重新检测"));
 			player.openInventory(holder.getInventory());
@@ -1682,7 +1604,7 @@ public final class MenuManager {
 			}
 			holder.setButtonItem(22, navigationItem(Material.BARRIER, "&c服务器新闻暂时不可用",
 				"&7新闻插件目前没有运行"));
-			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回探索与资讯"));
+			holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回活动与资讯"));
 			holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 			holder.setButtonItem(53, navigationItem(Material.COMPASS, "&b重新检测"));
 			player.openInventory(holder.getInventory());

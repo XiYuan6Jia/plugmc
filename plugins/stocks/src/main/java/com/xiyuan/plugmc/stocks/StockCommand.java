@@ -52,6 +52,15 @@ final class StockCommand implements CommandExecutor, TabCompleter {
 			return true;
 		}
 		String sub = args[0].toLowerCase(Locale.ROOT);
+		if (sender instanceof Player player && sub.equals("holdings")) {
+			if (player.hasPermission("stock.use")) gui.openHoldings(player);
+			else player.sendMessage("没有使用交易所的权限。");
+			return true;
+		}
+		if (sender instanceof Player player && sub.equals("manage")) {
+			if (player.hasPermission("admin-menu.use")) gui.openAdmin(player);
+			return true;
+		}
 		if (sub.equals("kline")) {
 			kline(sender, args);
 			return true;

@@ -18,9 +18,11 @@ import java.util.Map;
 /** 操作只由服务器创建，按持有者与槽位派发，不解析物品名或客户端文本。 */
 final class AdminPage implements InventoryHolder {
 	private final Inventory inventory;
+	private final int closeSlot;
 	private final Map<Integer, Runnable> actions = new HashMap<>();
 
 	AdminPage(String title) {
+		closeSlot = title.equals("管理员菜单") ? 49 : 53;
 		inventory = Bukkit.createInventory(this, 54, Component.text(title, NamedTextColor.DARK_GRAY));
 	}
 
@@ -43,13 +45,13 @@ final class AdminPage implements InventoryHolder {
 	void select(Player p, int slot) {
 		var action = actions.get(slot);
 		if (action == null) return;
-		(slot == 45 ? MenuSound.BACK : slot == 53 ? MenuSound.CLOSE : MenuSound.OPEN).play(p);
+		(slot == 45 ? MenuSound.BACK : slot == closeSlot ? MenuSound.CLOSE : MenuSound.OPEN).play(p);
 		action.run();
 	}
 
 	void show(Player p, Runnable back) {
 		button(45, Material.ARROW, NamedTextColor.AQUA, "返回上页", back);
-		button(53, Material.BARRIER, NamedTextColor.RED, "关闭", p::closeInventory);
+		button(closeSlot, Material.BARRIER, NamedTextColor.RED, "关闭", p::closeInventory);
 		p.openInventory(inventory);
 	}
 }

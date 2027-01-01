@@ -58,7 +58,7 @@ final class CosmeticListener implements Listener {
 			plugin.getServer().getScheduler().runTask(plugin, () -> {
 				if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder(false) == holder) {
 					MenuSound.BACK.play(player);
-					player.performCommand("server-menu:menu community");
+					player.performCommand("server-menu:menu mine-profile");
 				}
 			});
 			return;

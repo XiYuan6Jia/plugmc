@@ -54,7 +54,7 @@ final class ShopkeeperShopGui implements Listener {
 		set(h, 14, Material.BOOK, "&e讨价还价", List.of("&7先挑选商品，再点击详情中的讨价还价", "&7确认报价前不会扣款"), (p,c) -> openBuy(p, 0));
 		set(h, 16, Material.BELL, "&d向阿福推销", List.of("&7主动向阿福推销背包里的物品，自己开价、讲理由", "&8即使本周收购页没写，也可以试着说服他", "&7阿福会根据销路与利润决定 接受/还价/拒绝"), (p,c) -> openPitch(p));
 		if (plugin.getServer().getPluginManager().isPluginEnabled("server-menu")) {
-			set(h, 18, Material.ARROW, "&e返回交易与经济", List.of(), (p,c) -> p.performCommand("server-menu:menu economy"));
+			set(h, 18, Material.ARROW, "&e返回商店与市场", List.of(), (p,c) -> p.performCommand("server-menu:menu econ-shops"));
 		}
 		set(h, 26, Material.CHEST, "&b我的背包", List.of("&7查看余额和可卖物品"), (p,c) -> { p.closeInventory(); p.performCommand("sk sell"); });
 		set(h, 22, Material.BARRIER, "&c关闭", List.of(), (p,c) -> p.closeInventory());

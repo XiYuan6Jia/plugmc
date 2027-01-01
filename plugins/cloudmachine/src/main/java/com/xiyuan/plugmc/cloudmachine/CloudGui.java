@@ -209,8 +209,9 @@ public final class CloudGui implements Listener {
 		switch (b.action()) {
 			case CLOSE -> p.closeInventory();
 			case BACK -> {
+				if (com.xiyuan.plugmc.ui.MenuOrigin.back(p, fresh.view().name().toLowerCase(java.util.Locale.ROOT))) return;
 				if (fresh.view() == CloudViewModel.View.MAIN) {
-					if (!Bukkit.getPluginManager().isPluginEnabled("server-menu") || !p.performCommand("server-menu:menu world")) p.closeInventory();
+					if (!Bukkit.getPluginManager().isPluginEnabled("server-menu") || !p.performCommand("server-menu:menu mine-production")) p.closeInventory();
 				} else if (fresh.backView() == null) open(p, CloudViewModel.View.MAIN, null, 0);
 				else open(p, fresh.backView(), fresh.backView() == CloudViewModel.View.MAIN ? null : fresh.targetId(), fresh.backPage());
 			}

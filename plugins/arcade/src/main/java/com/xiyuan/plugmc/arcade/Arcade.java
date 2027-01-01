@@ -119,8 +119,9 @@ public final class Arcade extends JavaPlugin implements Listener, ArcadeService 
 				else if (op.equals("create")) rooms.create(p, g, Rooms.Policy.PUBLIC);
 				else ui.details(p, g);
 			}
+			case "invites" -> ui.invitations(p);
 			case "stats" -> ui.stats(p, false);
-			case "games" -> ui.games(p, false);
+			case "games" -> ui.home(p);
 			case "list" -> ui.list(p, true, false);
 			case "room" -> {
 				var r = rooms.of(p.getUniqueId());

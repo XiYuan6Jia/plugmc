@@ -140,7 +140,7 @@ final class NewsGui {
 			"&7已发布 " + plugin.publishedCount() + " 期",
 			"&e点击查看往期"));
 		if (plugin.serverMenuAvailable()) {
-			inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回探索与资讯"));
+			inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回活动与资讯"));
 		}
 		inventory.setItem(SLOT_CLOSE, nav(Material.BARRIER, "&c关闭"));
 		player.openInventory(inventory);
@@ -273,7 +273,7 @@ final class NewsGui {
 		return text.substring(0, Math.max(0, maxUnits - 1)) + "…";
 	}
 
-	private void openFinance(Player player, String weekKey, boolean preview, int page) {
+	void openFinance(Player player, String weekKey, boolean preview, int page) {
 		NewsIssue issue = preview ? plugin.previewFor(weekKey) : plugin.findPublished(weekKey);
 		if (issue == null) {
 			openDefault(player);
@@ -316,7 +316,7 @@ final class NewsGui {
 				inventory.setItem(SLOT_NEXT_PAGE, nav(Material.ARROW, "&e下一页"));
 			}
 		}
-		inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回周报摘要"));
+		inventory.setItem(SLOT_BACK, nav(Material.ARROW, "&e返回上一级"));
 		inventory.setItem(SLOT_CLOSE, nav(Material.BARRIER, "&c关闭"));
 		player.openInventory(inventory);
 	}
@@ -542,6 +542,7 @@ final class NewsGui {
 			openFinance(player, holder.weekKey, holder.preview, holder.page + 1);
 			return;
 		}
+		if (slot == SLOT_BACK && com.xiyuan.plugmc.ui.MenuOrigin.back(player, "finance")) return;
 		if (slot == SLOT_BACK || slot == SLOT_PREVIOUS_PAGE) {
 			if (slot == SLOT_PREVIOUS_PAGE && holder.page > 0) {
 				openFinance(player, holder.weekKey, holder.preview, holder.page - 1);

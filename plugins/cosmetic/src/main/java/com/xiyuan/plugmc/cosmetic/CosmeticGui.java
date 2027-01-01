@@ -86,7 +86,7 @@ final class CosmeticGui {
 			for (int i = inventory.getSize() - 9; i < inventory.getSize(); i++) {
 				if (filler.isSimilar(inventory.getItem(i))) {
 					holder.backSlot = i;
-					inventory.setItem(i, buttonRaw(Material.ARROW, "&e返回玩法与社区"));
+					inventory.setItem(i, buttonRaw(Material.ARROW, "&e返回我的形象"));
 					break;
 				}
 			}

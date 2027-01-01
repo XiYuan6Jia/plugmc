@@ -10,6 +10,7 @@ import java.util.Map;
 public final class MenuHolder implements InventoryHolder {
 	public enum Page {
 		MAIN,
+		TREE,
 		PANEL,
 		STOCKS,
 		PLUGINS,

@@ -40,7 +40,12 @@ public final class OrderCommand implements CommandExecutor, TabCompleter {
 			case "fill" -> fill(sender, args);
 			case "cancel" -> cancel(sender, args);
 			case "list" -> list(sender, args.length > 1 ? parseInt(args[1]) : 1);
-			case "mine" -> mine(sender);
+			case "mine" -> {
+				if (args.length == 2 && args[1].equalsIgnoreCase("gui")) {
+					Player player = requirePlayer(sender);
+					if (player != null && player.hasPermission("economy.order.use")) gui.openMine(player);
+				} else mine(sender);
+			}
 			case "search" -> search(sender, args);
 			case "reload" -> reload(sender);
 			default -> usage(sender);

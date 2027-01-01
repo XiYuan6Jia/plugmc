@@ -81,7 +81,7 @@ public final class GamesGui {
 			)
 		));
 		if (plugin.getServer().getPluginManager().isPluginEnabled("server-menu")) {
-			holder.getInventory().setItem(BACK, item(Material.ARROW, "&e返回玩法与社区", List.of()));
+			holder.getInventory().setItem(BACK, item(Material.ARROW, "&e返回玩法", List.of()));
 		}
 		holder.getInventory().setItem(CLOSE, item(Material.BARRIER, "&c关闭", List.of()));
 		player.openInventory(holder.getInventory());

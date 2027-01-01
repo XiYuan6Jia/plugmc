@@ -187,11 +187,11 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }
 			return true;
 		}
-		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && args[1].equals("menu-spawn")) {
+		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && (args[1].equals("menu-spawn") || args[1].equals("menu-tree"))) {
 			try {
 				board.reload();
-				GameNight.releaseMenuSpawn(board, template("menu-spawn.yml"));
-				sender.sendMessage("主世界出生点更新公告已核对");
+				GameNight.releaseMenuUpdate(board, template(args[1] + ".yml"), args[1]);
+				sender.sendMessage("菜单更新公告已核对");
 			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }
 			return true;
 		}
@@ -227,6 +227,7 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			case "cancel" -> editor.submit(p,"cancel");
 			case "input" -> editor.submit(p,String.join(" ",Arrays.copyOfRange(args,1,args.length)));
 			case "current" -> views.current(p);
+			case "rewards" -> views.list(p, Views.Tab.REWARDS, "", 0);
 			case "updates" -> views.list(p, Views.Tab.UPDATES, "", 0);
 			case "guides" -> views.list(p, Views.Tab.GUIDES, "", 0);
 			case "view" -> {

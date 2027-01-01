@@ -20,6 +20,10 @@ import java.util.UUID;
 public final class ServerMenuPlugin extends JavaPlugin {
 	private EconomyService economy;
 	private MenuManager menuManager;
+	private SurvivalReturn survival;
+
+	SurvivalReturn survival() { return survival; }
+	MenuManager menu() { return menuManager; }
 	private ChatPrompt chatPrompt;
 	private NamespacedKey hudPreferenceKey;
 	private BukkitTask hudTask;
@@ -39,6 +43,8 @@ public final class ServerMenuPlugin extends JavaPlugin {
 		getServer().getPluginManager().registerEvents(chatPrompt, this);
 		menuManager = new MenuManager(this, economy, chatPrompt);
 		menuManager.reload();
+		survival = new SurvivalReturn(this);
+		getServer().getPluginManager().registerEvents(survival, this);
 		getServer().getPluginManager().registerEvents(new MenuListener(this, menuManager), this);
 		MenuCommand command = new MenuCommand(this, menuManager);
 		getCommand("menu").setExecutor(command);

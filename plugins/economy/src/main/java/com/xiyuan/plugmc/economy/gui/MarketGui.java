@@ -103,7 +103,9 @@ public final class MarketGui {
 			holder.rootFooter();
 			holder.link(46, button(Material.PLAYER_HEAD, "&b我的挂单", List.of("&7查看或下架自己的商品")), this::openOwn);
 		} else {
-			holder.footer("玩家市场", this::openMain);
+			holder.footer("上一级", p -> {
+				if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "personal-market")) openMain(p);
+			});
 		}
 		holder.set(48, button(Material.COMPASS, "&b搜索挂单", List.of("&7点击后在聊天栏输入关键词")),
 			p -> chatPrompt.request(p, "请输入市场搜索关键词：", text -> openSearch(p, text)));

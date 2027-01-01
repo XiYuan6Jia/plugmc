@@ -27,6 +27,22 @@ public final class MenuCommand implements CommandExecutor {
 			return true;
 		}
 
+		if (args.length == 1 && args[0].equals("check") && sender.hasPermission("server-menu.admin")) {
+			sender.sendMessage("菜单 " + MenuTree.PAGES.size() + " 页");
+			MenuTree.PAGES.forEach((id, page) -> sender.sendMessage(id + " " + page.title() + " "
+				+ page.entries().stream().map(e -> e.slot() + "=" + e.title()).toList()));
+			return true;
+		}
+		if (args.length == 1 && sender instanceof Player p && p.hasPermission("admin-menu.use")) {
+			if (args[0].equals("eco-admin") && p.hasPermission("server-menu.admin")) {
+				menuManager.openAdminPanel(p);
+				return true;
+			}
+			if (args[0].equals("hub-rebuild") && p.hasPermission("hub.admin")) {
+				menuManager.rebuild(p);
+				return true;
+			}
+		}
 		if (args.length == 1 && sender instanceof Player player && args[0].equalsIgnoreCase("admin")) {
 			if (player.hasPermission("admin-menu.use") && plugin.getServer().getPluginManager().isPluginEnabled("admin-menu"))
 				player.performCommand("admin-menu");
@@ -96,7 +112,7 @@ public final class MenuCommand implements CommandExecutor {
 			return true;
 		}
 		if (args.length == 1 && sender instanceof Player player
-			&& java.util.Set.of("economy", "community", "world").contains(args[0])) {
+			&& MenuTree.PAGES.containsKey(args[0])) {
 			menuManager.openSubmenu(player, args[0]);
 			return true;
 		}

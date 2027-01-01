@@ -151,7 +151,7 @@ final class KoiMenu {
 		if (list.isEmpty()) page.button(22,BOOK,GRAY,"暂无记录",null);
 		if (index>0) page.button(47,ARROW,YELLOW,"上一页",()->history(p,index-36,manage,filter));
 		if (index+36<list.size()) page.button(51,ARROW,YELLOW,"下一页",()->history(p,index+36,manage,filter));
-		page.show(()->{ if (manage) admin.home(p); else home(p); });
+		page.show(()->{ if (manage) admin.home(p); else if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "fishing")) home(p); });
 	}
 
 	private void rank(Player p,int type,int offset) {

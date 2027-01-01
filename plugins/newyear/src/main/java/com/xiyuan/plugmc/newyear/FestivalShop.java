@@ -85,7 +85,7 @@ final class FestivalShop implements Listener {
 		rewards(page, "");
 		page.show(() -> {
 			p.closeInventory();
-			p.performCommand(Bukkit.getPluginManager().isPluginEnabled("server-menu") ? "menu" : "newyear");
+			p.performCommand(Bukkit.getPluginManager().isPluginEnabled("server-menu") ? "server-menu:menu world" : "newyear");
 		});
 	}
 
@@ -105,7 +105,7 @@ final class FestivalShop implements Listener {
 			page.button(slot++, org.bukkit.Material.valueOf(g.model().toUpperCase(Locale.ROOT)), g.color(), g.name(), () -> store(p, shop), title(g.shop()), quota(p.getUniqueId(), g),
 				first.map(e -> "首次兑换  " + time(e.time())).orElse("尚未兑换"));
 		}
-		page.show(() -> home(p));
+		page.show(() -> { if (!com.xiyuan.plugmc.ui.MenuOrigin.back(p, "collection")) home(p); });
 	}
 
 	private void rewards(FestivalPage page, String shop) {
