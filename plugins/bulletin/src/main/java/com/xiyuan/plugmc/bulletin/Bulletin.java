@@ -187,7 +187,7 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			} catch (Exception ex) { sender.sendMessage("发布失败 " + ex.getMessage()); }
 			return true;
 		}
-		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && (args[1].equals("menu-spawn") || args[1].equals("menu-tree"))) {
+		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && java.util.Set.of("menu-spawn", "menu-tree", "parkour-menu").contains(args[1])) {
 			try {
 				board.reload();
 				GameNight.releaseMenuUpdate(board, template(args[1] + ".yml"), args[1]);

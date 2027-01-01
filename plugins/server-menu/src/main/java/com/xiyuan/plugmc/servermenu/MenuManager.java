@@ -690,6 +690,7 @@ public final class MenuManager {
 		String parent = switch (id) {
 			case "travel-hub-nav", "travel-mega-nav", "travel-survival-nav" -> "travel-worlds";
 			case "travel-worlds" -> "travel";
+			case "parkour" -> "community";
 			case "personal-wallet", "personal-account", "personal-storage" -> "mine-items";
 			case "personal-points", "personal-settings", "mine-items", "mine-profile", "mine-production" -> "mine";
 			case "econ-shops", "econ-info", "econ-mine", "econ-settings" -> "economy";
@@ -773,7 +774,7 @@ public final class MenuManager {
 				MenuOrigin.remember(plugin, player, e.target(), refresh);
 				if (e.action().startsWith("/")) {
 					String command = e.action().substring(1);
-					if (command.equals("dash") || command.equals("hub visit")) player.closeInventory();
+					if (command.equals("dash") || command.equals("spiral") || command.equals("hub visit")) player.closeInventory();
 					if (player.performCommand(command)) MenuSound.OPEN.play(player);
 					else unavailable(player, "该功能暂不可用。");
 				} else execute(player, new MenuButton(e.icon(), e.title(), List.of(), e.action(), "", e.permission()));
@@ -997,7 +998,6 @@ public final class MenuManager {
 				case 20 -> runAndClose(player, "hub");
 				case 22 -> runAndClose(player, "hub back");
 				case 24 -> runAndClose(player, "hub info");
-				case 30 -> runAndClose(player, "hub parkour");
 				case 32 -> runAndClose(player, "hub visit");
 				case 45 -> openSubmenu(player, "travel-hub-nav");
 				case 49 -> player.closeInventory();
@@ -1257,11 +1257,6 @@ public final class MenuManager {
 			"&7灯市、承天殿、西市商街、游艺楼",
 			"&7花桥、钟阁和登楼观景",
 			"&e点击在聊天栏选择目的地"));
-		holder.setButtonItem(30, adminItem(Material.FEATHER, "&a跑酷挑战", List.of(
-			"&7前往城外跑酷起点",
-			"&7踩金色方块记录检查点，踩钻石块冲线",
-			"&8点击开始计时"
-		)));
 		holder.setButtonItem(45, navigationItem(Material.ARROW, "&e返回上一级"));
 		holder.setButtonItem(49, navigationItem(Material.BARRIER, "&c关闭"));
 		player.openInventory(holder.getInventory());

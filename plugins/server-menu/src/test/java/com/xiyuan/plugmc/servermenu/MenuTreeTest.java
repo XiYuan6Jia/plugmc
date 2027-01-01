@@ -22,6 +22,17 @@ class MenuTreeTest {
 		assertEquals("overworld_spawn", MenuTree.PAGES.get("travel-survival-nav").entries().getLast().action());
 	}
 
+	@Test void parkourOffersBothServersWithoutSkippingConfirmation() {
+		var entry = MenuTree.PAGES.get("community").entries().getLast();
+		assertEquals(24, entry.slot());
+		assertEquals("page", entry.action());
+		assertEquals("parkour", entry.target());
+		var choices = MenuTree.PAGES.get(entry.target()).entries();
+		assertEquals(List.of("Dimension Dash", "螺旋高塔 3"), labels(entry.target()));
+		assertEquals(List.of(12, 14), choices.stream().map(MenuTree.Entry::slot).toList());
+		assertEquals(List.of("/dash", "/spiral"), choices.stream().map(MenuTree.Entry::action).toList());
+	}
+
 	private List<String> labels(String id) {
 		return MenuTree.PAGES.get(id).entries().stream().map(MenuTree.Entry::title).toList();
 	}
