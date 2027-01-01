@@ -1,6 +1,6 @@
 # Dimension Dash 跑酷入口
 
-主服公告 → 六条跑酷赛道开放试跑 → 前往跑酷大厅 → 聊天栏确认。也可用 /dash 或直连 q1.minekuai.com:20105。接受资源包后走进传送门，各赛道独立记录个人最好成绩和榜单。返回请重新连接主服。控制台用 dash 查看就绪状态。
+主服公告 → 六条跑酷赛道开放试跑 → 前往跑酷大厅 → 聊天栏确认。也可用 /dash 或直连 q1.minekuai.com:20105。接受资源包后走进传送门，各赛道独立记录个人最好成绩和榜单。右键第九格下界之星或输入 /back 返回主服。赛道内原来的回大厅道具已移到第五格。控制台用 dash 查看就绪状态。
 
 ## 安装与隔离
 
@@ -15,3 +15,9 @@
 - pack.zip 为资源包。server.properties 设置 online-mode=true、accepts-transfers=true、white-list=false、gamemode=adventure、force-gamemode=true、allow-flight=true、spawn-protection=0、enable-command-block=false、server-port=20105、require-resource-pack=true。resource-pack 指向 http://q1.minekuai.com:20102/dash.zip，resource-pack-sha1 取实际 ZIP 校验值。此 HTTP 端口走 TCP，与 UDP 语音分开。变更域名时同步更新地址与公告。
 - 部署插件后，检查两个端口、资源包哈希和主服 dash 输出，再按公告说明合并 [公告片段](../bulletin/dimension-dash.yml)。未配置 paper.path 时不启动子服。
 - 维护前同时检查子服在线人数，停服后完整备份 dimension-dash/world，保留其中的计分板、命令存储和玩家数据。回退时撤下公告入口、停主服并移走入口插件，保留独立目录。
+
+## 返回主服
+
+主服 server.properties 需开启 accepts-transfers=true 并保留 online-mode=true。返回地址使用资源包所在域名和主服监听端口，要求两服共用对外域名，主服公网端口与监听端口相同。主服通过 --add-plugin 将同一个 jar 交给子服，只有子服注册 /back。无需在子服另装插件。
+
+启动时根据 parkour.zip 生成 plugmc-dash-return 数据包，覆盖大厅和赛道的快捷栏发放函数，保留原包及其授权文件。地图升级后核对两处原始槽位、数据包加载顺序和赛道道具。卸载前停服，移走生成的 plugmc-dash-return 目录。

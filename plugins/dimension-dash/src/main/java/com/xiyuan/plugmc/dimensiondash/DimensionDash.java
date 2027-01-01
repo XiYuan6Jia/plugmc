@@ -17,6 +17,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class DimensionDash extends JavaPlugin {
+	private ReturnButton back;
 	private HttpServer http;
 	private Process child;
 	private volatile boolean ready;
@@ -25,6 +26,14 @@ public final class DimensionDash extends JavaPlugin {
 
 	@Override
 	public void onEnable() {
+		String mainHost = System.getProperty("plugmc.dash.mainHost");
+		if (mainHost != null) {
+			back = new ReturnButton(mainHost, Integer.parseInt(System.getProperty("plugmc.dash.mainPort")));
+			getServer().getPluginManager().registerEvents(back, this);
+			registerCommand("back", "返回生存主服", (source, args) -> back.send(source.getSender()));
+			getLogger().info("跑酷返回主服已启用 " + back.address());
+			return;
+		}
 		Path root = Path.of("").toAbsolutePath();
 		Path dir = root.resolve("dimension-dash");
 		if (!Files.isRegularFile(dir.resolve("paper.path"))) {
@@ -47,6 +56,7 @@ public final class DimensionDash extends JavaPlugin {
 					|| !"true".equals(props.getProperty("accepts-transfers")) || host == null) {
 				throw new IOException("请检查跑酷地图、核心及正版验证配置");
 			}
+			ReturnButton.install(dir.resolve("world/datapacks"));
 			byte[] pack = Files.readAllBytes(dir.resolve("pack.zip"));
 			http = HttpServer.create(new InetSocketAddress(url.getPort()), 8);
 			http.createContext(url.getPath(), exchange -> {
@@ -63,7 +73,9 @@ public final class DimensionDash extends JavaPlugin {
 			http.start();
 			String java = ProcessHandle.current().info().command().orElse("java");
 			child = new ProcessBuilder(java, "-Xms256M", "-Xmx1800M", "-XX:ActiveProcessorCount=2",
-					"-DbundlerRepoDir=" + root, "-jar", root.resolve(jar).toString(), "--nogui")
+					"-Dplugmc.dash.mainHost=" + host, "-Dplugmc.dash.mainPort=" + getServer().getPort(),
+					"-DbundlerRepoDir=" + root, "-jar", root.resolve(jar).toString(), "--nogui",
+					"--add-plugin", getFile().getAbsolutePath())
 					.directory(dir.toFile()).redirectErrorStream(true).start();
 			Thread.ofVirtual().start(this::monitor);
 			getLogger().info("Dimension Dash 已启用，正在启动独立跑酷服");
@@ -113,14 +125,16 @@ public final class DimensionDash extends JavaPlugin {
 
 	@Override
 	public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-		if (!ready || !child.isAlive()) {
+		if (back != null) {
+			back.send(sender);
+		} else if (!ready || !child.isAlive()) {
 			sender.sendMessage("跑酷服尚未就绪，请稍后再试。");
 		} else if (!(sender instanceof Player player)) {
 			sender.sendMessage("Dimension Dash 已就绪 " + host + ":" + port);
 		} else if (args.length == 1 && args[0].equalsIgnoreCase("join")) {
 			player.transfer(host, port);
 		} else {
-			player.sendMessage("Dimension Dash · Quillmark｜六条赛道各自计时。将切换到独立服，请接受资源包。返回时重新连接主服。");
+			player.sendMessage("Dimension Dash · Quillmark｜六条赛道各自计时。将切换到独立服，请接受资源包。右键第九格下界之星返回主服。");
 			player.sendMessage(Component.text("[前往跑酷大厅]", NamedTextColor.GREEN)
 					.clickEvent(ClickEvent.runCommand("/dash join"))
 					.append(Component.text("  [复制跑酷服地址]", NamedTextColor.AQUA)
