@@ -1,0 +1,17 @@
+routes:
+  dash: ["dimension-dash", "dash", "前往跑酷大厅"]
+posts:
+  dimension-dash:
+    title: '六条跑酷赛道开放试跑'
+    type: update
+    summary: 'Dimension Dash 开放试跑，每条赛道都有自己的计时榜。'
+    state: live
+    revision: 1
+    links: [dash]
+    sections:
+      新增功能: |-
+        点下方「前往跑酷大厅」，再点聊天里的绿色按钮，接受地图资源包。也可以直连 q1.minekuai.com:20105。
+        在大厅走进赛道入口。新手可以先试 Descent，离开起点开始计时。用快捷栏道具回检查点、从头重跑或返回大厅。
+        在大厅查看各赛道最快成绩，刷新个人纪录就能挑战榜单。试跑只计成绩，不发金币或物品。
+        跑酷和生存背包分开。要回生存服，请断开连接后重进主服 q1.minekuai.com:20101。
+        地图由 Quillmark 制作，本服使用升级适配版。

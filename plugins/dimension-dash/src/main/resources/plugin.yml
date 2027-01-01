@@ -1,0 +1,11 @@
+name: dimension-dash
+version: '${version}'
+main: com.xiyuan.plugmc.dimensiondash.DimensionDash
+api-version: '${api_version}'
+authors: [XiYuan6Jia]
+description: "Dimension Dash（基于 Paper）。"
+commands:
+  dimension-dash:
+    description: "Dimension Dash（基于 Paper）。"
+    aliases: [dash]
+    usage: /dash
