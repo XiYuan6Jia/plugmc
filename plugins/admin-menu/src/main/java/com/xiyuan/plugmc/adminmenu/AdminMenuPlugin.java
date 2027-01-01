@@ -87,7 +87,7 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 	private void home(Player p) {
 		var page = new AdminPage("管理员菜单");
 		page.button(4, NETHER_STAR, GOLD, "服务器管理", null, "所有操作使用你自己的权限");
-		if (active) {
+		if (active && getConfig().getBoolean("show-review-shortcuts",false)) {
 			var progress = ReviewProgress.read(p);
 			page.button(13, FIREWORK_ROCKET, GOLD, "短期专项  ·  新年活动验收",
 				() -> checklist(p), progress.summary(), "主城、人偶、音乐、读物和三地烟花");
@@ -99,14 +99,14 @@ public final class AdminMenuPlugin extends JavaPlugin implements Listener {
 			page.button(20, GRASS_BLOCK, AQUA, "世界与维度管理", () -> run(p, "arcade worlds"), "查看分组、性能与保护状态");
 		if (p.hasPermission("arcade.admin") && Bukkit.getPluginManager().isPluginEnabled("arcade")) {
 			page.button(38, FIREWORK_STAR, GOLD, "小游戏管理", () -> run(p, "arcade admin"), "房间、恢复、开关与性能");
-			page.button(42, GOLDEN_HELMET, GOLD, "小游戏中心建设验收", () -> run(p, "admin-menu arcade"), "92 项 · 独立于新年活动验收");
+			if(getConfig().getBoolean("show-review-shortcuts",false))page.button(42, GOLDEN_HELMET, GOLD, "小游戏中心建设验收", () -> run(p, "admin-menu arcade"), "92 项 · 独立于新年活动验收");
 		}
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))
 			page.button(40, FISHING_ROD, GOLD, "锦鲤活动管理", () -> run(p, "newyear koi admin"), "概率、保底、赐福、编号、放生与统计");
 		if (p.hasPermission("ceremony.admin") && Bukkit.getPluginManager().isPluginEnabled("ceremony")) {
 			page.button(3, WRITABLE_BOOK, GOLD, "活动与典礼管理", () -> run(p, "ceremony"), "主持手册 · 流程 · 颁奖 · 音乐与舞台");
 			page.button(5, ENDER_PEARL, AQUA, "集体传送管理", () -> run(p, "ceremony gather"), "常驻 · 组队、集合与返程");
-			page.button(31, GOLD_BLOCK, GOLD, "年度荣誉盛典验收", () -> run(p, "ceremony review"), "独立记录 · 支持彩排");
+			if(getConfig().getBoolean("show-review-shortcuts",false))page.button(31, GOLD_BLOCK, GOLD, "年度荣誉盛典验收", () -> run(p, "ceremony review"), "独立记录 · 支持彩排");
 		}
 		page.button(28, LANTERN, AQUA, "主城自检", () -> run(p, "hub check"), "检查地标与人偶");
 		if (p.hasPermission("newyear.admin") && Bukkit.getPluginManager().isPluginEnabled("newyear"))

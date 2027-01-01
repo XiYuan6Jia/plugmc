@@ -32,7 +32,7 @@ final class CityMusic implements Listener {
 	private final Map<UUID, ListenerState> listeners = new HashMap<>();
 
 	private static final class ListenerState {
-		boolean offered, ready, finale, requested;
+		boolean offered, ready, finale, requested, closing;
 		int joined = Bukkit.getCurrentTick();
 		Track current, queued;
 		String ceremony;
@@ -54,6 +54,14 @@ final class CityMusic implements Listener {
 		if (t < -86_400_000 || t >= FestivalClock.END) return Phase.OFF;
 		if (t < -10_000) return Phase.CITY;
 		return t < 0 ? Phase.BELLS : Phase.FIREWORKS;
+	}
+
+	static Phase phase(long now, boolean open) {
+		return open && now >= FestivalClock.MIDNIGHT + FestivalClock.END ? Phase.CITY : phase(now);
+	}
+
+	private Phase currentPhase(long now) {
+		return phase(now, plugin.marketOpen(now));
 	}
 
 	private static boolean inHub(Player player) {
@@ -113,7 +121,7 @@ final class CityMusic implements Listener {
 			}
 			return false;
 		}
-		if(!effect){stop(p,s);s.ceremony=id;}
+		if(!effect){stop(p,s);s.ceremony=id;s.closing=plugin.closingCue();}
 		p.playSound(p,"newyear:honors_"+id,SoundCategory.RECORDS,Math.clamp(volume,0f,1f),1);
 		return true;
 	}
@@ -133,9 +141,9 @@ final class CityMusic implements Listener {
 	private void update(Player p, long now) {
 		if (!inHub(p) || muted(p)) return;
 		var s = state(p);
-		var phase = phase(now);
+		var phase = currentPhase(now);
 		if(s.ceremony!=null){
-			if(plugin.ceremonyWindow())return;
+			if(s.closing?plugin.closingCue():plugin.ceremonyWindow())return;
 			stop(p,s);
 		}
 		if (phase == Phase.BELLS) {
@@ -211,7 +219,7 @@ final class CityMusic implements Listener {
 	}
 
 	String status() {
-		return "主城音乐 · " + phase(FestivalClock.now()) + " · 轮播 "
+		return "主城音乐 · " + currentPhase(FestivalClock.now()) + " · 轮播 "
 			+ pack.tracks.stream().filter(this::enabled).map(Track::title).toList()
 			+ " · 间隔 " + gap / 1000 + " 秒 · 已加载 " + listeners.values().stream().filter(s -> s.ready).count();
 	}
@@ -244,7 +252,7 @@ final class CityMusic implements Listener {
 				p.sendMessage(Component.text("请到主城大厅听歌。", GOLD).append(link("前往主城", "hub")));
 				return;
 			}
-			var phase = phase(FestivalClock.now());
+			var phase = currentPhase(FestivalClock.now());
 			if (action.equals("play")) {
 				if (track == null || (!admin && !enabled(track))) return;
 				if (phase == Phase.BELLS || phase == Phase.FIREWORKS) {

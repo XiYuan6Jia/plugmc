@@ -46,7 +46,7 @@ final class Desk extends Panel {
 			v.b(11+9*(i/5)+i%5,icons.get(i),MENU[i],()->go(j));
 		}
 		v.b(38,BOOK,"玩家入口",this::guest);
-		v.b(40,LANTERN,"年度荣誉盛典验收",()->review(0));
+		if(app.getConfig().getBoolean("show-review-shortcuts",false))v.b(40,LANTERN,"年度荣誉盛典验收",()->review(0));
 		v.b(42,REDSTONE_TORCH,test?"退出彩排，回到正式场":"场次与主持人",test?this::drill:this::events);
 		v.show(()->p.performCommand("admin-menu"));
 	}

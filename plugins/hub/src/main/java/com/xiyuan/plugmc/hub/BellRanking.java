@@ -55,9 +55,7 @@ import java.util.logging.Level;
  * 或限时倍率加成（等级越高持续时间越短）。
  * 倍率等级与时长从 {@code bell.multipliers} 读（倍率 → 秒）。</p>
  *
- * <p>周期结算：每周日发周榜奖金（前三名），每月 1 号发月榜奖金（前五名）。
- * 奖金表 {@code bell.rewards.weekly} / {@code bell.rewards.monthly}，支持名次键写法。
- * 同名次并列时每人都拿对应名次的奖金（不是平分）。结算只清对应周期的计数，总数不动。</p>
+ * <p>周榜只排名，月榜全服最多 200 金币，并列平分所占名次的奖池。</p>
  */
 public final class BellRanking implements Listener {
 	/** 总数榜牌实体的标签，重建/清理时靠它认人。 */
@@ -80,6 +78,7 @@ public final class BellRanking implements Listener {
 
 	private final HubPlugin plugin;
 	private final File file;
+	private final ClickMonitor clicks;
 	/** 总计数（永不重置）。 */
 	private final Map<UUID, Score> scores = new LinkedHashMap<>();
 	/** 本周期周计数（结算后清空）。 */
@@ -115,6 +114,8 @@ public final class BellRanking implements Listener {
 
 	public BellRanking(HubPlugin plugin) {
 		this.plugin = plugin;
+		this.clicks = new ClickMonitor(plugin);
+		Bukkit.getPluginManager().registerEvents(clicks,plugin);
 		this.file = new File(plugin.getDataFolder(), "bell.yml");
 	}
 
@@ -207,6 +208,7 @@ public final class BellRanking implements Listener {
 			return;
 		}
 		long now = System.currentTimeMillis();
+		if (clicks.rejectRing(player)) return;
 		Long previous = lastRing.get(player.getUniqueId());
 		if (previous != null && now - previous < MIN_GAP_MILLIS) {
 			return;
@@ -659,7 +661,7 @@ public final class BellRanking implements Listener {
 			weeklyBoardId = null;
 			return;
 		}
-		display.text(HubText.component(periodBoardText("敲钟周排名", rankedWeekly(),
+		display.text(HubText.component(periodBoardText("敲钟周排名 · 无奖金", rankedWeekly(),
 			plugin.settings().bellBoardRows())));
 	}
 
@@ -672,7 +674,7 @@ public final class BellRanking implements Listener {
 			monthlyBoardId = null;
 			return;
 		}
-		display.text(HubText.component(periodBoardText("敲钟月排名", rankedMonthly(),
+		display.text(HubText.component(periodBoardText("敲钟月排名 · 100 / 60 / 40", rankedMonthly(),
 			plugin.settings().bellBoardRows())));
 	}
 
@@ -731,64 +733,55 @@ public final class BellRanking implements Listener {
 		if (!config.bellEnabled()) {
 			return;
 		}
-		LocalDate today = LocalDate.now(ZoneId.systemDefault());
+		LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
 		String weeklyKey = "W" + today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
 		if (!weeklyKey.equals(lastWeeklySettle)) {
-			settlePeriod("每周敲钟排名", weeklyKey, rankedWeekly(), config.bellRewardsWeekly());
+			// 周榜仅重置统计。
 			weekly.clear();
 			lastWeeklySettle = weeklyKey;
 			weeklyBoardDirty = true;
 			saveDirty = true;
 		}
 		String monthlyKey = "M" + today.withDayOfMonth(1);
-		if (!monthlyKey.equals(lastMonthlySettle)) {
-			settlePeriod("每月敲钟排名", monthlyKey, rankedMonthly(), config.bellRewardsMonthly());
+		if (monthlyKey.compareTo(lastMonthlySettle) > 0) {
+			if (!settleMonth(monthlyKey, rankedMonthly(), config.bellRewardsMonthly())) return;
 			monthly.clear();
 			lastMonthlySettle = monthlyKey;
 			monthlyBoardDirty = true;
 			saveDirty = true;
+			save();
 		}
 	}
 
-	/**
-	 * 给一个榜单发奖金。
-	 *
-	 * <p>奖金表 {@code rewards} 按名次给：第 N 名拿 {@code rewards[N-1]}；
-	 * 表不够长的高名次就没奖金。**同名次并列**（count 相同）都拿对应名次的奖金，
-	 * 不是平分 —— 这是需求方明确要求的。</p>
-	 */
-	private void settlePeriod(String title, String periodKey,
-			List<Map.Entry<UUID, Integer>> ranking, List<Integer> rewards) {
-		if (rewards.isEmpty() || ranking.isEmpty()) {
-			plugin.getLogger().info(title + " " + periodKey + "：无记录或无奖金表，跳过结算");
-			return;
+	private long retryAfter;
+	private boolean settleMonth(String periodKey,List<Map.Entry<UUID,Integer>> ranking,List<Integer> rewards) {
+		if (ranking.isEmpty() || rewards.isEmpty()) return true;
+		if (System.currentTimeMillis()<retryAfter) return false;
+		retryAfter=System.currentTimeMillis()+60000;
+		String title="每月敲钟排名";
+		var economy=Bukkit.getServicesManager().getRegistration(com.xiyuan.plugmc.economy.api.EconomyService.class);
+		if (economy==null) {
+			plugin.getLogger().warning("经济服务不可用，保留月榜稍后重试");
+			return false;
 		}
-		var economy = Bukkit.getServicesManager().getRegistration(
-			com.xiyuan.plugmc.economy.api.EconomyService.class);
-		if (economy == null) {
-			plugin.getLogger().warning(title + " 结算失败：economy 插件未提供 EconomyService");
-			return;
+		var shares=BellPrizes.shares(ranking.stream().map(Map.Entry::getValue).toList(),rewards);
+		List<RewardLine> lines=new ArrayList<>();
+		for (int i=0;i<shares.size();i++) {
+			var entry=ranking.get(i);
+			var share=shares.get(i);
+			lines.add(new RewardLine(share.place(),nameOf(entry.getKey()),entry.getKey(),entry.getValue(),share.amount()));
 		}
-		// 先算出「名次 → 奖金」，同名次并列共用
-		Map<Integer, Integer> rankReward = new LinkedHashMap<>();
-		int rank = 0;
-		int previousCount = -1;
-		int previousRank = 0;
-		List<RewardLine> lines = new ArrayList<>();
-		for (Map.Entry<UUID, Integer> entry : ranking) {
-			int count = entry.getValue();
-			int myRank = count == previousCount ? previousRank : rank + 1;
-			if (count != previousCount) {
-				myRank = ++rank;
-			} else {
-				myRank = previousRank;
-			}
-			rank = myRank;
-			previousCount = count;
-			previousRank = myRank;
-			int reward = myRank <= rewards.size() ? rewards.get(myRank - 1) : 0;
-			rankReward.put(myRank, reward);
-			lines.add(new RewardLine(myRank, nameOf(entry.getKey()), entry.getKey(), count, reward));
+		// Write the complete award plan before the first external deposit. Never replay an uncertain batch.
+		var receipt=file.toPath().resolveSibling("bell-"+periodKey+".json");
+		try {
+			Files.createDirectories(receipt.getParent());
+			Files.writeString(receipt,GSON.toJson(lines),java.nio.file.StandardOpenOption.CREATE_NEW);
+		} catch (java.nio.file.FileAlreadyExistsException e) {
+			plugin.getLogger().warning("本月已有敲钟发放计划，阻止重发。请对照账本核查 "+periodKey);
+			return true;
+		} catch (IOException e) {
+			plugin.getLogger().log(Level.WARNING,"无法记录敲钟结算，稍后重试",e);
+			return false;
 		}
 		// 发钱（离线也能发：LedgerService.deposit 内部会 ensureAccount）
 		int paid = 0;
@@ -812,29 +805,12 @@ public final class BellRanking implements Listener {
 			Bukkit.broadcast(HubText.component("&6&l" + title + " &7（" + periodKey + "）&a结算完成，"
 				+ paid + " 位玩家获得奖金：" + summary));
 		}
+		return true;
 	}
 
-	/** 手动结算周榜（管理命令用）；自动结算走 checkSettlement。 */
-	public void settleWeeklyNow() {
-		HubConfig config = plugin.settings();
-		settlePeriod("每周敲钟排名", "W手动" + LocalDate.now(ZoneId.systemDefault()),
-			rankedWeekly(), config.bellRewardsWeekly());
-		weekly.clear();
-		weeklyBoardDirty = true;
-		saveDirty = true;
-		save();
-	}
-
-	/** 手动结算月榜（管理命令用）；自动结算走 checkSettlement。 */
-	public void settleMonthlyNow() {
-		HubConfig config = plugin.settings();
-		settlePeriod("每月敲钟排名", "M手动" + LocalDate.now(ZoneId.systemDefault()),
-			rankedMonthly(), config.bellRewardsMonthly());
-		monthly.clear();
-		monthlyBoardDirty = true;
-		saveDirty = true;
-		save();
-	}
+	/** 管理命令只检查已到期的周期，避免提前清榜和反复发放。 */
+	public void settleWeeklyNow() { checkSettlement(); }
+	public void settleMonthlyNow() { checkSettlement(); }
 
 	// ------------------------------------------------------------------ 维护
 
@@ -900,7 +876,9 @@ public final class BellRanking implements Listener {
 		root.addProperty("lastMonthlySettle", lastMonthlySettle);
 		try {
 			file.getParentFile().mkdirs();
-			Files.writeString(file.toPath(), GSON.toJson(root), StandardCharsets.UTF_8);
+			var tmp=file.toPath().resolveSibling("bell.yml.tmp");
+			Files.writeString(tmp,GSON.toJson(root),StandardCharsets.UTF_8);
+			Files.move(tmp,file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 			saveDirty = false;
 			lastSave = System.currentTimeMillis();
 		} catch (IOException exception) {
@@ -946,6 +924,7 @@ public final class BellRanking implements Listener {
 		World world = plugin.hubWorld().world();
 		Block bell = world.getBlockAt(config.bellX(), config.bellY(), config.bellZ());
 		boolean bellOk = bell.getType() == org.bukkit.Material.BELL;
+		lines.add("&a✔ 连点检测已开启 · 本次告警 "+clicks.alerts+" 次 · 月榜奖池上限 200 金币");
 		lines.add((bellOk ? "&a✔ " : "&c✘ ") + "敲钟点 &7(" + config.bellX() + "," + config.bellY() + ","
 			+ config.bellZ() + " " + bell.getType().name() + ")");
 		boolean totalOk = findBoard(world, BOARD_TAG) != null;

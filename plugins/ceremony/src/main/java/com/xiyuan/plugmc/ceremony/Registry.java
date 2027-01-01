@@ -86,6 +86,11 @@ final class Registry {
 		boolean arc=true;
 		Step step(){return steps.get(index);}
 		boolean running(){return state.equals("进行中");}
+		boolean settled(){
+			return (running()||"暂停".equals(state))&&!poll.open&&!prizes.isEmpty()
+				&&prizes.values().stream().allMatch(q->q.revealed&&!q.winners.isEmpty()
+					&&q.winners.equals(q.grants.keySet())&&q.grants.values().stream().allMatch(g->g.delivered));
+		}
 		boolean closed(){return state.equals("已归档")||state.equals("已结束");}
 		Show rehearsal(){
 			var s=JSON.fromJson(JSON.toJson(this),Show.class);

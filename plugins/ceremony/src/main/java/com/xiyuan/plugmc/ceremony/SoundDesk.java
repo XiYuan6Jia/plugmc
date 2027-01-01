@@ -69,6 +69,21 @@ final class SoundDesk {
 		}
 	}
 	void suggest(Panel d,String label){
+		if(app.festival.closingCue()&&!d.test&&d.s.running()&&d.s.host.equals(id(d.p))
+				&&Set.of("服主致辞","集体合影","闭幕致辞").contains(label)){
+			require(app.stage.ready,"会场未就绪");
+			String clip=label.equals("集体合影")?"intro":"quiet";
+			int count=0;
+			for(Player who:Bukkit.getOnlinePlayers()){
+				if(!Travel.near(who,app.stage.hall(),24)||app.eligible(who)!=null)continue;
+				if(app.festival.closingClip(who,clip,level(opts(d.p))/100f)){
+					active.put(who.getUniqueId(),new Stream(clip,System.currentTimeMillis()+LENGTH.get(clip)*1000L,false,38,d.s,3));
+					count++;
+				}
+			}
+			feedback(d,"会场收尾 · 仅播一遍 · 23:59:28 停止",count);
+			return;
+		}
 		if(Finale.special(d.s,d.s.prizes.get(d.s.step().award))&&label.equals("闭幕致辞")){
 			require(app.festival.ceremonyWindow(),"已让出音频");
 			var o=opts(d.p);
@@ -119,6 +134,10 @@ final class SoundDesk {
 		for(var k:List.copyOf(active.keySet())){
 			var p=Bukkit.getPlayer(k);var stream=active.get(k);
 			if(p==null){active.remove(k);continue;}
+			if(stream.scope==3){
+				if(now>=stream.until||!app.festival.closingCue()||app.eligible(p)!=null||!Travel.near(p,app.stage.hall(),24))end(p);
+				continue;
+			}
 			if(!app.festival.ceremonyAudible(p)||app.eligible(p)!=null
 				||stream.scope==1&&!stream.show.team.contains(id(p))
 				||stream.scope==2&&!Travel.near(p,app.stage.hall(),24))end(p);

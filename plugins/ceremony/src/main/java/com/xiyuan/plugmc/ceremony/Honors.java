@@ -252,7 +252,7 @@ final class Honors extends Panel {
 			require(!s.arrived.isEmpty(),"尚未记录到场者");
 			var invited=Set.copyOf(s.arrived);
 			confirm("揭晓今夜有你",names(invited)+"\n含提前离场的朋友。揭晓后再点击全员发放。",()->{
-				control();require(Finale.window(System.currentTimeMillis())&&app.festival.ceremonyWindow(),"不在今晚颁奖时段");
+				control();require(Finale.window(System.currentTimeMillis())&&(app.festival.ceremonyWindow()||app.festival.closingCue()),"不在今晚颁奖时段");
 				require(s.step().award.equals(q.key)&&!q.revealed&&invited.equals(s.arrived),"到场者已变化，请重新核对");
 				q.winners=new LinkedHashSet<>(s.arrived);q.locked=true;q.revealed=true;
 				log("揭晓全员特别纪念奖");app.stage.reveal(this,q);one(q);success("已揭晓 · "+q.title);

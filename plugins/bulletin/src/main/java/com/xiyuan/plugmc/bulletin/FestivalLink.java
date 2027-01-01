@@ -17,6 +17,11 @@ final class FestivalLink {
 		return info == null ? fallback : start ? info.start() : info.end();
 	}
 
+	static long midnightEnd() {
+		var info = api();
+		return info == null ? Long.MAX_VALUE : info.midnightEnd();
+	}
+
 	static boolean available(String route) {
 		var info = api();
 		return info != null && (!"koi".equals(route) || info.koiAvailable()) && (!"music".equals(route) || info.musicAvailable());

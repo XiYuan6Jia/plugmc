@@ -35,6 +35,26 @@ final class FestivalTokens implements EventTokenService, Listener {
 		journal = new EventJournal(plugin.getDataFolder().toPath().resolve("transactions"), currency);
 	}
 
+	void extendJanuary() throws Exception {
+		var path=config.toPath();
+		String original=java.nio.file.Files.readString(path);
+		var cfg=FestivalSettings.read(config);
+		if(cfg.end()==FestivalSettings.parse("2027-01-06 00:00") && cfg.midnightEnd()==FestivalSettings.parse("2027-01-02 00:00")){
+			settings=cfg;
+			return;
+		}
+		if(cfg.end()!=FestivalSettings.parse("2027-01-02 00:00") || original.contains("midnight-end:"))
+			throw new IllegalStateException("原配置已改动，请核对");
+		String updated=original.replace("end: '2027-01-02 00:00'","end: '2027-01-06 00:00'\nmidnight-end: '2027-01-02 00:00'");
+		var temp=path.resolveSibling("festival-january.tmp");
+		java.nio.file.Files.writeString(temp,updated);
+		var parsed=FestivalSettings.read(temp.toFile());
+		if(parsed.end()!=FestivalSettings.parse("2027-01-06 00:00") || parsed.midnightEnd()!=cfg.end()
+				|| !original.equals(java.nio.file.Files.readString(path)))throw new IllegalStateException("日期校验失败");
+		java.nio.file.Files.move(temp,path,java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		settings=parsed;
+	}
+
 	void reload() throws Exception { settings = FestivalSettings.read(config); }
 	boolean open() { return settings.open(FestivalClock.now()); }
 	@Override public EventCurrency currency() { return currency; }
@@ -188,6 +208,7 @@ final class FestivalTokens implements EventTokenService, Listener {
 	// 只有完成对应玩法后才能进入结算。资格、周期、限额与落账共用同一时刻。
 	Result earned(Player p, String source, String key, long now) {
 		if ("midnight".equals(source) && now < FestivalClock.MIDNIGHT) return fail("红包将在元旦零点开放。");
+		if ("midnight".equals(source) && now >= settings.midnightEnd()) return fail("红包领取已结束。");
 		return reward(p, source, "", currency.eventId() + "/" + currency.issueYear() + "/" + source + "/" + key, now);
 	}
 

@@ -79,7 +79,7 @@ final class Midnight implements Listener {
 
 	static String state(Entry receipt, FestivalSettings settings, long now) {
 		if (receipt != null) return "已领取 " + receipt.amount() + " 枚岁华通宝";
-		if (now >= settings.end()) return "领取已结束";
+		if (now >= settings.midnightEnd()) return "领取已结束";
 		if (now < Math.max(MIDNIGHT, settings.start())) return "待领取 · " + FestivalSettings.time(Math.max(MIDNIGHT, settings.start())) + " 开放";
 		return "红包可领 · 尚未领取";
 	}
@@ -91,9 +91,9 @@ final class Midnight implements Listener {
 		String amount = cfg.rewards().get("midnight").amount();
 		var page = new FestivalPage(p, cfg, false, "岁华灯市 · 零点红包");
 		page.button(4, CLOCK, GOLD, "北京时间 · 新年第一份礼", null,
-			FestivalSettings.time(Math.max(MIDNIGHT, cfg.start())) + " 起", FestivalSettings.time(cfg.end()) + " 前",
+			FestivalSettings.time(Math.max(MIDNIGHT, cfg.start())) + " 起", FestivalSettings.time(cfg.midnightEnd()) + " 前",
 			"错过零点也能领 · 每人一次", "只发岁华通宝，不发金币");
-		boolean can = tokens.open() && now >= MIDNIGHT && receipt == null;
+		boolean can = cfg.open(now) && now >= MIDNIGHT && now < cfg.midnightEnd() && receipt == null;
 		page.button(22, can ? RED_BUNDLE : PAPER, can ? GREEN : YELLOW,
 			can ? "点击领取 " + amount + " 枚岁华通宝" : state(receipt, cfg, now), () -> {
 				if (can) {
@@ -106,7 +106,7 @@ final class Midnight implements Listener {
 			present(p.getUniqueId()) ? "你在正式零点守岁" : "暂无正式守岁记录", null, "领取红包不影响守岁记录");
 		page.button(49, BARREL, GOLD, "去兑换", () -> FestivalSpots.run(p, "newyear shop"));
 		page.show(() -> FestivalSpots.back(p));
-		long change = now < Math.max(MIDNIGHT, cfg.start()) ? Math.max(MIDNIGHT, cfg.start()) : cfg.end();
+		long change = now < Math.max(MIDNIGHT, cfg.start()) ? Math.max(MIDNIGHT, cfg.start()) : cfg.midnightEnd();
 		if (receipt == null && now < change) {
 			new org.bukkit.scheduler.BukkitRunnable() {
 				@Override public void run() {

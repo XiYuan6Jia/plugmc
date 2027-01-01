@@ -11,7 +11,7 @@ import java.util.*;
 import static com.xiyuan.plugmc.newyear.EventCurrency.Kind.*;
 import static com.xiyuan.plugmc.newyear.FestivalGoods.*;
 
-record FestivalSettings(long start, long end, int cooldown, Map<String, FestivalGoods> goods, Map<String, Reward> rewards) {
+record FestivalSettings(long start, long end, long midnightEnd, int cooldown, Map<String, FestivalGoods> goods, Map<String, Reward> rewards) {
 	record Reward(int min, int max, Period period, int limit) {
 		String amount() { return min == max ? "" + min : min + "～" + max; }
 	}
@@ -32,6 +32,7 @@ record FestivalSettings(long start, long end, int cooldown, Map<String, Festival
 		var y = new YamlConfiguration();
 		y.load(file);
 		long start = parse(y.getString("start")), end = parse(y.getString("end"));
+		long midnightEnd = Math.min(end, parse(y.getString("midnight-end","2027-01-02 00:00")));
 		int cooldown = y.getInt("snow-cooldown-ms");
 		if (end <= start || cooldown < 200 || cooldown > 10000) throw new IllegalArgumentException("营业时间或冷却无效");
 		var rewards = new HashMap<String, Reward>();
@@ -78,6 +79,6 @@ record FestivalSettings(long start, long end, int cooldown, Map<String, Festival
 			long items = goods.values().stream().filter(g -> g.shop().equals(shop)).count();
 			if (items < 1 || items > 7) throw new IllegalArgumentException("店铺商品数无效 " + shop);
 		}
-		return new FestivalSettings(start, end, cooldown, Collections.unmodifiableMap(goods), Map.copyOf(rewards));
+		return new FestivalSettings(start, end, midnightEnd, cooldown, Collections.unmodifiableMap(goods), Map.copyOf(rewards));
 	}
 }

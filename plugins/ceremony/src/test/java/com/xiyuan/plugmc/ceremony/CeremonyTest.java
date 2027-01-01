@@ -13,6 +13,26 @@ class CeremonyTest {
 		var y=YamlConfiguration.loadConfiguration(Path.of("src/main/resources/config.yml").toFile());
 		return create("honors_2026",2026,y.getStringList("steps"),y.getStringList("prizes"));
 	}
+	@Test void consoleCloseRequiresEveryDelivery() {
+		var s=fresh();
+		s.state="进行中";
+		assertFalse(s.settled());
+		for(var p:s.prizes.values()){
+			p.revealed=true;
+			p.winners.add("a");
+			var grant=new Grant();
+			p.grants.put("a",grant);
+			assertFalse(s.settled());
+			grant.delivered=true;
+		}
+		assertTrue(s.settled());
+		s.poll.open=true;
+		assertFalse(s.settled());
+		s.poll.open=false;
+		s.state="已结束";
+		assertFalse(s.settled());
+	}
+
 	@Test void script(){
 		Show s=fresh();
 		assertEquals(24,s.steps.size());assertEquals(10,s.prizes.size());

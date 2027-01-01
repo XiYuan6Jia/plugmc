@@ -18,7 +18,12 @@ class FestivalGoodsTest {
 		assertFalse(config.open(midnight - 86_400_001));
 		assertTrue(config.open(midnight - 86_400_000));
 		assertTrue(config.open(midnight + 86_399_999));
-		assertFalse(config.open(midnight + 86_400_000));
+		assertTrue(config.open(midnight + 86_400_000));
+		assertTrue(config.open(midnight + 5*86_400_000L-1));
+		assertFalse(config.open(midnight + 5*86_400_000L));
+		assertEquals(midnight+86_400_000,config.midnightEnd());
+		assertTrue(Midnight.state(null,config,config.midnightEnd()-1).contains("可领"));
+		assertEquals("领取已结束",Midnight.state(null,config,config.midnightEnd()));
 		int coins = config.rewards().get("join").min() + 4 * config.rewards().get("visit").min();
 		var snow = config.goods().get("snow");
 		assertEquals(16, snow.quantity());

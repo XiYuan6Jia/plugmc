@@ -161,6 +161,16 @@ public final class Bulletin extends JavaPlugin implements Listener, BulletinServ
 			sender.sendMessage("没有公告管理权限。");
 			return true;
 		}
+		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && args[1].equals("january")) {
+			try {
+				board.reload();
+				if (FestivalLink.time(false,0)!=Board.parse("2027-01-06 00:00") || FestivalLink.midnightEnd()!=Board.parse("2027-01-02 00:00"))
+					throw new IllegalArgumentException("请先核对灯市及红包时间");
+				board.january(template("board.yml"));
+				sender.sendMessage("已核对元旦续场公告");
+			} catch (Exception ex) { sender.sendMessage("发布失败 "+ex.getMessage()); }
+			return true;
+		}
 		if (op.equals("release") && sender instanceof ConsoleCommandSender && args.length == 2 && args[1].equals("ceremony")) {
 			try {
 				board.reload();

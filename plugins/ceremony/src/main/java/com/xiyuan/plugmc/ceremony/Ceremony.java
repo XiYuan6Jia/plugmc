@@ -172,6 +172,19 @@ public final class Ceremony extends JavaPlugin implements Listener {
 	}
 	@Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
 		if(!(sender instanceof Player p)){
+			if(sender instanceof ConsoleCommandSender&&args.length>0&&args[0].equals("close")){
+				var s=db.live();
+				if(args.length!=3||!args[1].equals(s.id)||!args[2].equals(Long.toString(s.revision))){
+					sender.sendMessage("确认当前场次已完整发奖后执行 ceremony close "+s.id+" "+s.revision);
+				}else if(frozen||!s.settled()){
+					sender.sendMessage("未结束。请检查场次、未结投票和未送达的奖项。");
+				}else{
+					s.prizes.values().forEach(q->q.confirmed=true);
+					sound.stop();stage.reset();s.state="已结束";cues.invalidate(s);log(s,"控制台","核对全部送达记录并结束");
+					sender.sendMessage("典礼已结束，未改动发放记录。");
+				}
+				return true;
+			}
 			if(sender instanceof ConsoleCommandSender&&args.length>0&&Set.of("snapshot","seal").contains(args[0])){
 				try{sender.sendMessage(Finalists.execute(this,args));}
 				catch(IllegalStateException|IllegalArgumentException e){sender.sendMessage("典礼未执行 · "+e.getMessage());}

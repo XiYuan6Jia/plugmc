@@ -684,7 +684,7 @@ public final class MenuManager {
 			for (int slot = size - 9; slot < size; slot++) {
 				if (visible.containsKey(slot)) continue;
 				visible.put(slot, new MenuButton(Material.COMMAND_BLOCK, "&6管理员菜单",
-					List.of("&7专项验收与日常管理", "&e点击进入"), "player_command", "admin-menu", "admin-menu.use"));
+					List.of("&7活动、传送与日常管理", "&e点击进入"), "player_command", "admin-menu", "admin-menu.use"));
 				break;
 			}
 		}

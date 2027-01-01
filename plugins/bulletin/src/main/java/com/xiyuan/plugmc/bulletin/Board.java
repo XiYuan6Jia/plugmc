@@ -125,6 +125,7 @@ final class Board {
 		String id = g.getString("route", "");
 		var route = route(id);
 		if (route == null || !route.available()) return PAUSED;
+		if (post.linked() && id.equals("midnight") && now >= FestivalLink.midnightEnd()) return ENDED;
 		if (post.festival() && Set.of("shop","coins","progress","snow","music","koi","wish","photo","titles","midnight","fortune","riddle").contains(id)
 			&& (!post.linked() || !FestivalLink.available(id))) return PAUSED;
 		return LIVE;
@@ -145,6 +146,30 @@ final class Board {
 		if (changed) save(next, file);
 		data = next;
 		generation++;
+	}
+
+	void january(YamlConfiguration source) {
+		String id = "january-lanterns", event = "posts.suihua-2027.";
+		if (data.contains("posts."+id)) return;
+		change(y -> {
+			if (y.contains("drafts."+id) || !y.contains(event+"title"))
+				throw new IllegalArgumentException("已有同名草稿或找不到灯市专题");
+			String route = "routes.bell-month";
+			if (y.contains(route) && !y.getStringList(route).equals(source.getStringList(route)))
+				throw new IllegalArgumentException("敲钟榜入口重名");
+			String history = "history.suihua-2027.v"+y.getInt(event+"revision",1);
+			if (y.contains(history)) throw new IllegalArgumentException("专题历史版本冲突");
+			copy(y,"posts.suihua-2027",history);
+			y.set(route,source.getStringList(route));
+			for (String field : List.of("end","summary","guides.riddle.intro","guides.music.limit","guides.fireworks.status"))
+				y.set(event+field,source.get(event+field));
+			y.set(event+"revision",y.getInt(event+"revision",1)+1);
+			String update = "posts."+id;
+			source.getConfigurationSection(update).getValues(true).forEach((key,value)->{
+				if (!(value instanceof ConfigurationSection)) y.set(update+"."+key,value);
+			});
+			y.set(update+".published",time(System.currentTimeMillis()));
+		});
 	}
 
 	void change(Consumer<YamlConfiguration> operation) {

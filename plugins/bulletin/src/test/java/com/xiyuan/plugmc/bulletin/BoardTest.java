@@ -22,6 +22,7 @@ class BoardTest {
 		var bundled=YamlConfiguration.loadConfiguration(new java.io.File("src/main/resources/board.yml"));
 		b.change(y -> {
 			y.set("posts.suihua-2027.guides.koi", null);
+			y.set("posts.january-lanterns", null);
 			y.set("routes.koi", null);
 			y.set("posts.winter-koi", null);
 			y.set("posts.suihua-2027.guides.wish.title","原有心愿签");
@@ -39,7 +40,7 @@ class BoardTest {
 		assertEquals(Board.keys(b.data,"posts").size(),b.visible(Long.MAX_VALUE).size());
 		var post = b.post("suihua-2027",false);
 		assertEquals(18,post.guides().size());
-		assertEquals(16,post.guides().stream().filter(g -> LIVE.equals(post.guide(g).getString("status"))).count());
+		assertEquals(15,post.guides().stream().filter(g -> LIVE.equals(post.guide(g).getString("status"))).count());
 		assertEquals(LIVE,post.guide("riddle").getString("status"));
 		b.change(y -> {
 			copy(y,"posts.suihua-2027","drafts.suihua-2027");
@@ -116,6 +117,7 @@ class BoardTest {
 			y.set("posts.suihua-2027.guides.riddle.title", "改过的标题");
 			y.set("posts.suihua-2027.guides.riddle.status", SOON);
 			y.set("posts.winter-riddle", null);
+			y.set("posts.january-lanterns", null);
 			y.set("routes.riddle", null);
 			copy(y,"posts.suihua-2027","drafts.suihua-2027");
 		});
@@ -127,6 +129,29 @@ class BoardTest {
 		assertEquals(SOON, b.data.getString("history.suihua-2027.v11.guides.riddle.status"));
 		assertEquals(SOON, b.data.getString("drafts.suihua-2027.guides.riddle.status"));
 		assertEquals(LIVE, b.data.getString("posts.suihua-2027.guides.riddle.status"));
+	}
+
+	@Test void januaryOnlyOnce() throws Exception {
+		var b = board();
+		var source = b.data;
+		String event = "posts.suihua-2027";
+		b.change(y -> {
+			y.set("posts.january-lanterns",null);
+			y.set("routes.bell-month",null);
+			y.set(event+".revision",12);
+			y.set(event+".end","2027-01-02 00:00");
+			y.set(event+".guides.wish.title","我的许愿树");
+			copy(y,event,"drafts.suihua-2027");
+		});
+		b.january(source);
+		b.january(source);
+		b.reload();
+		assertEquals(13,b.data.getInt(event+".revision"));
+		assertEquals("我的许愿树",b.data.getString(event+".guides.wish.title"));
+		assertEquals("2027-01-06 00:00",b.data.getString(event+".end"));
+		assertEquals("2027-01-02 00:00",b.data.getString("history.suihua-2027.v12.end"));
+		assertEquals("2027-01-02 00:00",b.data.getString("drafts.suihua-2027.end"));
+		assertEquals("hub bell month",b.data.getStringList("routes.bell-month").get(1));
 	}
 
 	@Test void longPagesKeepAllCharacters() {

@@ -11,6 +11,10 @@ final class FestivalClock {
 
 	static long now() { return System.currentTimeMillis(); }
 
+	static boolean closingCue(long now) {
+		return now >= MIDNIGHT - COUNTDOWN && now < MIDNIGHT - 32_000;
+	}
+
 	static boolean live(long now) {
 		long elapsed = now - MIDNIGHT;
 		return elapsed >= -COUNTDOWN && elapsed < END;

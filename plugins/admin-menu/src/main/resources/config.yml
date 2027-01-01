@@ -1,2 +1,4 @@
 # 验收结束后可设为 false 并重启。只隐藏专项，管理员的个人记录会保留。
 newyear-2027: true
+# 已结束的专项保留记录，默认隐藏菜单快捷入口。
+show-review-shortcuts: false

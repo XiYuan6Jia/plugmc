@@ -42,9 +42,18 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 		return tokens.memorial(p,code,star,()->grantHonor(p,code,"今夜有你"));
 	}
 
+	boolean marketOpen(long now){ return tokens!=null && tokens.settings.open(now); }
+
 	public boolean ceremonyWindow(){
 		long now=FestivalClock.now();
 		return now<FestivalClock.MIDNIGHT-FestivalClock.COUNTDOWN-5000 || now>=FestivalClock.MIDNIGHT+FestivalClock.END;
+	}
+	public boolean closingCue(){
+		return FestivalClock.closingCue(FestivalClock.now());
+	}
+	public boolean closingClip(Player p,String id,float volume){
+		return closingCue() && music!=null && !music.muted(p)
+			&& java.util.Set.of("intro","quiet").contains(id) && music.ceremony(p,id,Math.min(.38f,volume),false);
 	}
 	public boolean ceremonyAudible(Player p){
 		return music!=null && ceremonyWindow() && !music.muted(p);
@@ -221,12 +230,18 @@ public final class NewYearPlugin extends JavaPlugin implements Listener {
 			return true;
 		}
 		if (args.length > 0 && (args[0].equalsIgnoreCase("shop") || args[0].equalsIgnoreCase("admin"))) {
+			if (sender instanceof org.bukkit.command.ConsoleCommandSender && args.length==2 && args[0].equals("admin") && args[1].equals("extend-january")){
+				try{tokens.extendJanuary();sender.sendMessage("已核对灯市续期与独立红包期限");}
+				catch(Exception ex){sender.sendMessage("续期失败 "+ex.getMessage());}
+				return true;
+			}
 			if (shop == null) sender.sendMessage("活动摊结算暂不可用。");
 			else {
 				shop.command(sender, args);
 				if (args.length > 1 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("check")
 					&& sender.hasPermission("newyear.admin") && spots != null) {
 					sender.sendMessage(spots.status());
+					sender.sendMessage("灯市截止 "+FestivalSettings.time(tokens.settings.end())+" · 红包截止 "+FestivalSettings.time(tokens.settings.midnightEnd()));
 					if (tokens.koi!=null) sender.sendMessage(tokens.koi.check());
 					sender.sendMessage(midnight.status());
 				}

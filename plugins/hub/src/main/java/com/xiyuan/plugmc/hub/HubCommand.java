@@ -209,13 +209,13 @@ public final class HubCommand implements CommandExecutor, TabCompleter {
 				}
 			}
 			case "week" -> {
-				sender.sendMessage(HubText.component("&6每周敲钟排名"));
+				sender.sendMessage(HubText.component("&6每周敲钟排名 · 仅排名"));
 				for (String line : bell.weekLines(10)) {
 					sender.sendMessage(HubText.component(line));
 				}
 			}
 			case "month" -> {
-				sender.sendMessage(HubText.component("&6每月敲钟排名"));
+				sender.sendMessage(HubText.component("&6每月敲钟排名 · 100 / 60 / 40 金币，并列平分所占名次奖金"));
 				for (String line : bell.monthLines(10)) {
 					sender.sendMessage(HubText.component(line));
 				}
@@ -234,7 +234,7 @@ public final class HubCommand implements CommandExecutor, TabCompleter {
 						return;
 					}
 				}
-				sender.sendMessage(HubText.component("&a已执行 " + period + " 结算（重置对应周期计数）。"));
+				sender.sendMessage(HubText.component("&a已检查到期榜单，未到期不清榜。周榜只排名，月榜全服最多 200 金币。"));
 			}
 			case "board" -> {
 				if (!sender.hasPermission("hub.admin")) {

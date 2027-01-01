@@ -20,6 +20,7 @@ public final class FestivalInfo {
 	}
 
 	public long start() { return tokens.settings.start(); }
+	public long midnightEnd() { return tokens.settings.midnightEnd(); }
 	public long end() { return tokens.settings.end(); }
 	public boolean koiAvailable() { return tokens.koi!=null && tokens.koi.open(); }
 	public boolean musicAvailable() { return music.getAsBoolean(); }
@@ -70,7 +71,7 @@ public final class FestivalInfo {
 		values.put("midnight", Midnight.state(Midnight.claimed(history), cfg, FestivalClock.now()));
 		values.put("midnight_reward", cfg.rewards().get("midnight").amount() + " 枚岁华通宝，不含金币。");
 		values.put("midnight_limit", FestivalSettings.time(Math.max(cfg.start(), FestivalClock.MIDNIGHT)) + " 起，"
-			+ FestivalSettings.time(cfg.end()) + " 前，每人一次");
+			+ FestivalSettings.time(cfg.midnightEnd()) + " 前，每人一次");
 		var fortune = cfg.rewards().get("fortune");
 		values.put("fortune", Fortunes.progress(Fortunes.received(history, EventJournal.day(FestivalClock.now()))));
 		values.put("fortune_reward", "新年签与 " + fortune.amount() + " 枚岁华通宝，签纸可另领一张。");
@@ -78,7 +79,7 @@ public final class FestivalInfo {
 		var riddle = cfg.rewards().get("riddle");
 		values.put("riddle", "今日已答对 " + tokens.purchased(id, REWARD, "riddle", riddle.period()) + "/" + riddle.limit() + " 题");
 		values.put("riddle_reward", "每答对一题获得 " + riddle.amount() + " 枚岁华通宝，答错可以再试。");
-		values.put("riddle_limit", "每日最多 " + riddle.limit() + " 道不同题，三盏灯共享进度。");
+		values.put("riddle_limit", "题库 " + Riddles.BANK.size() + " 道，优先出未答对过的题。每日最多 " + riddle.limit() + " 道不同题，三盏灯共享进度。");
 		values.put("progress", wallet + "\n" + shop);
 		values.put("shop", shop);
 		values.put("coins", wallet);
